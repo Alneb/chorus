@@ -242,12 +242,6 @@
   ],
   "query": "SELECT c.provider AS \"provider!: String\", c.provider_ref AS \"key!: String\", t.title, n.text AS \"album!: String\", p.credited_as AS \"artist!: String\", t.duration_ms FROM track t JOIN release r ON r.id = t.release_id AND r.owned = 1 JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1 JOIN recording s ON s.id = t.recording_id AND s.owned = 0 AND s.mbid IS NULL JOIN copy c ON c.track_id = t.id AND c.kind = 'remote' AND c.provider IN ('youtube', 'soundcloud') JOIN artist_credit_part p ON p.credit_id = t.credit_id WHERE t.position IS NULL AND (SELECT COUNT(*) FROM copy o WHERE o.recording_id = s.id) = 1 AND (SELECT COUNT(*) FROM track o WHERE o.recording_id = s.id) = 1 AND (SELECT COUNT(*) FROM track o WHERE o.release_id = r.id) > 1 AND (SELECT COUNT(*) FROM artist_credit_part o WHERE o.credit_id = t.credit_id) = 1 AND NOT EXISTS (SELECT 1 FROM user_override o WHERE (o.entity = 'recording' AND o.id = s.id) OR (o.entity = 'track' AND o.id = t.id)) ORDER BY t.id"
  },
- "3b925f78f58c": {
-  "plan": [
-   "sort"
-  ],
-  "query": "WITH keyed AS MATERIALIZED ( SELECT messy_key, count(*) AS plays, max(listened_at) AS last FROM listen WHERE user_id = ?1 AND listened_at >= ?2 AND listened_at <= ?8 GROUP BY messy_key), heard AS MATERIALIZED ( SELECT k.recording_id AS rec, sum(l.plays) AS plays, max(l.last) AS last FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key JOIN recording c ON c.id = k.recording_id AND c.hidden = 0 WHERE ?7 IS NULL OR c.owned = ?7 GROUP BY k.recording_id), placed AS MATERIALIZED ( SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id JOIN release_group g ON g.id = r.release_group_id WHERE t.recording_id = h.rec AND r.hidden = 0 ORDER BY r.owned DESC, g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id LIMIT 1) AS track, h.plays, h.last FROM heard h) SELECT CASE WHEN ?3 THEN t.release_id ELSE t.id END AS \"id!: i64\", sum(p.plays) AS \"plays!: i64\", max(p.last) AS \"last!: i64\" FROM placed p JOIN track t ON t.id = p.track GROUP BY 1 ORDER BY CASE WHEN ?4 THEN sum(p.plays) END DESC, max(p.last) DESC, 1 LIMIT ?5 OFFSET ?6"
- },
  "3d39ca46d19b": {
   "plan": [
    "sort"

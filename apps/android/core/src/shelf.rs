@@ -120,6 +120,13 @@ impl Shelf {
         self.hated = with(Feeling::Hate);
     }
 
+    /// The hearts and other marks of `now` in place of those the library was read with.
+    pub fn keep_marks(&mut self, now: &Self) {
+        self.loved = now.loved.clone();
+        self.hated = now.hated.clone();
+        self.marks = now.marks.clone();
+    }
+
     pub fn song(&self, id: TrackUid) -> Option<Song> {
         if let Some(t) = self.library.track(id) {
             let album = t.album.and_then(|a| self.library.album(a));

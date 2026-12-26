@@ -23,16 +23,17 @@ struct Taken {
     /// How many there were ever.
     count: usize,
     last: VecDeque<(Op, UnixMs)>,
-    /// How many documents were read by themselves, and the last of them.
-    reads: usize,
-    seen: VecDeque<DocKey>,
+    /// How often something was asked of the server ([`Sent::mark`]).
+    asked: usize,
+    /// The last documents read by themselves, and when they were asked for.
+    seen: VecDeque<(DocKey, usize)>,
 }
 
-/// A moment between writes and reads.
+/// A moment between writes and reads: when something is asked of the server.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Mark {
     taken: usize,
-    reads: usize,
+    asked: usize,
 }
 
 impl Sent {
@@ -40,10 +41,11 @@ impl Sent {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Now, for [`Self::since`]: asked before reading from the server.
+    /// Now, for [`Self::since`]: taken before each reading from the server.
     pub(crate) fn mark(&self) -> Mark {
-        let now = self.taken();
-        Mark { taken: now.count, reads: now.reads }
+        let mut now = self.taken();
+        now.asked += 1;
+        Mark { taken: now.count, asked: now.asked }
     }
 
     /// The server took `op`. Said while nobody else may write the mirror, in the step that takes it off the outbox.
@@ -63,19 +65,34 @@ impl Sent {
         taken.last.iter().skip(taken.last.len() - new).cloned().collect()
     }
 
-    /// These were read by themselves. Said in the transaction that writes them.
-    pub(crate) fn saw(&self, keys: &[DocKey]) {
+    /// These were read by themselves, asked for at `mark`. Said in the transaction that writes them.
+    pub(crate) fn saw(&self, keys: &[DocKey], mark: Mark) {
         let mut taken = self.taken();
-        taken.reads += keys.len();
-        taken.seen.extend(keys);
+        taken.seen.extend(keys.iter().map(|k| (*k, mark.asked)));
         let over = taken.seen.len().saturating_sub(KEPT);
         taken.seen.drain(..over);
     }
 
-    /// What was read by itself after `mark`: newer than an answer asked for then.
+    /// What was read by itself and asked for after `mark`: newer than an answer asked for then.
     pub(crate) fn seen_since(&self, mark: Mark) -> HashSet<DocKey> {
-        let taken = self.taken();
-        let new = taken.reads.saturating_sub(mark.reads);
-        taken.seen.iter().rev().take(new).copied().collect()
+        self.taken().seen.iter().filter(|(_, asked)| *asked > mark.asked).map(|(k, _)| *k).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A document read twice at once: whichever answer comes last, the one asked for last stays.
+    #[test]
+    fn of_two_readings_the_one_asked_for_later_is_newer() {
+        let sent = Sent::default();
+        let (first, second) = (sent.mark(), sent.mark());
+        sent.saw(&[DocKey::Playlists], second);
+        assert!(sent.seen_since(first).contains(&DocKey::Playlists));
+        assert!(sent.seen_since(second).is_empty());
+        sent.saw(&[DocKey::Playlists], first);
+        assert!(sent.seen_since(first).contains(&DocKey::Playlists), "the older one takes nothing back");
+        assert!(sent.seen_since(sent.mark()).is_empty(), "asked for after both");
     }
 }

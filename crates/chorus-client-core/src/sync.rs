@@ -10,8 +10,7 @@
 //! documents and its new cursor are written in one mirror transaction.
 
 use std::collections::{BTreeSet, HashSet};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
 
 use chorus_wire::catalog::{EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::likes::LikeDto;
@@ -36,23 +35,18 @@ use crate::writes::Mark;
 use fetch::{MAX_LIKES, retrying};
 pub use sums::Suspects;
 
-/// Changes per `/api/sync` page.
-const PAGE: u32 = 500;
+/// Changes per `/api/sync` page. A document that several of them name is read once, so a long page is less work.
+const PAGE: u32 = 2_000;
 /// Detail pages per bulk snapshot page (the server's cap). A server page costs a fixed number
 /// of queries whatever its size, so bigger pages mean fewer round trips (session 012: 500 rows
 /// of edition pages are about 1 MB of JSON).
 pub const LIST_PAGE: u32 = 500;
 /// Documents written in one transaction: what else is written here waits for no more than these.
 const AT_ONCE: usize = 100;
-/// A mirror this many changes behind takes a fresh snapshot instead of replaying them: each change
-/// refetches its documents one by one, a snapshot copies the whole library in bulk pages. (A busy
-/// proxy's per-IP rate limit turns a replay of 60,000 changes into a long series of 429s; but 2,700
-/// of an ordinary morning are far less than a library, and the phone is slow while it copies one.)
-const RESNAPSHOT_OVER: i64 = 10_000;
-/// But not within this long of the last full copy: a server at work (a scan, the loudness job) can
-/// make changes faster than a phone copies the library, and copying it again for being behind
-/// again would never end. Replaying does.
-const RESNAPSHOT_EVERY: Duration = Duration::from_secs(3600);
+/// A mirror this many changes behind is compared with the server instead ([`SyncEngine::level`]): replayed change by
+/// change, the same documents are read again and again. A server at work changes tens of thousands of things a day, most
+/// of them more than once and many of no interest here (32,000 a day on a real one, 2026-12-25).
+const COMPARE_OVER: i64 = 2_000;
 
 #[derive(Debug, Error)]
 pub enum SyncError {
@@ -261,6 +255,11 @@ struct Batch {
 }
 
 impl Batch {
+    /// How many documents it changes.
+    fn len(&self) -> u32 {
+        u32::try_from(self.put.len() + self.gone.len() + self.moved.len()).unwrap_or(u32::MAX)
+    }
+
     /// Whether it holds anything but the queue.
     fn beyond_the_queue(&self) -> bool {
         !self.gone.is_empty() || !self.moved.is_empty() || self.put.iter().any(|d| !matches!(d, Doc::Queue(_)))
@@ -345,8 +344,6 @@ pub struct SyncEngine {
     list_page: u32,
     likes_page: u32,
     progress: Arc<watch::Sender<Option<SnapshotProgress>>>,
-    /// When the last full copy ended (see [`RESNAPSHOT_EVERY`]).
-    copied: Arc<Mutex<Option<Instant>>>,
 }
 
 impl SyncEngine {
@@ -357,7 +354,6 @@ impl SyncEngine {
             list_page: LIST_PAGE,
             likes_page: MAX_LIKES,
             progress: Arc::new(watch::channel(None).0),
-            copied: Arc::default(),
         }
     }
 
@@ -394,11 +390,6 @@ impl SyncEngine {
         Ok(old.unwrap_or_default().show_hidden != new)
     }
 
-    fn copied_lately(&self) -> bool {
-        let copied = *self.copied.lock().unwrap_or_else(PoisonError::into_inner);
-        copied.is_some_and(|at| at.elapsed() < RESNAPSHOT_EVERY)
-    }
-
     /// Where the pass reads the log from; the first one, and one after an interrupted copy, copies everything.
     async fn begin(&self, report: &mut PassReport) -> Result<Place, SyncError> {
         let state = self.mirror.state().await?;
@@ -428,50 +419,51 @@ impl SyncEngine {
         let mut report = PassReport::default();
         let mut at = self.begin(&mut report).await?;
         let mut server = None;
+        // Once a pass: a server that changes faster than it is compared is replayed after that.
+        let mut compared = false;
         loop {
             let mut page = retrying(|| self.api.sync_from(at.cursor, at.mark, PAGE)).await?;
             server = page.server.take().or(server);
             report.pages += 1;
-            let behind = page.latest.saturating_sub(at.cursor);
-            let far_behind = page.more && behind > RESNAPSHOT_OVER && !self.copied_lately();
-            let outgrown = at.outgrown(Place::after(&page));
-            if let Outgrown::Kinds(which) = outgrown
-                && !page.reset
-                && !far_behind
-            {
-                // Where they are, and the log goes on from where it was: what changes during the copy is in it.
-                let copied = self.copy_again(which, Place::after(&page)).await?;
-                report.refetched += copied;
-                report.library |= copied > 0;
-            }
-            let outgrown = outgrown == Outgrown::Everything;
-            if page.reset || far_behind || outgrown {
+            let now = Place::after(&page);
+            let newest = Place { cursor: page.latest, mark: None, ..now };
+            let outgrown = at.outgrown(now);
+            if page.reset || outgrown == Outgrown::Everything {
                 let from = if page.reset {
                     info!(cursor = page.cursor, "sync: the server reset our cursor; taking a new snapshot");
                     report.queue = QueueNews::Restored;
-                    Place::after(&page)
-                } else if outgrown {
-                    info!("sync: an upgrade added to what is mirrored; taking a fresh snapshot");
-                    Place { cursor: page.latest, mark: None, ..Place::after(&page) }
+                    now
                 } else {
-                    info!(
-                        from = page.latest,
-                        behind, "sync: too far behind to replay change by change; taking a fresh snapshot"
-                    );
-                    Place { cursor: page.latest, mark: None, ..Place::after(&page) }
+                    info!("sync: an upgrade added to what is mirrored; taking a fresh snapshot");
+                    newest
                 };
-                report.snapshot = true;
-                report.queue = report.queue.max(QueueNews::Changed);
-                report.alerts = true;
-                at = self.snapshot(Some(from)).await?;
+                at = self.anew(from, &mut report).await?;
+                continue;
+            }
+            if let Outgrown::Kinds(which) = outgrown {
+                info!(?which, "sync: an upgrade added to what is mirrored; comparing these kinds");
+                // The log goes on from where it was: what changes meanwhile is in it.
+                if !self.level(which, now, None, &mut report).await? {
+                    at = self.anew(newest, &mut report).await?;
+                    continue;
+                }
+            }
+            let behind = page.latest.saturating_sub(at.cursor);
+            if page.more && behind > COMPARE_OVER && !compared {
+                compared = true;
+                info!(behind, "sync: many changes behind; comparing instead of replaying them");
+                at = if self.level([true; 6], now, Some(newest), &mut report).await? {
+                    newest
+                } else {
+                    self.anew(newest, &mut report).await?
+                };
                 continue;
             }
             report.changes += u32::try_from(page.changes.len()).unwrap_or(u32::MAX);
             let plan = plan(&self.held(&page.changes).await?);
             report.alerts |= plan.alerts;
             let batch = self.refetch(&plan).await?;
-            report.refetched +=
-                u32::try_from(batch.put.len() + batch.gone.len() + batch.moved.len()).unwrap_or(u32::MAX);
+            report.refetched += batch.len();
             report.library |= batch.beyond_the_queue();
             if batch.put.iter().any(|d| matches!(d, Doc::Queue(_))) {
                 report.queue = report.queue.max(QueueNews::Changed);
@@ -481,14 +473,13 @@ impl SyncEngine {
                 // Hidden rows appear or vanish everywhere: no change names them all (SETTINGS.md). The new
                 // setting comes with the snapshot: written before it, an app stopped in between never took one.
                 info!("sync: \"show hidden\" changed; taking a new snapshot");
-                (report.snapshot, report.queue) = (true, report.queue.max(QueueNews::Changed));
                 self.note_moved(&batch).await?;
-                at = self.snapshot(Some(Place::after(&page))).await?;
+                at = self.anew(now, &mut report).await?;
                 continue;
             }
-            self.apply(&batch, Place::after(&page)).await?;
+            self.apply(&batch, now).await?;
             debug!(from = at.cursor, to = page.cursor, changes = page.changes.len(), "sync: page applied");
-            at = Place::after(&page);
+            at = now;
             if !page.more {
                 break;
             }
@@ -502,6 +493,14 @@ impl SyncEngine {
         self.keep_history().await?;
         self.tell_kept().await?;
         Ok(report)
+    }
+
+    /// A fresh snapshot in the middle of a pass; where the log goes on.
+    async fn anew(&self, from: Place, report: &mut PassReport) -> Result<Place, SyncError> {
+        report.snapshot = true;
+        report.queue = report.queue.max(QueueNews::Changed);
+        report.alerts = true;
+        self.snapshot(Some(from)).await
     }
 
     /// Keep where merged ids went: a snapshot holds only what is there, and says nothing of them.
@@ -687,8 +686,10 @@ impl SyncEngine {
         let asked = self.mirror.sent().mark();
         let got = self.fetch_all(keys.clone()).await?;
         let mut tx = self.mirror.write().await?;
-        self.mirror.sent().saw(&keys);
-        for (key, doc) in got {
+        // Two of these may be under way at once, and the one asked for first come last.
+        let newer = self.mirror.sent().seen_since(asked);
+        self.mirror.sent().saw(&keys, asked);
+        for (key, doc) in got.into_iter().filter(|(key, _)| !newer.contains(key)) {
             match doc {
                 Some(d) => tx.put(&d).await?,
                 None => tx.delete(key).await?,
@@ -729,9 +730,6 @@ impl SyncEngine {
         self.progress.send_replace(Some(SnapshotProgress::default()));
         let done = self.copy_everything(start).await;
         self.progress.send_replace(None);
-        if done.is_ok() {
-            *self.copied.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
-        }
         done
     }
 
@@ -773,26 +771,6 @@ impl SyncEngine {
         info!(from, ?counts, "sync: snapshot done");
         let state = self.mirror.state().await?;
         Ok(Place { cursor: from, mark: state.mark, shape: state.shape, shapes: state.shapes })
-    }
-
-    /// Copy some kinds once more in place, after an upgrade that gave them a field. Nothing is swept, so the
-    /// library stays whole and usable meanwhile, and nobody is shown a progress; broken off, it starts over.
-    async fn copy_again(&self, which: [bool; 6], now: Place) -> Result<u32, SyncError> {
-        info!(?which, "sync: an upgrade added to what is mirrored; copying these kinds again");
-        let mut copied = 0_u32;
-        for (kind, _) in SnapshotKind::ALL.into_iter().zip(which).filter(|(_, on)| *on) {
-            self.copy_kind(kind, &self.api, self.list_page).await?;
-            copied += 1;
-        }
-        let asked = self.mirror.sent().mark();
-        let own = if which[5] { self.fetch_own().await? } else { Vec::new() };
-        copied += u32::from(which[5]);
-        let mut tx = self.mirror.write().await?;
-        tx.put_many(&own).await?;
-        self.on_top(asked, &mut tx).await?;
-        tx.set_shape(now.shape, now.shapes).await?;
-        tx.commit().await?;
-        Ok(copied)
     }
 
     /// The person's own data. It is small: whole lists, and each playlist's page.

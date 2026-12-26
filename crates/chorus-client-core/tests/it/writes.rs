@@ -10,14 +10,16 @@ use crate::support;
 use chorus_client_core::api::{Admission, Api};
 use chorus_client_core::client::Client;
 use chorus_client_core::library::Library;
-use chorus_client_core::mirror::unsigned;
+use chorus_client_core::mirror::{DocKind, Mirror, unsigned};
 use chorus_client_core::reads::Reads;
 use chorus_client_core::sync::SyncEngine;
 use chorus_client_core::writes::{Op, StarTarget, Writes};
-use chorus_domain::id::Uid;
+use chorus_domain::id::{RecordingUid, Uid};
 use chorus_domain::like::Feeling;
 use chorus_domain::rating::{ExclusionScope, Stars};
+use chorus_wire::catalog::{ArtistProfile, ReleaseGroupPage};
 use chorus_wire::per_user::TargetRef;
+use chorus_wire::playlists::PlaylistPatch;
 use serde::Serialize;
 use serde_json::json;
 
@@ -213,6 +215,79 @@ async fn a_playlist_made_while_changes_are_read_stays_and_so_do_its_songs() {
 
     engine.pass().await.unwrap();
     assert_eq!(j(&mirror.playlist(pl).await.unwrap()), j(&api.playlist(pl).await.unwrap()));
+}
+
+/// The same for each other thing a person does, and also while a phone far behind compares itself with the server.
+#[tokio::test]
+async fn what_is_done_while_changes_are_read_stays() {
+    for behind in [0, 2_100] {
+        let app: Arc<OnceLock<(Writes, Api, Vec<Op>)>> = Arc::default();
+        let (fired, held) = (Arc::new(AtomicBool::new(false)), app.clone());
+        let once = fired.clone();
+        let hook: support::Hook = Arc::new(move |_, path: String| {
+            let (once, held) = (once.clone(), held.clone());
+            Box::pin(async move {
+                let Some((writes, api, ops)) = held.get() else { return };
+                if path.starts_with("/api/batch") && !once.swap(true, Relaxed) {
+                    for op in ops {
+                        writes.queue(op.clone()).await.unwrap();
+                    }
+                    let done = writes.flush(api).await.unwrap();
+                    assert_eq!((done.refused, done.left), (0, 0), "{done:?}");
+                }
+            })
+        });
+        let server = support::start_hooked(Some(hook)).await;
+        let (api, song, other) = (server.api(), server.tracks[0].1, server.tracks[1].1);
+        let (dir, elsewhere) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mirror = server.mirror(dir.path()).await;
+        let list = api.create_playlist("Old", None).await.unwrap().id;
+        let entry = api.add_entries(list, vec![song, other], None).await.unwrap().entries[0];
+        let engine = SyncEngine::new(api.clone(), mirror.clone());
+        engine.pass().await.unwrap();
+
+        let artist = mirror.list_all::<ArtistProfile>(DocKind::Artist).await.unwrap()[0].id;
+        let album = mirror.list_all::<ReleaseGroupPage>(DocKind::Group).await.unwrap()[0].group.id;
+        // Another device's marks: every list is read again for them.
+        let theirs = Writes::new(server.mirror(elsewhere.path()).await);
+        for op in marks(other, StarTarget::ReleaseGroup(album)) {
+            theirs.queue(op).await.unwrap();
+        }
+        assert_eq!(theirs.flush(&api).await.unwrap().left, 0);
+        api.patch_playlist(list, &PlaylistPatch { name: Some("Theirs".into()), ..Default::default() }).await.unwrap();
+        server.many_changes(behind).await;
+
+        let mut ops = marks(song, StarTarget::Artist(artist));
+        ops.push(Op::RenamePlaylist { playlist: list, name: "Mine".into() });
+        ops.push(Op::RemoveEntries { playlist: list, entries: vec![entry] });
+        app.set((Writes::new(mirror.clone()), api.clone(), ops)).unwrap();
+        assert!(!engine.pass().await.unwrap().snapshot);
+        assert!(fired.load(Relaxed));
+        let sizes = async || {
+            (
+                Reads::likes(&mirror, 10).await.unwrap().len(),
+                Reads::ratings(&mirror).await.unwrap().len(),
+                Reads::exclusions(&mirror, None).await.unwrap().len(),
+                Reads::stars(&mirror).await.unwrap().len(),
+            )
+        };
+        assert_eq!(sizes().await, (2, 2, 2, 2), "behind by {behind}");
+        let page = mirror.playlist(list).await.unwrap();
+        assert_eq!((page.playlist.name.as_str(), page.entries.len()), ("Mine", 1));
+        engine.pass().await.unwrap();
+        assert_eq!(sizes().await, (2, 2, 2, 2));
+        assert_eq!(j(&mirror.playlist(list).await.unwrap()), j(&api.playlist(list).await.unwrap()));
+    }
+}
+
+fn marks(recording: RecordingUid, starred: StarTarget) -> Vec<Op> {
+    let target = TargetRef::Recording(recording);
+    vec![
+        Op::Like { recording, feeling: Some(Feeling::Love) },
+        Op::Rate { target, stars: Stars::new(4) },
+        Op::Exclude { target, scope: ExclusionScope::ShuffleRadio, on: true },
+        Op::Star { target: starred, on: true },
+    ]
 }
 
 /// Deleting one isn't kept to be sent later, as other writes are: the list read just before must not bring it back.

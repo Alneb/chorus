@@ -192,16 +192,17 @@ async fn the_mirror_follows_the_server() {
     };
     assert!(shaped(None, None).await.0);
 
-    // 9. Copied by 0.0.14, which kept one number for all kinds: every kind got a field since.
-    assert_eq!(shaped(state.shape, None).await, (false, 6));
+    // 9. Copied by 0.0.14, which kept one number for all kinds: every kind got a field since. They are compared,
+    // and nothing here lacks one.
+    assert_eq!(shaped(state.shape, None).await, (false, 0));
 
-    // 10. An upgrade gave the editions and the person's own lists a field: those two are copied, in place.
+    // 10. An upgrade gave the editions and the person's own lists a field: of those two, what differs is read.
     let mut old = state.shapes.unwrap();
     (old[2], old[6]) = (0, 0);
     let mut tx = mirror.write().await.unwrap();
     tx.delete(DocKey::Edition(untrue)).await.unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(shaped(state.shape, Some(old)).await, (false, 2));
+    assert_eq!(shaped(state.shape, Some(old)).await, (false, 1));
     assert_eq!(edition_tracks(&mirror, untrue).await.len(), 2);
     assert_eq!(mirror.counts().await.unwrap(), before);
 
@@ -290,31 +291,72 @@ async fn an_interrupted_first_snapshot_resumes() {
     assert_eq!(mirror.state().await.unwrap().snapshot_from, None);
 }
 
-/// Review 2026-12-15 (backend B3): a server that changes faster than it is copied made the mirror
-/// copy everything again and again. Far behind, it copies once; then it catches up page by page.
+/// A server at work logs tens of thousands of changes in a night, and the phone copied the whole library again every
+/// morning for it (2026-12-25). Now it is compared, and only what differs is read.
 #[tokio::test]
-async fn far_behind_again_right_after_a_full_copy_is_replayed() {
+async fn far_behind_only_what_differs_is_read() {
     let server = support::start().await;
     let dir = tempfile::tempdir().unwrap();
     let mirror = server.mirror(dir.path()).await;
-    let many_changes = async |day: &str| {
-        let kind = chorus_domain::device::DeviceKind::Scrobbler;
-        let mut tx = server.store.write().await.unwrap();
-        for i in 0..10_100 {
-            tx.create_device(server.user, &format!("{day} {i}"), kind, kind.default_scopes(), false).await.unwrap();
-        }
-        tx.commit().await.unwrap();
-    };
+    SyncEngine::new(server.api(), mirror.clone()).pass().await.unwrap();
+    let gone = server.api().create_playlist("gone", None).await.unwrap().id;
     SyncEngine::new(server.api(), mirror.clone()).pass().await.unwrap();
 
-    // The app starts again a day later.
+    // A night: much that is none of a mirror's, a new album, a song hidden, a love, a playlist less and one more.
+    server.many_changes(2_100).await;
+    let mut other = file("Sync/Burial/Kindred/01.opus", "Kindred", 1, Codec::Opus);
+    other.tags.album = "Kindred".into();
+    add_file(&server.store, &other).await;
+    hide(&server.store, server.store.resolve_uid(server.tracks[1].1).await.unwrap().id().unwrap()).await;
+    server.api().set_like(server.tracks[0].1, Some(Feeling::Love)).await.unwrap();
+    server.api().delete_playlist(gone).await.unwrap();
+    server.api().create_playlist("new", None).await.unwrap();
+    // And what was made here without the server.
+    let (made, op) = chorus_client_core::writes::Op::create_playlist("offline".to_owned());
+    chorus_client_core::writes::Writes::new(mirror.clone()).queue(op).await.unwrap();
+
     let engine = SyncEngine::new(server.api(), mirror.clone());
-    many_changes("first").await;
-    assert!(engine.pass().await.unwrap().snapshot, "copying is cheaper than replaying a day");
-    many_changes("second").await;
+    let progress = watch_progress(&engine);
+    server.hits.lock().unwrap().clear();
     let r = engine.pass().await.unwrap();
-    assert!(!r.snapshot && r.changes >= 10_100, "{r:?}");
+    let hits: Vec<String> = server.hits.lock().unwrap().iter().map(|(_, path)| path.clone()).collect();
+    assert!(!r.snapshot && r.library && r.changes == 0, "{r:?}");
     assert_eq!(r.cursor, *server.store.subscribe().borrow());
+    assert!(!hits.iter().any(|p| p.contains("/snapshot/")), "nothing is copied whole: {hits:?}");
+    assert!(hits.len() < 20, "{hits:?}");
+    assert!(progress.lock().unwrap().is_empty(), "the library is there meanwhile, so no progress covers it");
+
+    let fresh = tempfile::tempdir().unwrap();
+    let whole = server.mirror(fresh.path()).await;
+    SyncEngine::new(server.api(), whole.clone()).pass().await.unwrap();
+    for kind in [DocKind::Artist, DocKind::Group, DocKind::Edition, DocKind::Recording, DocKind::Copies] {
+        assert_eq!(n(&mirror, kind).await, n(&whole, kind).await, "{kind:?}");
+    }
+    assert!(engine.look_over().await.unwrap().is_empty());
+    assert_eq!(Reads::likes(&mirror, 10).await.unwrap(), Reads::likes(&whole, 10).await.unwrap());
+    let mut names: Vec<_> = Reads::playlists(&mirror).await.unwrap().playlists.into_iter().map(|p| p.name).collect();
+    names.sort();
+    assert_eq!(names, ["new", "offline"]);
+    assert_eq!(mirror.playlist(made).await.unwrap().playlist.name, "offline");
+    assert_eq!(engine.pass().await.unwrap().refetched, 0, "once");
+}
+
+/// "Show hidden" brings rows that no change names; far behind, the comparison sees them too.
+#[tokio::test]
+async fn far_behind_a_switched_show_hidden_is_followed() {
+    let server = support::start().await;
+    hide(&server.store, server.store.resolve_uid(server.tracks[1].1).await.unwrap().id().unwrap()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let engine = SyncEngine::new(server.api(), mirror.clone());
+    engine.pass().await.unwrap();
+    assert_eq!(n(&mirror, DocKind::Recording).await, 1);
+    let shown = chorus_wire::settings::UserSettingsPatch { show_hidden: Some(true), ..Default::default() };
+    server.api().set_my_settings(&shown).await.unwrap();
+    server.many_changes(2_100).await;
+    assert!(!engine.pass().await.unwrap().snapshot);
+    assert_eq!(n(&mirror, DocKind::Recording).await, 2);
+    assert!(Reads::my_settings(&mirror).await.unwrap().show_hidden);
 }
 
 #[tokio::test]
