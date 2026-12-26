@@ -34,7 +34,7 @@ The rules are pure code in `chorus-domain/src/radio.rs`. For every artist around
 | Nearness to the last few artists, and to the start | Shared listeners decide who is near. So does a band's family: its people, and the other bands they play in. The start counts more at first and less with *How far it goes*. One who stands far from the start leads on less, so a step aside doesn't become the whole way |
 | Genres in common | A family in common ("ska punk", "punk rock") lifts; nothing in common stops. Wide words such as "rock" join nobody |
 | Language | Another one than the start's counts less, by the control |
-| How the user stands to the artist | From -3 to 2, see below |
+| What it learned of the artist and their genres | Half as likely at worst, twice at best, see below |
 
 The best song of each artist then counts by how well the user knows it, and its own
 weight from [shuffle](SHUFFLE.md). One of the best ten artists is drawn at random. The draw depends only on the radio's
@@ -57,11 +57,15 @@ changing or deleting the playlist it came from doesn't move it.
 
 ## What it learns
 
-A play heard to 80 % is a yes, one left before 35 % a no, and between them half a no.
+A play heard to 80 % is a yes (+0.5), one left before 35 % a no (-0.6), and between them half a no (-0.3), as is a song taken
+out before it played. A loved song is a stronger yes (+1.5).
+
+**Nothing it learns by itself makes an artist invisible or too common** (owner, 2026-12-26): together, artist and genres make
+somebody at worst half as likely and at best twice. Only what a person sets by hand goes further.
 
 | Of | From | Limits |
 |---|---|---|
-| An artist | All plays of the last 270 days, wherever they were played | Halved every 45 days; two plays a day count; never below -3 or above 2 |
+| An artist | All plays of the last 270 days, wherever they were played | Halved every 45 days; two plays a day count; never below -2 or above 2 |
 | A genre | This radio only | Speaks after three different artists, and only against the rest of this radio, so somebody who skips half of everything has nothing against a genre |
 
 **A skip never hides anything.** Only *Never play this unasked* and *No more of this artist* do, and both are taken back in
@@ -75,7 +79,7 @@ artist is also pulled there) or forgotten, and what is hidden brought back. Ever
 What was heard, skipped and said by hand of an artist also counts in the mixes the server makes and in what Discover
 suggests, gently:
 
-- An artist weighs at most a third more or a third less.
+- An artist weighs at most a third more or a quarter less; set to less by hand, a third less.
 - Songs to try by an artist whose songs are mostly skipped come after the others.
 - The page of what was learned leads from an artist to the plays behind it. A song left early is no play, so skips are
   only counted there.

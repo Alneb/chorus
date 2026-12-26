@@ -330,10 +330,13 @@ async fn call_services(api: &chorus_client_core::api::Api, seen: &mut Seen) {
     }
     seen.note(&api.imports().await);
     seen.note(&api.import(fake.cast()).await);
-    seen.note(&api.look_at_export(vec![("mine.m3u8".into(), b"#EXTM3U\nA Band/A Song.mp3\n".to_vec())]).await);
+    let found = api.look_at_export(vec![("mine.m3u8".into(), b"#EXTM3U\nA Band/A Song.mp3\n".to_vec())]).await;
+    seen.note(&found);
+    if let Ok(f) = &found {
+        seen.note(&api.bring_playlist(&f.id, 0).await);
+    }
     seen.note(&api.look_at_playlist_link("nowhere").await);
     seen.note(&api.own_data().await);
-    seen.note(&api.bring_playlist("nothing", 0).await);
 }
 
 /// Logins (no key yet).
@@ -904,6 +907,8 @@ const SAME_ANSWER: &[(&str, &str)] = &[
     ("admin_extractor_remove_cookies", "admin_extractor"),
     // Bandcamp isn't there (400); chorus-api's `bandcamp` connects to a pretend one.
     ("connect_bandcamp", "bandcamp"),
+    // No streaming service is there to ask for a link's playlist (400).
+    ("look_at_playlist_link", "look_at_export"),
     // The only disc is still being sent (404).
     ("admin_copy_disc_again", "admin_discs"),
     // Needs an identity provider.

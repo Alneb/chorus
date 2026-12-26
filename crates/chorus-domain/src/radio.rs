@@ -230,14 +230,15 @@ pub enum Went {
 }
 
 impl Went {
-    /// What it says of the artist.
+    /// What it says of the artist. A skip is a mood as often as an opinion (owner, 2026-12-26): it says about as much
+    /// as a song heard to its end.
     pub const fn says(self) -> f64 {
         match self {
             Self::Open => 0.0,
             Self::Loved => 1.5,
             Self::Heard => 0.5,
-            Self::Left | Self::Removed => -0.5,
-            Self::Skipped => -1.0,
+            Self::Left | Self::Removed => -0.3,
+            Self::Skipped => -0.6,
         }
     }
 }
@@ -247,6 +248,10 @@ const HEARD_FROM: f64 = 0.8;
 const SKIPPED_BEFORE: f64 = 0.35;
 /// What was said of an artist counts half as much after this many days.
 const FADES_DAYS: f64 = 45.0;
+/// What is learned of an artist from plays stays between these, up and down. By hand it goes a step further down.
+const LEARNED_MOST: f64 = 2.0;
+/// All that a radio learned by itself together makes nobody more than twice as likely, nor less than half (as `ln`).
+const AT_MOST_TWICE: f64 = std::f64::consts::LN_2;
 /// Plays of one artist that count on one day: one evening is one opinion.
 const COUNTED_A_DAY: usize = 2;
 /// Played this often, a song is known well.
@@ -287,7 +292,7 @@ pub fn lean(went: impl IntoIterator<Item = (u32, Went)>) -> f64 {
         let mean = says.iter().sum::<f64>() / count(says.len());
         mean * count(says.len().min(COUNTED_A_DAY)) * 0.5_f64.powf(f64::from(ago) / FADES_DAYS)
     };
-    days.into_iter().map(of_day).sum::<f64>().clamp(-3.0, 2.0)
+    days.into_iter().map(of_day).sum::<f64>().clamp(-LEARNED_MOST, LEARNED_MOST)
 }
 
 /// What a [`lean`] does to an artist's weight outside the radio, in mixes and suggestions: a third more at best, a
@@ -691,11 +696,15 @@ impl Radio<'_> {
             return 0.0;
         }
         e *= self.of_a_kind(it, w, open);
-        let leans = || it.genres.iter().filter_map(|g| self.genres.get(g)).map(|g| g.lean);
-        let genre = leans().fold(0.0, f64::max) + leans().fold(0.0, f64::min);
+        let genre = |by_hand: bool| {
+            let leans =
+                || it.genres.iter().filter_map(|g| self.genres.get(g)).filter(|g| g.by_hand == by_hand).map(|g| g.lean);
+            leans().fold(0.0, f64::max) + leans().fold(0.0, f64::min)
+        };
+        let learned = 0.22_f64.mul_add(it.lean.clamp(-3.0, 2.0), genre(false)).clamp(-AT_MOST_TWICE, AT_MOST_TWICE);
         // Never down to nothing: only what the user hid is gone. Who is played most gets little more than the others:
         // every radio would end at the favourites.
-        e * 0.2_f64.mul_add(it.liked, 0.9) * 0.22_f64.mul_add(it.lean.clamp(-3.0, 2.0), genre).exp()
+        e * 0.2_f64.mul_add(it.liked, 0.9) * (learned + genre(true)).exp()
     }
 
     fn why(&self, walk: &Walk, song: usize, back: bool) -> Reason {

@@ -241,6 +241,28 @@ fn a_genre_speaks_only_after_several_artists_and_against_the_rest() {
     assert!(genres(&w, &half).values().all(|g| g.lean.abs() < 0.05), "{:?}", genres(&w, &half));
 }
 
+/// Skipping one artist and their genre every time, or hearing them all, moves them by a factor of two at most.
+#[test]
+fn what_is_learned_hides_nobody_and_drowns_nobody() {
+    let weight = |went: Went, lean: f64| {
+        let mut w = world();
+        let past: Vec<Step> = (1..21)
+            .filter(|a| *a != 12)
+            .map(|a| Step { song: a * SONGS_EACH, back: false, went: if a > 10 { went } else { Went::Heard } })
+            .collect();
+        w.artists[12].lean = lean;
+        let genres = genres(&w, &past);
+        let radio =
+            Radio { world: &w, wander: 1.0, fresh: 0.5, language: 0.5, seed: 1, genres, heard: BTreeSet::new() };
+        radio.artist(&radio.begin(), 12, 1.0, 0)
+    };
+    let usual = weight(Went::Open, 0.0);
+    assert!(usual > 0.0);
+    let (least, most) = (weight(Went::Skipped, -2.0), weight(Went::Loved, 2.0));
+    assert!(least >= usual * 0.499 && least < usual, "{usual} {least}");
+    assert!(most <= usual * 2.001 && most > usual, "{usual} {most}");
+}
+
 #[test]
 fn who_skips_a_genre_hears_less_of_it() {
     let w = world();
@@ -333,10 +355,11 @@ fn how_a_song_went_is_read_from_how_far_it_was_heard() {
 #[test]
 fn a_lean_fades_and_one_evening_is_a_few_songs() {
     let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-6, "{a} {b}");
-    near(lean([(0, Went::Skipped)]), -1.0);
-    near(lean([(45, Went::Skipped)]), -0.5);
-    near(lean((0..10).map(|_| (0, Went::Skipped))), -2.0);
-    near(lean([(0, Went::Heard), (0, Went::Skipped)]), -0.5);
+    near(lean([(0, Went::Skipped)]), -0.6);
+    near(lean([(45, Went::Skipped)]), -0.3);
+    near(lean((0..10).map(|_| (0, Went::Skipped))), -1.2);
+    near(lean([(0, Went::Heard), (0, Went::Skipped)]), -0.1);
+    near(lean((0..30).map(|d| (d, Went::Skipped))), -2.0);
     near(lean((0..30).map(|d| (d, Went::Heard))), 2.0);
     near(lean([(0, Went::Open)]), 0.0);
 }
