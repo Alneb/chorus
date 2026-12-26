@@ -297,7 +297,9 @@ async fn a_like_whose_sending_is_cut_short_stays() {
     let hook: support::Hook = Arc::new(move |_, path: String| {
         let (held, through) = (held.clone(), through.clone());
         Box::pin(async move {
-            let cut = if path.starts_with("/api/batch") { held.lock().unwrap().take() } else { None };
+            // One document alone is asked for by itself.
+            let read = path.starts_with("/api/batch") || path.starts_with("/api/likes?");
+            let cut = if read { held.lock().unwrap().take() } else { None };
             let Some((writes, api, op, polls)) = cut else { return };
             writes.queue(op).await.unwrap();
             through.store(cut_after(polls, writes.flush(&api)).await, Relaxed);
