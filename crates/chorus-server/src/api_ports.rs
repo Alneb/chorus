@@ -93,6 +93,19 @@ impl SinkLinks for Links {
         })
     }
 
+    fn lb_listens<'a>(&'a self, url: &'a BaseUrl, user: &'a str) -> BoxFuture<'a, Option<u64>> {
+        Box::pin(async move {
+            let lb = ListenBrainz::new(url.as_str(), Secret::new(String::new())).ok()?;
+            match lb.listen_count(user).await {
+                Ok(n) => Some(n),
+                Err(e) => {
+                    tracing::warn!(error = %e, "how many listens an account has can't be read");
+                    None
+                }
+            }
+        })
+    }
+
     fn set_lastfm_app(&self, key: Secret<String>, secret: Secret<String>) -> BoxFuture<'_, Result<(), LinkError>> {
         Box::pin(async move {
             let slot = &self.config.lastfm;

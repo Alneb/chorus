@@ -308,6 +308,22 @@ impl ListenBrainz {
         })
     }
 
+    /// How many listens `user` has there. Anybody may ask.
+    pub async fn listen_count(&self, user: &str) -> Result<u64, ProviderError> {
+        #[derive(serde::Deserialize)]
+        struct Body {
+            payload: Count,
+        }
+        #[derive(serde::Deserialize)]
+        struct Count {
+            count: u64,
+        }
+        let url = self.address(&["user", user, "listen-count"])?;
+        let body = self.send(self.http.get(url), Answer::Page).await?;
+        let read: Body = serde_json::from_str(&body).map_err(|e| unreadable("listen count", &e))?;
+        Ok(read.payload.count)
+    }
+
     /// The playlists ListenBrainz made for `user` (Weekly Jams, Weekly Exploration, the year's
     /// lists), the newest first.
     pub async fn created_for(&self, user: &str) -> Result<Vec<MadePlaylist>, ProviderError> {

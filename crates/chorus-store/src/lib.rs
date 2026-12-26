@@ -272,7 +272,7 @@ pub use scrobble::{
 pub use series::SeriesRow;
 #[cfg(any(test, feature = "test-util"))]
 pub use sink::test_support as sink_test_support;
-pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary};
+pub use sink::{AccountRef, NewAccount, Past, PastLeft, SinkAccount, SinkError, SinkNote, SinkSummary};
 pub use smart::{Asked, SmartPlaylist};
 pub use spare::{SpareFile, SpareFolder, Spares};
 pub use stream_says::StreamSays;

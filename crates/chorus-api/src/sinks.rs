@@ -15,7 +15,7 @@
 use std::sync::Arc;
 
 use crate::extract::Json;
-use crate::extract::Path;
+use crate::extract::{Path, Query};
 use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_auth::seal::Sealer;
@@ -25,9 +25,10 @@ use chorus_domain::scope::{AdminScope, ScrobbleScope};
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
 use chorus_services::model::{NewAccount, SinkSummary};
+use chorus_services::sinks::{Past, SinkAccount};
 use chorus_wire::sinks::{
-    AccountTarget, LastFmAppIn, LastFmFinish, LastFmStarted, LbToken, PastSent, Retried, SinkDto, SinkFailure,
-    SinkList, StateCount,
+    AccountTarget, LastFmAppIn, LastFmFinish, LastFmStarted, LbToken, PastSent, PastWaiting, PastWanted, Retried,
+    SinkDto, SinkFailure, SinkList, StateCount,
 };
 use tracing::{info, warn};
 
@@ -256,25 +257,60 @@ pub async fn retry(
     Ok(Json(Retried { due }))
 }
 
-/// Send the caller's whole history to this account, a thousand listens at a time; what is played now still goes
-/// first. Not to Last.fm, which refuses listens older than two weeks.
-#[utoipa::path(post, operation_id = "sink_send_past", path = "/api/sinks/{account}/past", tag = "sinks",
+/// The caller's account named `uid`, when it takes the past: not Last.fm's, which refuses listens older than two weeks.
+async fn takes_past(state: &ApiState, user: UserId, uid: ScrobbleAccountUid) -> Result<SinkAccount, ApiError> {
+    let to = state.svc().sinks().user_sink_account(user, uid).await.map_err(service_err)?.ok_or(NOT_FOUND)?;
+    if to.protocol == Sink::ListenBrainz {
+        Ok(to)
+    } else {
+        Err(ApiError::Invalid("Last.fm takes no listens older than two weeks".into()))
+    }
+}
+
+/// Whether the account has no listens at its service. One that can't be asked counts as full: nothing is sent back
+/// to where it came from on a guess.
+async fn is_empty(state: &ApiState, to: &SinkAccount) -> bool {
+    state.ports.links.lb_listens(&to.base_url, &to.account_name).await == Some(0)
+}
+
+/// What [`send_past`] would send, to ask the person with.
+#[utoipa::path(get, operation_id = "sink_past", path = "/api/sinks/{account}/past", tag = "sinks",
     params(("account" = ScrobbleAccountUid, Path)), security(("device_key" = ["scrobble"]), ("session" = [])),
-    responses((status = 200, body = PastSent), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody),
+    responses((status = 200, body = PastWaiting), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody),
         (status = 403, body = ErrorBody), (status = 404, body = ErrorBody, description = "no such account of yours")))]
+pub async fn past(
+    State(state): State<Arc<ApiState>>,
+    auth: Authed<ScrobbleScope>,
+    Path(account): Path<ScrobbleAccountUid>,
+) -> Result<Json<PastWaiting>, ApiError> {
+    let to = takes_past(&state, auth.principal.user().id, account).await?;
+    let left = state.svc().sinks().past_left(&to).await.map_err(service_err)?;
+    let offers = left.from_there > 0 && is_empty(&state, &to).await;
+    Ok(Json(PastWaiting { listens: left.others, from_there: if offers { left.from_there } else { 0 } }))
+}
+
+/// Send the caller's history to this account, a thousand listens at a time; what is played now still goes first. What
+/// was imported from the account's own service stays out, except when the account is empty and it is asked for. Not to
+/// Last.fm, which refuses listens older than two weeks.
+#[utoipa::path(post, operation_id = "sink_send_past", path = "/api/sinks/{account}/past", tag = "sinks",
+    params(("account" = ScrobbleAccountUid, Path), PastWanted), security(("device_key" = ["scrobble"]), ("session" = [])),
+    responses((status = 200, body = PastSent), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody, description = "no such account of yours"),
+        (status = 409, body = ErrorBody, description = "`from_there`, and the account isn't empty")))]
 pub async fn send_past(
     State(state): State<Arc<ApiState>>,
     auth: Authed<ScrobbleScope>,
     Path(account): Path<ScrobbleAccountUid>,
+    Query(wanted): Query<PastWanted>,
 ) -> Result<Json<PastSent>, ApiError> {
     let me = auth.principal.user().id;
-    let sinks = state.svc().sinks();
-    let to = sinks.user_sink_account(me, account).await.map_err(service_err)?.ok_or(NOT_FOUND)?;
-    if to.protocol != Sink::ListenBrainz {
-        return Err(ApiError::Invalid("Last.fm takes no listens older than two weeks".into()));
+    let to = takes_past(&state, me, account).await?;
+    let past = if wanted.from_there { Past::All } else { Past::NotFromThere };
+    if past == Past::All && !is_empty(&state, &to).await {
+        return Err(ApiError::Conflict("that account has listens already, those that came from it among them".into()));
     }
-    let queued = sinks.queue_past(to.id).await.map_err(service_err)?;
-    info!(user = me.raw(), account = %account, queued, "the whole history goes to a scrobble account");
+    let queued = state.svc().sinks().queue_past(&to, past).await.map_err(service_err)?;
+    info!(user = me.raw(), account = %account, queued, ?past, "the history goes to a scrobble account");
     // A thousand each 20 seconds.
     Ok(Json(PastSent { queued, minutes: queued.div_ceil(3_000) }))
 }

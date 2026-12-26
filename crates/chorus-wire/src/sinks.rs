@@ -121,7 +121,27 @@ pub struct LastFmFinish {
     pub token: String,
 }
 
-/// The whole past, on its way to an account that was connected before.
+/// The past listens an account wasn't sent, to say before they are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PastWaiting {
+    /// Those that would go.
+    pub listens: u64,
+    /// More, that were imported from this very service. Only when the account has no listens; 0 otherwise.
+    pub from_there: u64,
+}
+
+/// Which past listens to send.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
+#[cfg_attr(feature = "openapi", into_params(parameter_in = Query))]
+pub struct PastWanted {
+    /// Also those imported from this very service, for an account that has none.
+    #[serde(default)]
+    pub from_there: bool,
+}
+
+/// The past, on its way to an account that was connected before.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PastSent {

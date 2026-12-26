@@ -79,6 +79,49 @@ pub struct SinkSummary {
     pub jobs: Vec<(DeliveryState, u64)>,
 }
 
+/// Which of the past listens go to an account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Past {
+    /// Not those imported from its own service, which has them.
+    NotFromThere,
+    /// Those too: for an account that is empty.
+    All,
+}
+
+/// The past listens an account wasn't sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PastLeft {
+    pub others: u64,
+    /// Imported from its own service.
+    pub from_there: u64,
+}
+
+impl SinkAccount {
+    /// The service it is at, when that is the protocol's own: what was imported from there is there.
+    fn home(&self) -> Option<Sink> {
+        (self.base_url == self.protocol.default_url()).then_some(self.protocol)
+    }
+}
+
+impl Store {
+    /// How many of its owner's listens `to` wasn't sent, and wait for nothing.
+    pub async fn past_left(&self, to: &SinkAccount) -> Result<PastLeft> {
+        let (all, there): (i64, i64) = sqlx::query_as(
+            "SELECT count(*), coalesce(sum(l.import_source IS ?3), 0) FROM listen l
+             WHERE l.user_id = ?2
+               AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = l.id AND k.account_id = ?1)
+               AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.listen_id = l.id AND o.account_id = ?1)",
+        )
+        .bind(to.id.raw())
+        .bind(to.user.raw())
+        .bind(to.home().map_or("", Sink::as_str))
+        .fetch_one(self.reader())
+        .await?;
+        let n = |v: i64| u64::try_from(v).unwrap_or(0);
+        Ok(PastLeft { others: n(all - there), from_there: n(there) })
+    }
+}
+
 /// What happened when the account was last used (recorded by the forwarding adapter).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SinkNote {
@@ -424,16 +467,13 @@ impl WriteTx {
         Ok(done.rows_affected())
     }
 
-    /// Queue up to `limit` listens of its owner's whole past for `account`, those that came from its service too: an
-    /// account that is empty has none of them, and `ListenBrainz` keeps one of two that are the same. 0: all of
-    /// them wait or are there.
-    pub async fn queue_past(&mut self, account: ScrobbleAccountId, limit: u32) -> Result<u64> {
-        let user: Option<i64> = sqlx::query_scalar("SELECT user_id FROM scrobble_account WHERE id = ?")
-            .bind(account.raw())
-            .fetch_optional(self.conn())
-            .await?;
-        let user = Id::from_raw(user.ok_or(StoreError::NotFound("scrobble account"))?);
-        self.backfill((account, user), UnixMs(i64::MIN), None, i64::from(limit)).await
+    /// Queue up to `limit` listens of its owner's whole past for `to`. 0: all of them wait or are there.
+    pub async fn queue_past(&mut self, to: &SinkAccount, past: Past, limit: u32) -> Result<u64> {
+        let home = match past {
+            Past::NotFromThere => to.home(),
+            Past::All => None,
+        };
+        self.backfill((to.id, to.user), UnixMs(i64::MIN), home, i64::from(limit)).await
     }
 
     /// Record how the account fared, if `generation` is still the current one (returns whether
@@ -819,7 +859,7 @@ mod tests {
     }
 
     /// The whole past goes to an account that is connected already: in portions, the newest first, once each, a batch
-    /// at a time, with what came from its own service, and "try now" doesn't make all of it due.
+    /// at a time, with what came from its own service only when asked for, and "try now" doesn't make all of it due.
     #[tokio::test]
     async fn the_whole_past_is_queued_in_turns() {
         let (store, _dir) = store().await;
@@ -832,9 +872,14 @@ mod tests {
             tx.insert_listen(&l, None, None).await.unwrap();
         }
         let account = test_support::add_account(&mut tx, u, Sink::ListenBrainz).await;
-        assert_eq!(tx.queue_past(account, 1_500).await.unwrap(), 1_500);
-        assert_eq!(tx.queue_past(account, 1_500).await.unwrap(), 1_000);
-        assert_eq!(tx.queue_past(account, 1_500).await.unwrap(), 0, "each of them once");
+        tx.commit().await.unwrap();
+        let to = store.sink_accounts(u).await.unwrap().remove(0);
+        assert_eq!(store.past_left(&to).await.unwrap(), PastLeft { others: 0, from_there: 2_500 });
+        let mut tx = store.write().await.unwrap();
+        assert_eq!(tx.queue_past(&to, Past::NotFromThere, 1_500).await.unwrap(), 0, "they are there");
+        assert_eq!(tx.queue_past(&to, Past::All, 1_500).await.unwrap(), 1_500);
+        assert_eq!(tx.queue_past(&to, Past::All, 1_500).await.unwrap(), 1_000);
+        assert_eq!(tx.queue_past(&to, Past::All, 1_500).await.unwrap(), 0, "each of them once");
         let turns: Vec<(i64, i64, i64)> = sqlx::query_as(
             "SELECT o.next_at - (SELECT min(next_at) FROM outbox), count(*), max(l.listened_at)
              FROM outbox o JOIN listen l ON l.id = o.listen_id GROUP BY o.next_at ORDER BY o.next_at",

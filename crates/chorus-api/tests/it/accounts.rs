@@ -377,6 +377,11 @@ async fn sink_accounts_are_ones_own_and_never_echo_credentials_for(w: World) {
     );
     // What was heard before goes there when asked for, once; a guest's as well as a member's.
     let past = format!("/api/sinks/{}/past", lb["id"].as_str().unwrap());
+    let waiting = w.call("GET", &past, &w.alice, None).await;
+    assert_eq!(waiting, (StatusCode::OK, json!({"listens": 3, "from_there": 0})), "said before it is done");
+    assert_eq!(w.call("GET", &past, &w.bob, None).await.0, StatusCode::NOT_FOUND);
+    let too = format!("{past}?from_there=true");
+    assert_eq!(w.call("POST", &too, &w.alice, None).await.0, StatusCode::CONFLICT, "nobody knows that it is empty");
     let (status, sent) = w.call("POST", &past, &w.alice, None).await;
     assert_eq!((status, &sent), (StatusCode::OK, &json!({"queued": 3, "minutes": 1})));
     assert_eq!(w.call("POST", &past, &w.alice, None).await.1["queued"], 0, "each of them once");

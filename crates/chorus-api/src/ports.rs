@@ -67,6 +67,10 @@ pub trait SinkLinks: Send + Sync + Debug {
         url: &'a BaseUrl,
         token: &'a Secret<String>,
     ) -> BoxFuture<'a, Result<String, LinkError>>;
+    /// How many listens `user` has at the ListenBrainz at `url`; `None`: it can't be known now.
+    fn lb_listens<'a>(&'a self, _url: &'a BaseUrl, _user: &'a str) -> BoxFuture<'a, Option<u64>> {
+        Box::pin(std::future::ready(None))
+    }
     /// Check this server's Last.fm API account with Last.fm, keep it and use it from now on.
     fn set_lastfm_app(&self, key: Secret<String>, secret: Secret<String>) -> BoxFuture<'_, Result<(), LinkError>>;
     /// Start Last.fm's web-auth at `url`: (request token, the page the person approves it on).

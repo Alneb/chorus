@@ -4,7 +4,8 @@
 
 use chorus_domain::id::{ScrobbleAccountId, ScrobbleAccountUid, UserId};
 use chorus_domain::outbox::AccountState;
-use chorus_store::{NewAccount, SinkAccount, SinkSummary};
+use chorus_store::{NewAccount, SinkSummary};
+pub use chorus_store::{Past, PastLeft, SinkAccount};
 
 use crate::services::{area, pass, pass_write};
 
@@ -29,14 +30,14 @@ impl Sinks<'_> {
         Ok(all.into_iter().filter(|s| s.enabled && s.loves_refused_at.is_some()).collect())
     }
 
-    /// Queue every listen its owner has for `account`; how many. In portions: whoever saves something in between
+    /// Queue its owner's past listens for `to`; how many. In portions: whoever saves something in between
     /// doesn't wait for a hundred thousand rows.
-    pub async fn queue_past(&self, account: ScrobbleAccountId) -> crate::error::Result<u64> {
+    pub async fn queue_past(&self, to: &SinkAccount, past: Past) -> crate::error::Result<u64> {
         const PORTION: u32 = 10_000;
         let mut queued = 0;
         loop {
             let mut tx = self.store.write().await?;
-            let some = tx.queue_past(account, PORTION).await?;
+            let some = tx.queue_past(to, past, PORTION).await?;
             tx.commit().await?;
             queued += some;
             if some < u64::from(PORTION) {
@@ -49,6 +50,8 @@ impl Sinks<'_> {
         fn user_sink_summaries(user: UserId) -> Vec<SinkSummary>;
         /// One of `user`'s accounts (another user's is `None`).
         fn user_sink_account(user: UserId, uid: ScrobbleAccountUid) -> Option<SinkAccount>;
+        /// How many of its owner's listens an account wasn't sent.
+        fn past_left(to: &SinkAccount) -> PastLeft;
         /// Every user's accounts.
         fn sink_summaries() -> Vec<SinkSummary>;
     }
