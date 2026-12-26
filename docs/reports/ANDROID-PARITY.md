@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 73 done, 0 partial, 0 missing, of 73; and 40 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 80 done, 0 partial, 0 missing, of 80; and 33 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (73)
+## Done (80)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -56,6 +56,11 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Look a song's lyrics up now (LRCLIB, on demand) — `words`
 - Move a song's lines sooner or later; pick a version of its words — `say_words`
 - A year or a month told back, with a picture to share — `recap`
+- Choose an artist's picture, and take it back — `choose_picture`, `unchoose_picture`
+- Choose an album's cover, and take it back — `choose_picture`, `unchoose_picture`
+- Where each value came from: every source's claims and the links (sources explorer) — `correcting`
+- "This match is wrong": unlink from a source for good — `not_this_match`, `take_back_corrections`
+- "Use this value": a source's claim becomes the field's manual edit — `use_claim`
 - Record a listen (scrobble) — `play`
 - Listen history (browse, what plays now, delete a listen) — `history`, `sounding`, `forget_listen`, `listen_is`, `listen_is_not`, `listen_was`, `choosable`
 - Recently and most played albums and songs — `home`, `read_heard`, `most_of`
@@ -86,8 +91,10 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Alerts (an account needing credentials) — `alerts`
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
+- Edit the library (artist, album, edition, song, copy; move a track) — `correct`
+- What genres a song or an album has, to correct them — `correcting`
 
-## Left to the web (40)
+## Left to the web (33)
 
 - Albums that are here in lossy files alone (tidying the library stays on the web)
 - Lossy files whose song is here in a lossless file too (tidying the library stays on the web)
@@ -96,13 +103,8 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - An album or a playlist as one archive, a song as its file (a ZIP is for a computer; the phone keeps songs by itself)
 - Download folder, name pattern preview and format (administration stays on the web)
 - Write a song's words, or correct them, for oneself (long texts are written at a keyboard; the phone shows them)
-- Choose an artist's picture, and take it back (editing the library stays on the web)
-- Choose an album's cover, and take it back (editing the library stays on the web)
-- Where each value came from: every source's claims and the links (sources explorer) (curating the library stays on the web)
 - Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) (curating the library stays on the web)
 - Link a song, album, edition or artist to a source's record by hand (curating the library stays on the web)
-- "This match is wrong": unlink from a source for good (curating the library stays on the web)
-- "Use this value": a source's claim becomes the field's manual edit (curating the library stays on the web)
 - The metadata sources: on/off and what each has said (curating the library stays on the web)
 - Find the right release: ask a source now, candidates judged against ours (curating the library stays on the web)
 - Which recording does a song sound like (AcoustID, on demand) (curating the library stays on the web)
@@ -112,8 +114,6 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Library history and undo (curating the library stays on the web)
 - Write the library's values into the files' tags (preview, write, take back) (curating the library stays on the web)
 - Put the files where the naming rules say (rules, preview, move, take back) (curating the library stays on the web)
-- Edit the library (artist, album, edition, song, copy; move a track) (curating the library stays on the web)
-- What genres a song or an album has, to correct them (curating the library stays on the web)
 - Rename a genre, hide it, show it again (curating the library stays on the web)
 - Merge and split (songs, editions, albums, artists; genres are only merged) (curating the library stays on the web)
 - Credit rules (how artist credits are split) (curating the library stays on the web)

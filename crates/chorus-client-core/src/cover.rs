@@ -297,6 +297,19 @@ impl Covers {
         edge.and_then(shown).or_else(whole).or_else(|| EDGES.iter().rev().copied().find_map(shown))
     }
 
+    /// Forget what is kept of this picture, at every size: another was chosen. It is asked for when next shown.
+    pub fn forget(&self, of: Of) -> std::io::Result<()> {
+        let (whole, sized) = (format!("{of}."), format!("{of}@"));
+        for entry in std::fs::read_dir(&self.dir)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            if name.to_str().is_some_and(|n| n.starts_with(&whole) || n.starts_with(&sized)) {
+                std::fs::remove_file(entry.path())?;
+            }
+        }
+        Ok(())
+    }
+
     fn none_path(&self, of: Of) -> PathBuf {
         self.dir.join(format!("{of}.none"))
     }
@@ -551,6 +564,22 @@ mod tests {
         let old = SystemTime::now() - SHOWN_FOR - Duration::from_secs(60);
         std::fs::File::options().write(true).open(&found.path).unwrap().set_modified(old).unwrap();
         assert!(covers.shown_picture("artist-image/a?size=256").unwrap().stale);
+    }
+
+    #[test]
+    fn another_picture_chosen_is_the_only_one_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        let covers = Covers::new(Api::new("http://127.0.0.1:9", "k".into()).unwrap(), dir.path().to_path_buf());
+        let [this, other] = [1, 2].map(|n| ReleaseUid::from_uuid(uuid::Uuid::from_u128(n)));
+        for edition in [this, other] {
+            covers.keep_shown(edition, 64, &png([1, 2, 3])).unwrap();
+            covers.keep_shown(edition, 256, &png([1, 2, 3])).unwrap();
+        }
+        say_none(&covers.none_path(Of::Edition(this))).unwrap();
+        covers.forget(Of::Edition(this)).unwrap();
+        assert_eq!(covers.kept(this, None), None);
+        assert!(!believed(&covers.none_path(Of::Edition(this))), "nor that there is none");
+        assert!(covers.kept(other, None).is_some());
     }
 
     #[tokio::test]

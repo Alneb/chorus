@@ -6,7 +6,6 @@ use chorus_client_core::library::Hit;
 use chorus_client_core::playing::play_radio;
 use chorus_domain::id::ArtistUid;
 use chorus_domain::radio::{Controls, Known, Reason};
-use chorus_wire::edits::ArtistEdit;
 use chorus_wire::radio::{HiddenDto, RadioState};
 use uuid::Uuid;
 
@@ -241,27 +240,6 @@ impl Chorus {
     pub async fn say_genre(self: Arc<Self>, name: String, say: i8) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move { live.session.client.api().say_genre(&name, say).await.map_err(Trouble::of) }).await
-    }
-
-    /// What an artist plays, the main genre first.
-    pub async fn artist_genres(self: Arc<Self>, id: String) -> Result<Vec<String>, Trouble> {
-        let live = self.signed_in()?;
-        let id = artist(&id)?;
-        self.on_core(async move {
-            live.session.client.api().artist_profile(id).await.map(|a| a.genres).map_err(Trouble::of)
-        })
-        .await
-    }
-
-    /// Say what an artist plays, for everybody; nothing: what the sources say.
-    pub async fn change_genres(self: Arc<Self>, id: String, genres: Vec<String>) -> Result<(), Trouble> {
-        let live = self.signed_in()?;
-        let id = artist(&id)?;
-        let edit = ArtistEdit { genres: Some(Some(genres).filter(|g| !g.is_empty())), ..Default::default() };
-        self.on_core(
-            async move { live.session.client.api().edit_artist(id, &edit).await.map(drop).map_err(Trouble::of) },
-        )
-        .await
     }
 
     /// Let something hidden play again.

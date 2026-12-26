@@ -427,6 +427,7 @@ def about_a_song(p: Phone) -> None:
     p.tap("More about Morning")
     p.scroll_tap("About this song")
     p.see("Copies")
+    p.see("Correct it")
     look(p, "about-song")
     # Who wrote it leads to what else they wrote.
     p.tap("Ada Moor")
@@ -440,9 +441,33 @@ def an_albums_menu(p: Phone) -> None:
     album(p, "First Light")
     p.tap("More about First Light")
     look(p, "album-menu")
+    p.scroll_tap("More…")
     p.scroll_tap("Which files play")
     p.see("As for everything")
     look(p, "copy-rules")
+
+
+@step
+def an_album_is_corrected_and_put_back(p: Phone) -> None:
+    """Who may correct the library changes a name for everybody, and undoes it."""
+    album(p, "Long Road")
+    p.tap("More about Long Road")
+    p.scroll_tap("More…")
+    p.scroll_tap("Correct it")
+    p.see("The Quiet Mile", 30)
+    p.see("Choose a cover")
+    look(p, "correct-album")
+    p.tap("Title")
+    p.type("Name", "Longer%sRoad")
+    p.tap("Save")
+    p.see("Changed: title")
+    p.see("Longer Road")
+    look(p, "corrected-album")
+    p.tap("Undo")
+    p.gone("Longer Road", 30)
+    p.see("Long Road")
+    p.back()
+    p.see("More about Long Road", 30)
 
 
 @step
@@ -1411,6 +1436,13 @@ def everybody_has_their_own_library(p: Phone) -> None:
     if p.find("Which song is it?"):
         p.back()
     p.gone("Which song is it?")
+    # Nor may they correct what everybody sees, so the song's page doesn't offer it.
+    p.tap("More about Drift")
+    p.scroll_tap("About this song")
+    p.see("On the album", 30)
+    p.gone("Correct it")
+    look(p, "guest-about-song")
+    p.back()
     p.tap("Home", last=True)
     p.tap("Settings")
     p.see("Downloads")
@@ -1432,7 +1464,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.tap("More about Paper Sailors")
     p.scroll_tap("More…")
     p.see("Copy link")
-    p.gone("Change genres")
+    p.gone("Correct it")
     look(p, "own-artist-menu")
     p.back()
     p.tap("Search", last=True)

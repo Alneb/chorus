@@ -439,10 +439,10 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `fetch_recording_lyrics` | `POST /api/library/recordings/{id}/lyrics/fetch` | online | `fetch_recording_lyrics`; `LyricsStore` asks once per song per session when it has nothing synced (the server's provider looks it up now) |
 | `say_recording_lyrics` | `PUT /api/library/recordings/{id}/lyrics` | online | `say_recording_lyrics` (`LyricsStore::say` keeps the answer on disk too) |
 | `write_own_lyrics` | `PUT /api/library/recordings/{id}/lyrics/own` | online | `write_own_lyrics` (the desktop app's page keeps the answer on disk through `LyricsStore::heard`) |
-| `choose_artist_picture` | `PUT /api/library/artists/{id}/picture` | online | — (the web's edit page) |
-| `unchoose_artist_picture` | `DELETE /api/library/artists/{id}/picture` | online | — (the web's edit page) |
-| `choose_album_cover` | `PUT /api/library/release-groups/{id}/picture` | online | — (the web's edit page) |
-| `unchoose_album_cover` | `DELETE /api/library/release-groups/{id}/picture` | online | — (the web's edit page) |
+| `choose_artist_picture` | `PUT /api/library/artists/{id}/picture` | online | `choose_picture` |
+| `unchoose_artist_picture` | `DELETE /api/library/artists/{id}/picture` | online | `unchoose_picture` |
+| `choose_album_cover` | `PUT /api/library/release-groups/{id}/picture` | online | `choose_picture` |
+| `unchoose_album_cover` | `DELETE /api/library/release-groups/{id}/picture` | online | `unchoose_picture` |
 | `list_release_groups` | `GET /api/library/release-groups` | mirror | `release_groups, release_groups_after` online; `Reads` answers from the mirror offline |
 | `list_reviews` | `GET /api/reviews` | online | `reviews` |
 | `downloads` | `GET /api/downloads` | online | `downloads` |

@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.chorus.android.Model
 import uniffi.chorus.About
 import uniffi.chorus.Did
@@ -62,6 +63,8 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
   val people = asked(song, emptyList<Did>(), "took part $song", {}) { model.core.tookPart(song) }
   val story = asked<About?>(song, null, "about $song", {}) { model.core.about(Place.Song(song)) }
   val away = LocalAway.current
+  // Only who may correct the library, never a guest.
+  val corrects by model.corrects.collectAsStateWithLifecycle()
   var covers by remember(song) { mutableStateOf(false) }
   LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
     item("name") {
@@ -69,6 +72,7 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
         Text(d.title, style = Type.heading)
         Text(d.artist, color = LocalColours.current.soft)
         PlayedOften(Place.Song(song))
+        if (corrects) Quiet("Correct it", Modifier.padding(top = 8.dp), glyph = Glyph.EDIT) { nav.correct(Place.Song(song)) }
         d.song?.let { of ->
           Text("${d.versionOf} ${of.title}", Modifier.presses { nav.go(Screen.Aside(Side.DETAILS, of.id)) }, color = LocalColours.current.accent)
         }

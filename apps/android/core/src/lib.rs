@@ -34,6 +34,7 @@ mod beyond;
 mod browse;
 mod car;
 mod copies;
+mod correct;
 mod detail;
 mod discography;
 mod discogs;

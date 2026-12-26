@@ -208,13 +208,13 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Move a song's lines sooner or later; pick a version of its words | `say_words` |  |  |
 | Write a song's words, or correct them, for oneself | web only: long texts are written at a keyboard; the phone shows them |  |  |
 | A year or a month told back, with a picture to share | `recap` |  |  |
-| Choose an artist's picture, and take it back | web only: editing the library stays on the web |  |  |
-| Choose an album's cover, and take it back | web only: editing the library stays on the web |  |  |
-| Where each value came from: every source's claims and the links (sources explorer) | web only: curating the library stays on the web |  |  |
+| Choose an artist's picture, and take it back | `choose_picture`, `unchoose_picture` |  |  |
+| Choose an album's cover, and take it back | `choose_picture`, `unchoose_picture` |  |  |
+| Where each value came from: every source's claims and the links (sources explorer) | `correcting` (what the sources disagree on, and what it is matched with) |  |  |
 | Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) | web only: curating the library stays on the web |  |  |
 | Link a song, album, edition or artist to a source's record by hand | web only: curating the library stays on the web |  |  |
-| "This match is wrong": unlink from a source for good | web only: curating the library stays on the web |  |  |
-| "Use this value": a source's claim becomes the field's manual edit | web only: curating the library stays on the web |  |  |
+| "This match is wrong": unlink from a source for good | `not_this_match`, `take_back_corrections` |  |  |
+| "Use this value": a source's claim becomes the field's manual edit | `use_claim` |  |  |
 | The metadata sources: on/off and what each has said | web only: curating the library stays on the web |  |  |
 | Find the right release: ask a source now, candidates judged against ours | web only: curating the library stays on the web |  |  |
 | Which recording does a song sound like (AcoustID, on demand) | web only: curating the library stays on the web |  |  |
@@ -254,8 +254,8 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Library history and undo | web only: curating the library stays on the web |  |  |
 | Write the library's values into the files' tags (preview, write, take back) | web only: curating the library stays on the web |  |  |
 | Put the files where the naming rules say (rules, preview, move, take back) | web only: curating the library stays on the web |  |  |
-| Edit the library (artist, album, edition, song, copy; move a track) | web only: curating the library stays on the web |  |  |
-| What genres a song or an album has, to correct them | web only: curating the library stays on the web |  |  |
+| Edit the library (artist, album, edition, song, copy; move a track) | `correct` (names, artists of an album, kinds and genres of a song, album or artist; editions, copies and moving tracks stay on the web) |  |  |
+| What genres a song or an album has, to correct them | `correcting` |  |  |
 | Rename a genre, hide it, show it again | web only: curating the library stays on the web |  |  |
 | Merge and split (songs, editions, albums, artists; genres are only merged) | web only: curating the library stays on the web |  |  |
 | Credit rules (how artist credits are split) | web only: curating the library stays on the web |  |  |
@@ -292,12 +292,12 @@ missing, or "web only" with the reason.
 | Hate this song | the same |  |
 | Copy, Paste songs | web only: for a keyboard; Pick several, then Add to a playlist, does it on the phone |  |
 | Save its files (ZIP), Save its file | web only: a ZIP is for a computer; the phone keeps songs by itself |  |
-| Correct it… | web only: curating the library stays on the web; the phone changes an artist's genres |  |
+| Correct it… | `Correct it`, for who may |  |
 | Edit the tags in the files… | web only: curating the library stays on the web |  |
 | Put into another library… | web only: administration stays on the web |  |
 | Tidy up | web only: curating the library stays on the web |  |
 | Hidden genres | web only: curating the library stays on the web |  |
-| Say which song it is… (a listen no song is linked to) | — | Such a listen offers “Find and play this song”. Linking it needs a call in `chorus-client-core`, a search and a question first: about a day |
+| Say which song it is… (a listen no song is linked to) | “Choose the song…” in the listen's menu; one with a song has “It was another song…” |  |
 | Tidy folders (playlists) | — | One question and the web's `tidying` in Rust: a few hours |
 | “Nothing is written so, this comes close” over a search | — | The server says it already; a word through `chorus-client-core`: an hour |
 

@@ -299,7 +299,8 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
     if (place is Place.Artist) add(refuseChoice(page.refused) { model.refuse(place.id, page.title, !page.refused) })
     if (page.songs.isEmpty()) add(starsChoice(page.stars.toInt()) { model.rate(place, it) })
   }
-  if (place is Place.Artist && model.corrects.value) add(Choice(Glyph.EDIT, "Change genres", group = Group.MORE) { model.changeGenres(place.id, page.title, menus) })
+  // Only who may is offered it, a guest never.
+  if (record && model.corrects.value) add(Choice(Glyph.EDIT, "Correct it", note = "Names, genres, picture, wrong matches", group = Group.MORE) { nav.correct(place) })
   if (place is Place.Artist && model.core.adds()) add(Choice(Glyph.GET, "Download all their albums", group = Group.MORE) { model.ownEvery(place, page.title, menus) { model.core.elsewhere(place.id).albums } })
   if (record) add(wantChoice(To.Here(place), page.title, place is Place.Artist, model))
   if (list != null) add(Choice(Glyph.HEART, "Love every song", group = Group.MORE) { model.lovePlaylist(list.id) })

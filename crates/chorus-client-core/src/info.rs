@@ -4,6 +4,7 @@
 
 use chorus_domain::id::{ArtistUid, ReleaseGroupUid};
 use chorus_wire::info::{InfoDto, InfoTextDto, PictureDto, SeriesDto};
+use reqwest::Method;
 
 use crate::api::{Api, Failure};
 
@@ -21,6 +22,16 @@ impl Api {
     /// An album's description and links.
     pub async fn release_group_info(&self, album: ReleaseGroupUid) -> Result<InfoDto, Failure> {
         self.get(&format!("api/library/release-groups/{album}/info")).await
+    }
+
+    /// Show this picture before any other (curate). `of`: `artists/{id}` or `release-groups/{id}`.
+    pub async fn choose_picture(&self, of: &str, picture: Vec<u8>) -> Result<(), Failure> {
+        self.send_picture(&format!("api/library/{of}/picture"), picture).await
+    }
+
+    /// Take the chosen one back (curate).
+    pub async fn unchoose_picture(&self, of: &str) -> Result<(), Failure> {
+        self.send_empty::<()>(Method::DELETE, &format!("api/library/{of}/picture"), None).await
     }
 
     /// A series by its MusicBrainz id, with the library's albums of it.
