@@ -1007,6 +1007,17 @@ def settings(p: Phone) -> None:
     p.see("Choose the files")
     look(p, "imports")
     p.back()
+    # Android asks where to, and the file is there afterwards, whole.
+    p.scroll_tap("Download your data")
+    p.see("chorus-data.zip", 30)
+    look(p, "save-data")
+    # Written in capitals on some versions of Android.
+    p.tap(next(n.says for n in p.settled() if n.says.lower() == "save"))
+    p.see("Your data is saved", 60)
+    held = p.shell("unzip -l /sdcard/Download/chorus-data.zip")
+    if "README.txt" not in held or "listens/" not in held:
+        raise Missing(f"the file of one's data holds:\n{held}")
+    p.shell("rm /sdcard/Download/chorus-data.zip")
     p.reach("Your devices")
     look(p, "settings-your")
     p.scroll_tap("More settings")
