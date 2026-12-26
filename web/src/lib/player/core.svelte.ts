@@ -8,12 +8,13 @@ import { live } from "../live.svelte";
 import { notices } from "../notices.svelte";
 import { offline } from "../offline.svelte";
 import { prefs } from "../prefs.svelte";
+import { aim, NO_PLACE, type Aimed } from "./aim";
 import { begun } from "./latest";
 import { Playhead } from "./playhead";
 import { changeSound, readSound } from "./sound";
 import { queueing } from "./queue";
 import { Queued } from "./queued.svelte";
-import type { Device, DeviceId, EntryId, Freshness, Player, Shuffler, Source, TrackId } from "./types";
+import type { Device, DeviceId, EntryId, Freshness, Player, QueueEntry, Shuffler, Source, TrackId } from "./types";
 import { Wish } from "./wish.svelte";
 import { chooseShuffler } from "./shuffler";
 
@@ -58,6 +59,8 @@ type Ask =
 
 /** How long "Checking what plays…" stands alone. */
 const CHECKED_WITHIN = 1000;
+/** An edit is on the screen within this, or it wasn't made. */
+const SHOWN_WITHIN = 2000;
 
 function seed(): number {
   const [a = 0, b = 0] = crypto.getRandomValues(new Uint32Array(2));
@@ -74,6 +77,8 @@ export class CorePlayer extends Queued implements Player {
   #turned = new Wish<boolean>();
   #loud = new Wish<number>();
   #ticker: ReturnType<typeof setInterval> | undefined;
+  /** Who waits for the next queue the core sends. */
+  readonly #shown: (() => void)[] = [];
 
   freshness = $derived(this.#view?.freshness ?? "checking");
   /** The server is taking its time to say what plays: the song from last time is shown meanwhile, under
@@ -171,8 +176,19 @@ export class CorePlayer extends Queued implements Player {
     for (const op of ops) this.#ask({ kind: "edit", op });
   }
 
-  arrange(entries: readonly EntryId[], beside: EntryId, after: boolean): void {
-    this.#ask({ kind: "edit", op: { op: "arrange", entries: [...entries], beside, after } });
+  arrange(entries: readonly EntryId[], beside: EntryId, after: boolean, seen: readonly QueueEntry[] = [...this.queued, ...this.following]): Promise<void> {
+    const { bring, put }: Aimed = this.queue === undefined ? {} : aim(this.queue, { entries, beside, after, seen });
+    if (bring === undefined && put === undefined) {
+      notices.say(NO_PLACE);
+      return Promise.resolve();
+    }
+    // The core makes it at once; the view that has it comes a moment later.
+    const shown = new Promise<void>((done) => {
+      this.#shown.push(done);
+      setTimeout(done, SHOWN_WITHIN);
+    });
+    for (const op of [bring, put]) if (op !== undefined) this.#ask({ kind: "edit", op });
+    return shown;
   }
 
   intoQueue(entries: readonly EntryId[]): void {
@@ -248,7 +264,10 @@ export class CorePlayer extends Queued implements Player {
       this.#lateness = undefined;
       this.#late = false;
     } else this.#lateness ??= setTimeout(() => { this.#late = true; }, CHECKED_WITHIN);
-    if (view.queue !== undefined) this.queue = view.queue;
+    if (view.queue !== undefined) {
+      this.queue = view.queue;
+      for (const done of this.#shown.splice(0)) done();
+    }
     this.#turned.heard(view.playing);
     this.#loud.heard(view.volume);
     for (const p of view.problems) {

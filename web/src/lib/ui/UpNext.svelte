@@ -32,13 +32,10 @@
 
   const ROW = 56;
   const mouse = new MediaQuery("pointer: fine");
-  /** Counts up when a move wasn't confirmed: the list is shown as the player has it again. */
-  let again = $state(0);
-  /** A row let go stays where it was put until the player answers with its own list. */
-  let rows: Row[] = $derived.by(() => {
-    void again;
-    return lineUp(player.queued, player.following);
-  });
+  /** The list as it stands while a row is held, and after it was let go until the player has it there: news of the
+      queue (a radio chooses other songs, another device edits) would put another song under the hand. */
+  let still: Row[] | undefined = $state.raw();
+  const rows = $derived(still ?? lineUp(player.queued, player.following));
   const entries = $derived(rows.flatMap((r) => ("entry" in r ? [r.entry] : [])));
   let list: HTMLElement | undefined = $state();
   const sight = new InSight({ list: () => list, height: () => ROW, count: () => rows.length });
@@ -46,19 +43,28 @@
   const picks = new QueuePicks(() => entries);
 
   // --- Moving ------------------------------------------------------------------------------------
-  let unsure: ReturnType<typeof setTimeout> | undefined;
+  /** Counts what the list stands still for: only the last one lets it go on. */
+  let holds = 0;
+  function hold(on: boolean): void {
+    holds++;
+    still = on ? rows : undefined;
+  }
   function letGo(from: number, to: number): void {
     const row = rows[from];
-    if (row === undefined || !("entry" in row)) return;
-    const landing = land(rows, from, to, picks.held(row.entry.id));
-    if (landing === undefined) return;
-    rows = landing.rows;
-    player.arrange(landing.entries, landing.beside, landing.after);
-    clearTimeout(unsure);
-    unsure = setTimeout(() => again++, 5000);
+    const landing = row === undefined || !("entry" in row) ? undefined : land(rows, from, to, picks.held(row.entry.id));
+    if (landing === undefined) {
+      hold(false);
+      return;
+    }
+    still = landing.rows;
+    const mine = ++holds;
+    const over = (): void => { if (holds === mine) still = undefined; };
+    const seen = landing.rows.flatMap((r) => ("entry" in r ? [r.entry] : []));
+    void player.arrange(landing.entries, landing.beside, landing.after, seen).then(over);
+    // Without the server the answer may take long, and the list goes on meanwhile.
+    setTimeout(over, 5000);
   }
-  $effect(() => () => { clearTimeout(unsure); });
-  const order = new Reorder({ list: () => list, height: () => ROW, count: () => rows.length, first: 1, done: letGo });
+  const order = new Reorder({ list: () => list, height: () => ROW, count: () => rows.length, first: 1, holds: hold, done: letGo });
 
   /** A row dragged with a mouse, and the gap it is over. */
   let dragged: number | undefined = $state();
@@ -72,7 +78,8 @@
     if (dragged === undefined) return;
     e.preventDefault();
     e.stopPropagation();
-    if (gap !== undefined) letGo(dragged, gap > dragged ? gap - 1 : gap);
+    if (gap === undefined) hold(false);
+    else letGo(dragged, gap > dragged ? gap - 1 : gap);
     dragged = gap = undefined;
     drag.end();
   }
@@ -270,8 +277,8 @@
           class:picked={picks.picked.has(e.id)} id={rowId(e.id)} role="row" aria-rowindex={i + 1} aria-selected={picks.picked.has(e.id)} tabindex="-1"
           style:top="{mine ? order.top : i * ROW}px" style:translate="0 {order.aside(i)}px"
           draggable={mouse.current && order.from === undefined}
-          ondragstart={(ev) => { dragged = i; drag.start(ev, names.all(picks.picked.has(e.id) ? picks.chosen : [e])); }}
-          ondragend={() => { dragged = gap = undefined; drag.end(); }}
+          ondragstart={(ev) => { hold(true); dragged = i; drag.start(ev, names.all(picks.picked.has(e.id) ? picks.chosen : [e])); }}
+          ondragend={() => { if (dragged !== undefined) hold(false); dragged = gap = undefined; drag.end(); }}
           oncontextmenu={(ev) => { more(ev, e); }}
           onclick={(ev) => { click(ev, e); }}
           onkeydown={undefined}

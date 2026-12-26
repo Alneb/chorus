@@ -22,10 +22,11 @@ import { PlayLog } from "./plays";
 import { failureReason } from "../streaming.svelte";
 import { sections } from "./queue";
 import { ServerAway } from "./serverAway";
+import { aim, NO_PLACE } from "./aim";
 import { queueing } from "./queue";
 import { Queued } from "./queued.svelte";
 import { next, whose, type Act, type Seat, type SeatEvent } from "./seat";
-import type { Device, DeviceId, EntryId, Freshness, Player, Shuffler, Source, TrackId } from "./types";
+import type { Device, DeviceId, EntryId, Freshness, Player, QueueEntry, Shuffler, Source, TrackId } from "./types";
 import { Skips } from "./skips";
 import { There } from "./there.svelte";
 import { chooseShuffler } from "./shuffler";
@@ -239,8 +240,20 @@ export class BrowserPlayer extends Queued implements Player {
     });
   }
 
-  arrange(entries: readonly EntryId[], beside: EntryId, after: boolean): void {
-    this.#do(() => this.#edit({ op: "arrange", entries: [...entries], beside, after }));
+  arrange(entries: readonly EntryId[], beside: EntryId, after: boolean, seen: readonly QueueEntry[] = [...this.queued, ...this.following]): Promise<void> {
+    this.#do(async () => {
+      const made: Op[] = [];
+      // Each is aimed at the very queue it is made on, also when somebody else's edit came first.
+      for (const part of ["bring", "put"] as const) {
+        await this.#edit((queue) => {
+          const op = aim(queue, { entries, beside, after, seen })[part];
+          if (op !== undefined) made.push(op);
+          return op;
+        });
+      }
+      if (made.length === 0) throw new Refused(NO_PLACE, 409);
+    });
+    return this.#edits.settled();
   }
 
   intoQueue(entries: readonly EntryId[]): void {
@@ -379,7 +392,7 @@ export class BrowserPlayer extends Queued implements Player {
     this.#edits.do(what);
   }
 
-  async #edit(op: Op, play = false): Promise<void> {
+  async #edit(op: Parameters<typeof editQueue>[1], play = false): Promise<void> {
     this.queue = await editQueue(this.queue, op, play, (newer) => { this.queue = newer; });
   }
 

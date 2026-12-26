@@ -10,6 +10,8 @@ interface Options {
   count: () => number;
   /** The first place a row may go to. */
   first?: number;
+  /** A row is held from now on, so the list mustn't change under it; or it was let go where it was. */
+  holds?: (on: boolean) => void;
   /** Let go at another place (as the list looks then). */
   done: (from: number, to: number) => void;
 }
@@ -53,6 +55,7 @@ export class Reorder {
     e.preventDefault();
     e.stopPropagation();
     handle.setPointerCapture(e.pointerId);
+    this.#of.holds?.(true);
     this.#y = e.clientY;
     this.#grip = e.clientY - list.getBoundingClientRect().top - i * this.#of.height();
     this.from = this.to = i;
@@ -67,6 +70,7 @@ export class Reorder {
       const { from, to } = this;
       this.from = undefined;
       if (how && from !== undefined && from !== to) this.#of.done(from, to);
+      else this.#of.holds?.(false);
     };
     const moved = (m: PointerEvent): void => {
       this.#y = m.clientY;

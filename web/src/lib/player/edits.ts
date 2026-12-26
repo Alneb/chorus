@@ -37,11 +37,13 @@ export async function queueOf(plays: EntryId | null | undefined, still: () => bo
   return queue;
 }
 
-/** The queue after `op`, made on `from` or on what is newer. `newer` is told of a queue somebody else edited first. */
-export async function editQueue(from: Queue | undefined, op: Op, play: boolean, newer: (queue: Queue) => void): Promise<Queue> {
+/** The queue after `op`, made on `from` or on what is newer, for which it is asked again; without one the queue stays. `newer` is told of a queue somebody else edited first. */
+export async function editQueue(from: Queue | undefined, op: Op | ((queue: Queue) => Op | undefined), play: boolean, newer: (queue: Queue) => void): Promise<Queue> {
   let queue = from ?? (await readQueue());
   for (let tries = 0; tries < TRIES; tries++) {
-    const answer = await api.POST("/api/queue", { body: { expect: queue.version, op, play }, signal: AbortSignal.timeout(ANSWERS_WITHIN) });
+    const now = typeof op === "function" ? op(queue) : op;
+    if (now === undefined) return queue;
+    const answer = await api.POST("/api/queue", { body: { expect: queue.version, op: now, play }, signal: AbortSignal.timeout(ANSWERS_WITHIN) });
     if (answer.response.status !== 409) return must<Queue>(answer);
     // The same intent on the newer queue.
     queue = await readQueue();

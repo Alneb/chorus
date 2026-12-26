@@ -30,7 +30,7 @@
           </label>
         {/each}
         <p>
-          <small>The next three songs stay. The ones after them follow you.</small>
+          <small>The next three songs stay, and those up to the last one you placed. The ones after them follow you.</small>
           <button type="button" class="quiet small" onclick={() => { open = false; notices.attempt(radio.stop()); }}>Stop the radio</button>
         </p>
       </div>
