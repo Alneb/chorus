@@ -99,7 +99,7 @@ private fun WhatIsNew() {
   val model = LocalModel.current
   val who by model.who.collectAsStateWithLifecycle()
   var open by remember { mutableStateOf(false) }
-  val news = remember(who) { model.core.news(null, who?.adds == true) } ?: return
+  val news = remember(who) { model.core.whatsNew(null, who?.adds == true) } ?: return
   Goes("What makes chorus different", "The welcome, to read again") { open = true }
   if (open) NewsSheet(news) { open = false }
 }

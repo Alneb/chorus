@@ -24,7 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import uniffi.chorus.News
+import uniffi.chorus.WhatsNew
 
 private const val TOLD = "news told"
 
@@ -35,8 +35,8 @@ fun NewsOnce() {
   val model = LocalModel.current
   val who by model.who.collectAsStateWithLifecycle()
   val kept = LocalContext.current.getSharedPreferences("alerts", Context.MODE_PRIVATE)
-  var news by remember { mutableStateOf<News?>(null) }
-  LaunchedEffect(who) { news = who?.let { model.core.news(kept.getString(TOLD, null), it.adds) } }
+  var news by remember { mutableStateOf<WhatsNew?>(null) }
+  LaunchedEffect(who) { news = who?.let { model.core.whatsNew(kept.getString(TOLD, null), it.adds) } }
   news?.let { told ->
     NewsSheet(told) {
       kept.edit { putString(TOLD, told.version) }
@@ -47,7 +47,7 @@ fun NewsOnce() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewsSheet(news: News, close: () -> Unit) =
+fun NewsSheet(news: WhatsNew, close: () -> Unit) =
   ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = LocalColours.current.panel, contentColor = LocalColours.current.ink) {
     Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = GUTTER, end = GUTTER, bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

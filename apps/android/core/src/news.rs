@@ -37,16 +37,16 @@ enum Whose {
 
 /// One window.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct News {
+pub struct WhatsNew {
     /// To remember as told.
     pub version: String,
     pub title: String,
     pub lead: String,
-    pub items: Vec<NewsItem>,
+    pub items: Vec<NewThing>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct NewsItem {
+pub struct NewThing {
     /// The name of a sign.
     pub icon: String,
     pub title: String,
@@ -56,7 +56,7 @@ pub struct NewsItem {
 #[uniffi::export]
 impl Chorus {
     /// What to tell somebody whose phone last told of `seen`; `adds`: they may have files on the server.
-    pub fn news(&self, seen: Option<String>, adds: bool) -> Option<News> {
+    pub fn whats_new(&self, seen: Option<String>, adds: bool) -> Option<WhatsNew> {
         told(&all(), seen.as_deref(), adds)
     }
 }
@@ -66,7 +66,7 @@ fn all() -> Vec<Release> {
     serde_json::from_str(ALL).unwrap_or_default()
 }
 
-fn told(all: &[Release], seen: Option<&str>, adds: bool) -> Option<News> {
+fn told(all: &[Release], seen: Option<&str>, adds: bool) -> Option<WhatsNew> {
     let last = all.iter().position(|r| Some(r.version.as_str()) == seen);
     // The oldest is the welcome, for who has seen nothing.
     let told = last.map_or(&all[..all.len().min(1)], |last| &all[last + 1..]);
@@ -79,9 +79,9 @@ fn told(all: &[Release], seen: Option<&str>, adds: bool) -> Option<News> {
         .iter()
         .rev()
         .flat_map(|r| r.items.iter().filter(mine))
-        .map(|i| NewsItem { icon: i.icon.clone(), title: i.title.clone(), text: i.text.clone() })
+        .map(|i| NewThing { icon: i.icon.clone(), title: i.title.clone(), text: i.text.clone() })
         .collect();
-    (!items.is_empty()).then(|| News {
+    (!items.is_empty()).then(|| WhatsNew {
         version: newest.version.clone(),
         title: newest.title.clone(),
         lead: newest.lead.clone(),
