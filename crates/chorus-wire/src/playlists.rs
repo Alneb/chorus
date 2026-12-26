@@ -62,6 +62,9 @@ pub struct PlaylistDto {
     pub kind: PlaylistKind,
     /// What the caller may do: `viewer` reads, `editor` also changes entries, `owner` all.
     pub access: Access,
+    /// The caller pinned it: it stands first in their lists.
+    #[serde(default)]
+    pub pinned: bool,
     pub entries: u32,
     /// Entries not matched to a library recording (kept, shown, matched again later).
     pub unresolved: u32,
@@ -242,6 +245,9 @@ pub struct PlaylistPatch {
     pub folder: Option<Within>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rules: Option<SmartRules>,
+    /// Pinned to the top of the caller's own lists, or no longer: also a playlist somebody shares with them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<bool>,
 }
 
 /// Love every song of a playlist (`POST /api/playlists/{id}/like-all`).

@@ -93,6 +93,7 @@ async fn playlist_dtos(state: &ApiState, urls: &Urls, rows: Vec<PlaylistRow>) ->
             folder: r.folder.and_then(|f| folder_uids.get(&f).copied()),
             kind: r.kind,
             access: r.access,
+            pinned: r.pinned,
             entries: r.entries,
             unresolved: r.unresolved,
             revision: r.revision,
@@ -272,7 +273,8 @@ pub async fn get(
     }))
 }
 
-/// Rename, move to a folder, and/or change a smart playlist's rules (owner only).
+/// Rename, move to a folder, and/or change a smart playlist's rules (owner only); or pin it to the top of the caller's
+/// own lists (whoever may see it).
 #[utoipa::path(patch, operation_id = "patch_playlist", path = "/api/playlists/{id}", tag = "playlists", params(("id" = PlaylistUid, Path)),
     request_body = PlaylistPatch, security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistDto), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
@@ -291,6 +293,9 @@ pub async fn patch(
         state.svc().smart().set_rules(user, id, rules).await.map_err(service_err)?;
     }
     state.svc().playlists().update_playlist(user, id, body.name.as_deref(), folder).await.map_err(service_err)?;
+    if let Some(on) = body.pinned {
+        state.svc().playlists().pin(user, id, on).await.map_err(service_err)?;
+    }
     Ok(Json(playlist_dto(&state, &auth.principal, id).await?))
 }
 

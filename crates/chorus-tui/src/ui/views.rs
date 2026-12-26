@@ -400,9 +400,10 @@ fn playlists(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         .playlists
         .iter()
         .map(|p| {
+            let pinned = if p.pinned { " · pinned" } else { "" };
             ListItem::new(Line::from(vec![
                 Span::styled(format!(" {}", p.name), text()),
-                Span::styled(format!("   {} tracks · {}", p.entries, p.owner), dim()),
+                Span::styled(format!("   {} tracks · {}{pinned}", p.entries, p.owner), dim()),
             ]))
         })
         .collect();

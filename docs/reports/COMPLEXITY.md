@@ -7,15 +7,15 @@ number of independent paths a test suite needs to cover; past 15 (lizard's defau
 usually mixes decisions that belong in separate functions. The count over the limit is in the
 debt ratchet (docs/reports/DEBT.md); long functions (lines) are a separate metric there.
 
-**11951 functions; 43 over 15.**
+**12119 functions; 43 over 15.**
 
 ## Distribution
 
 | CCN | Functions |
 |---|---|
-| 1–5 | 10333 |
-| 6–10 | 1203 |
-| 11–15 | 372 |
+| 1–5 | 10463 |
+| 6–10 | 1222 |
+| 11–15 | 391 |
 | 16–25 | 31 |
 | 26–50 | 8 |
 | 51–… | 4 |
@@ -38,7 +38,7 @@ that nests decisions is the real target.
 | 29 | `App::activate` | `crates/chorus-tui/src/app.rs:1324` | 63 |
 | 27 | `Key::parse` | `crates/chorus-tui/src/action.rs:377` | 46 |
 | 26 | `MusicBrainz::send` | `crates/chorus-metadata-sources/src/musicbrainz/mod.rs:236` | 80 |
-| 26 | `views::server_setting` | `crates/chorus-tui/src/ui/views.rs:535` | 46 |
+| 26 | `views::server_setting` | `crates/chorus-tui/src/ui/views.rs:536` | 46 |
 | 24 | `sync::sync_change` | `crates/chorus-api/src/sync.rs:243` | 46 |
 | 24 | `Edit::label` | `crates/chorus-store/src/edit.rs:143` | 27 |
 | 21 | `Actor::command` | `crates/chorus-client-core/src/player.rs:694` | 33 |
@@ -63,9 +63,9 @@ that nests decisions is the real target.
 | 17 | `items::wish` | `crates/chorus-jellyfin/src/items.rs:329` | 55 |
 | 17 | `payload::content_type` | `crates/chorus-subsonic/src/payload.rs:241` | 21 |
 | 17 | `App::overlay_list` | `crates/chorus-tui/src/app/lists.rs:43` | 56 |
-| 16 | `ApiError::into_response` | `crates/chorus-api/src/lib.rs:714` | 38 |
+| 16 | `ApiError::into_response` | `crates/chorus-api/src/lib.rs:734` | 38 |
 | 16 | `TrackDecoder::next_block` | `crates/chorus-client-core/src/audio/decode.rs:156` | 55 |
-| 16 | `sync::plan` | `crates/chorus-client-core/src/sync.rs:185` | 56 |
+| 16 | `sync::plan` | `crates/chorus-client-core/src/sync.rs:202` | 56 |
 | 16 | `Queue::validate` | `crates/chorus-domain/src/queue.rs:870` | 36 |
 | 16 | `synth::plan` | `crates/chorus-perf/src/synth.rs:127` | 85 |
 | 16 | `Edit::place` | `crates/chorus-store/src/edit.rs:172` | 80 |

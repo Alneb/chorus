@@ -91,7 +91,7 @@ the process, and the core plays ([APP §6](APP.md#6-android)).
 | `/album/…`, `/artist/…`, `/song/…` | one album with its editions, one artist, one song with its files and streams |
 | `/genres`, `/composers` | all of them; `/genre/…` and `/composer/…` show one |
 | `/label/…` | the albums on a label, by its name; an album's page leads there |
-| `/playlists`, `/playlist/…`, `/folder/…` | every playlist in one list, those a service made apart; **Folders** shows them in their folders, and tidies the ones an import made |
+| `/playlists`, `/playlist/…`, `/folder/…` | every playlist in one list, those a service made apart; **Folders** shows them in their folders, and tidies the ones an import made. Pinned playlists come first in every order, also here when they lie in a folder |
 | `/found/…` | an album or artist of a streaming service, in full |
 | `/history` | what you played; from there `/stats`, `/recap`, `/marks` (loved and rated) and `/links` (unknown songs) |
 | `/now` | the player over the whole window; `/now/more` opens the queue and lyrics over it on a phone |

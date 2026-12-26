@@ -182,6 +182,9 @@ impl WriteTx {
             sqlx::query!("DELETE FROM playlist_member WHERE playlist_id = ? AND user_id = ?", p, m)
                 .execute(self.conn())
                 .await?;
+            sqlx::query!("DELETE FROM playlist_pin WHERE playlist_id = ? AND user_id = ?", p, m)
+                .execute(self.conn())
+                .await?;
             self.record(Change::Playlist { user: member, id: playlist, op: Op::Delete });
         }
         self.tell_everyone(playlist, Op::Upsert).await?;
@@ -367,6 +370,31 @@ mod tests {
     }
 
     /// The owner's "invite as viewer or editor" (session 006).
+    #[tokio::test]
+    async fn a_pin_is_ones_own_and_goes_with_the_invitation() {
+        let w = world().await;
+        let mut tx = w.store.write().await.unwrap();
+        let list = tx.create_playlist(w.owner, None, "Night").await.unwrap();
+        tx.set_playlist_member(w.owner, list, w.friend, Some(Role::Viewer)).await.unwrap();
+        tx.pin_playlist(w.friend, list, true).await.unwrap();
+        tx.pin_playlist(w.friend, list, true).await.unwrap();
+        let refused = tx.pin_playlist(w.stranger, list, true).await;
+        assert!(matches!(refused, Err(StoreError::NotFound(_))), "{refused:?}");
+        tx.commit().await.unwrap();
+        let of_friend = w.store.playlist(w.friend, list).await.unwrap();
+        let of_owner = w.store.playlist(w.owner, list).await.unwrap();
+        assert!(of_friend.pinned && !of_owner.pinned);
+
+        let mut tx = w.store.write().await.unwrap();
+        tx.set_playlist_member(w.owner, list, w.friend, None).await.unwrap();
+        tx.set_playlist_member(w.owner, list, w.friend, Some(Role::Viewer)).await.unwrap();
+        tx.pin_playlist(w.owner, list, true).await.unwrap();
+        tx.pin_playlist(w.owner, list, false).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(!w.store.playlist(w.friend, list).await.unwrap().pinned, "invited anew, it begins anew");
+        assert!(!w.store.playlist(w.owner, list).await.unwrap().pinned);
+    }
+
     #[tokio::test]
     async fn viewers_read_editors_edit_strangers_see_nothing() {
         let w = world().await;

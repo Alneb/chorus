@@ -308,6 +308,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   if (list != null) {
     val check = page.gaps.size + page.guesses.size
     if (check > 0) add(Choice(Glyph.SEARCH, "Songs to check ($check)", group = Group.MAIN) { nav.go(Screen.Aside(Side.UNKNOWN, list.id)) })
+    add(Choice(Glyph.PIN, if (page.pinned) "Unpin" else "Pin to the top", group = Group.MAIN) { model.pinPlaylist(list.id, !page.pinned) })
     if (!page.smart) {
       add(Choice(Glyph.HISTORY, "Changes", group = Group.MORE) { nav.go(Screen.Aside(Side.CHANGES, list.id)) })
     }

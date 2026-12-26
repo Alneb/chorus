@@ -73,7 +73,7 @@
     if (saved) return "No saved albums yet. Open an album you don’t have and press its heart.";
     if (span !== null) return "No album of these years is here.";
     if (where === "server") return `No ${kind === "albums" ? "album" : "artist"} is on the server as files. “All” also shows what streams.`;
-    return `Your library is empty. Look for ${kind === "albums" ? "an album" : "an artist"} in Search: its heart keeps it here.`;
+    return `No ${kind} here yet. Look for ${kind === "albums" ? "an album" : "an artist"} in Search: its heart keeps it here.`;
   });
 
   function sortBy(o: Order): void {

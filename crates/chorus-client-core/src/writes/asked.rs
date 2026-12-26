@@ -22,7 +22,7 @@ impl Op {
             Method::PUT => true,
             Method::DELETE => false,
             Method::POST => return posted(rest, body),
-            Method::PATCH => return renamed(rest, body),
+            Method::PATCH => return patched(rest, body),
             _ => return None,
         };
         Some(match rest {
@@ -64,13 +64,19 @@ fn target(kind: &str, id: &str) -> Option<TargetRef> {
     })
 }
 
-/// A new name and nothing else.
-fn renamed(rest: &[&str], body: &[u8]) -> Option<Op> {
+/// A new name, or a pin put on or taken off, and nothing else.
+fn patched(rest: &[&str], body: &[u8]) -> Option<Op> {
     let ["playlists", id] = rest else { return None };
-    let PlaylistPatch { name: Some(name), folder: None, rules: None } = serde_json::from_slice(body).ok()? else {
-        return None;
-    };
-    Some(Op::RenamePlaylist { playlist: id.parse().ok()?, name: playlist_name(&name).ok()? })
+    let playlist = id.parse().ok()?;
+    match serde_json::from_slice(body).ok()? {
+        PlaylistPatch { name: Some(name), folder: None, rules: None, pinned: None } => {
+            Some(Op::RenamePlaylist { playlist, name: playlist_name(&name).ok()? })
+        }
+        PlaylistPatch { name: None, folder: None, rules: None, pinned: Some(on) } => {
+            Some(Op::PinPlaylist { playlist, on })
+        }
+        _ => None,
+    }
 }
 
 fn posted(rest: &[&str], body: &[u8]) -> Option<Op> {
@@ -178,6 +184,10 @@ mod tests {
             asked(&Method::PATCH, "/api/playlists/ID", r#"{"name":"Night"}"#),
             Some(Op::RenamePlaylist { playlist, name: name() })
         );
+        assert_eq!(
+            asked(&Method::PATCH, "/api/playlists/ID", r#"{"pinned":true}"#),
+            Some(Op::PinPlaylist { playlist, on: true })
+        );
         let entry = ID.parse().unwrap();
         assert_eq!(
             asked(&Method::POST, "/api/playlists/ID/entries/move", r#"{"entry":"ID","with":["ID"],"before":"ID"}"#),
@@ -192,6 +202,7 @@ mod tests {
             (Method::POST, "/api/playlists", r#"{"name":"a/b"}"#),
             (Method::POST, "/api/playlists", r#"{"name":"x","folder":"ID"}"#),
             (Method::PATCH, "/api/playlists/ID", r#"{"folder":null}"#),
+            (Method::PATCH, "/api/playlists/ID", r#"{"name":"x","pinned":true}"#),
             (Method::PATCH, "/api/playlists/ID", r#"{"name":"x","folder":null}"#),
             (Method::DELETE, "/api/playlists/ID", ""),
             (Method::PUT, "/api/stars/release/ID", ""),

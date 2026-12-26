@@ -3779,7 +3779,10 @@ export interface paths {
         delete: operations["delete_playlist"];
         options?: never;
         head?: never;
-        /** Rename, move to a folder, and/or change a smart playlist's rules (owner only). */
+        /**
+         * Rename, move to a folder, and/or change a smart playlist's rules (owner only); or pin it to the top of the caller's
+         *     own lists (whoever may see it).
+         */
         patch: operations["patch_playlist"];
         trace?: never;
     };
@@ -8708,6 +8711,8 @@ export interface components {
             name: string;
             /** @description The owner's user name. */
             owner: string;
+            /** @description The caller pinned it: it stands first in their lists. */
+            pinned?: boolean;
             /**
              * Format: int64
              * @description Bumped by every change.
@@ -8771,6 +8776,8 @@ export interface components {
         PlaylistPatch: {
             folder?: components["schemas"]["PlaylistFolderUid"] | null;
             name?: string | null;
+            /** @description Pinned to the top of the caller's own lists, or no longer: also a playlist somebody shares with them. */
+            pinned?: boolean | null;
             rules?: components["schemas"]["SmartRules"] | null;
         };
         /** @description What a playlist-file sync did. */

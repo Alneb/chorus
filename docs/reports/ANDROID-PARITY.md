@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 83 done, 0 partial, 0 missing, of 83; and 30 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 84 done, 0 partial, 0 missing, of 84; and 30 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (83)
+## Done (84)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -80,6 +80,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Keep a playlist at ListenBrainz, and follow one of there — `put_on_listenbrainz`, `take_off_listenbrainz`, `follow_playlist`
 - A playlist's history and undo — `playlist_changes`, `undo_playlist_change`
 - Share a playlist (members by user name) — `members`, `share`, `unshare`
+- Pin a playlist to the top of one's own lists — `pin_playlist`
 - Playlist folders — `folders`, `make_folder`, `rename_folder`, `delete_folder`, `put_in_folder`
 - Bring back a deleted playlist — `deleted_playlists`, `restore_playlist`
 - Restore a deleted imported playlist — `deleted_playlists`, `restore_playlist`

@@ -123,6 +123,7 @@ mod tests {
             editable: true,
             kind: chorus_domain::playlist::PlaylistKind::Static,
             mine: true,
+            pinned: false,
             follows: None,
             created_at: None,
             last_added_at: None,

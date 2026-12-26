@@ -428,6 +428,25 @@ async fn playlist_edits_show_in_its_history_and_undo() {
 
 /// Owner decision, session 012: the owner hands a playlist over and stays on as an editor;
 /// nobody else may, and only the owner learns whether a user name exists.
+/// Each person's own (owner, 2026-12-26): a viewer may, a stranger learns nothing, and nobody else sees it.
+#[tokio::test]
+async fn whoever_sees_a_playlist_may_pin_it_for_themselves() {
+    let w = World::new().await;
+    let url = w.night().await;
+    w.share(&url, "viewer").await;
+    let pin = |on: bool| Some(json!({"pinned": on}));
+    assert_eq!(w.call("PATCH", &url, &w.keys.stranger, pin(true)).await.0, StatusCode::NOT_FOUND);
+    let (status, theirs) = w.call("PATCH", &url, &w.keys.friend, pin(true)).await;
+    assert_eq!((status, &theirs["pinned"]), (StatusCode::OK, &json!(true)), "{theirs}");
+    let named = Some(json!({"pinned": false, "name": "Mine"}));
+    assert_eq!(w.call("PATCH", &url, &w.keys.friend, named).await.0, StatusCode::FORBIDDEN);
+    let pinned = async |key: &str| w.call("GET", &url, key, None).await.1["playlist"]["pinned"].clone();
+    assert_eq!(pinned(&w.keys.owner).await, json!(false), "the owner's list is as it was");
+    assert_eq!(pinned(&w.keys.friend).await, json!(true), "a refused change changes nothing");
+    let (_, theirs) = w.call("PATCH", &url, &w.keys.friend, pin(false)).await;
+    assert_eq!(theirs["pinned"], json!(false));
+}
+
 #[tokio::test]
 async fn the_owner_hands_a_playlist_over_and_stays_an_editor() {
     let w = World::new().await;

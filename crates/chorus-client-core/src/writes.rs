@@ -97,6 +97,11 @@ pub enum Op {
         playlist: PlaylistUid,
         name: String,
     },
+    /// Pin a playlist to the top of the person's own lists, or take the pin off.
+    PinPlaylist {
+        playlist: PlaylistUid,
+        on: bool,
+    },
     /// Put entries, in this order, just before `before` (`None`: at the end).
     MoveEntries {
         playlist: PlaylistUid,
@@ -145,6 +150,7 @@ impl Op {
             | Self::RemoveEntries { .. }
             | Self::CreatePlaylist { .. }
             | Self::RenamePlaylist { .. }
+            | Self::PinPlaylist { .. }
             | Self::MoveEntries { .. } => "a change of a playlist",
         }
     }
@@ -166,6 +172,7 @@ impl Op {
             | Self::RemoveEntries { playlist, .. }
             | Self::CreatePlaylist { playlist, .. }
             | Self::RenamePlaylist { playlist, .. }
+            | Self::PinPlaylist { playlist, .. }
             | Self::MoveEntries { playlist, .. } => Subject::Playlist(*playlist),
         }
     }
@@ -208,6 +215,10 @@ impl Op {
             Self::CreatePlaylist { playlist, name } => api.create_playlist_as(name, *playlist).await.map(drop),
             Self::RenamePlaylist { playlist, name } => {
                 let patch = PlaylistPatch { name: Some(name.clone()), ..PlaylistPatch::default() };
+                api.patch_playlist(*playlist, &patch).await.map(drop)
+            }
+            Self::PinPlaylist { playlist, on } => {
+                let patch = PlaylistPatch { pinned: Some(*on), ..PlaylistPatch::default() };
                 api.patch_playlist(*playlist, &patch).await.map(drop)
             }
             Self::MoveEntries { playlist, entries, before } => {
@@ -317,6 +328,7 @@ async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError
         | Op::RemoveEntries { .. }
         | Op::CreatePlaylist { .. }
         | Op::RenamePlaylist { .. }
+        | Op::PinPlaylist { .. }
         | Op::MoveEntries { .. } => playlists::apply(tx, op, at).await,
     }
 }

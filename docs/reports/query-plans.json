@@ -731,12 +731,6 @@
   ],
   "query": "SELECT u.id AS \"id!: i64\", u.name, m.role FROM playlist_member m JOIN user u ON u.id = m.user_id WHERE m.playlist_id = ? ORDER BY u.name COLLATE NOCASE"
  },
- "b8a0c6288307": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT p.id AS \"id!: i64\", p.uuid, p.owner_id, o.name AS owner_name, p.folder_id, p.name, p.kind, p.revision, p.created_at, p.updated_at, (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?1) AS role, (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"entries!: i64\", (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS \"unresolved!: i64\", (SELECT MIN(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"first_added: i64\", (SELECT MAX(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"last_added: i64\" FROM playlist p JOIN user o ON o.id = p.owner_id WHERE (p.owner_id = ?1 OR p.id IN (SELECT m.playlist_id FROM playlist_member m WHERE m.user_id = ?1)) AND iif(?2 IS NULL, p.retired = 0, p.id = ?2) ORDER BY p.name COLLATE NOCASE, p.id"
- },
  "bac8b0a0a8e9": {
   "plan": [
    "scan liked"
@@ -880,6 +874,12 @@
    "sort"
   ],
   "query": "SELECT recording_id AS \"r!: i64\", release_id AS \"e?: i64\", copy_id AS \"c!: i64\" FROM copy_preference WHERE user_id = ? ORDER BY rowid"
+ },
+ "d527b6a6bb96": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT p.id AS \"id!: i64\", p.uuid, p.owner_id, o.name AS owner_name, p.folder_id, p.name, p.kind, p.revision, p.created_at, p.updated_at, (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?1) AS role, EXISTS (SELECT 1 FROM playlist_pin i WHERE i.user_id = ?1 AND i.playlist_id = p.id) AS \"pinned!: bool\", (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"entries!: i64\", (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS \"unresolved!: i64\", (SELECT MIN(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"first_added: i64\", (SELECT MAX(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"last_added: i64\" FROM playlist p JOIN user o ON o.id = p.owner_id WHERE (p.owner_id = ?1 OR p.id IN (SELECT m.playlist_id FROM playlist_member m WHERE m.user_id = ?1)) AND iif(?2 IS NULL, p.retired = 0, p.id = ?2) ORDER BY p.name COLLATE NOCASE, p.id"
  },
  "d586a9ab0432": {
   "plan": [

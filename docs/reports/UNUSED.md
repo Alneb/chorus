@@ -11,7 +11,7 @@ What to do with an entry: delete it, or make it `pub(crate)`/private so rustc wa
 test-only function usually belongs under `#[cfg(test)]` or in the test module. The count is
 in the debt ratchet (docs/reports/DEBT.md).
 
-**0 unused, 19 test-only.** Unused per crate: .
+**0 unused, 1 test-only.** Unused per crate: .
 
 ## Unused
 
@@ -22,22 +22,4 @@ in the debt ratchet (docs/reports/DEBT.md).
 
 | Function | Where | Lines |
 |---|---|---|
-| `Api::check_extractor` | `crates/chorus-client-core/src/api/admin.rs:99` | 3 |
-| `sound::step_preset` | `crates/chorus-client-core/src/audio/sound.rs:118` | 1 |
-| `sound::equaliser_label` | `crates/chorus-client-core/src/audio/sound.rs:129` | 1 |
-| `sound::step_crossfade` | `crates/chorus-client-core/src/audio/sound.rs:135` | 5 |
-| `PlaylistPage::play_from` | `crates/chorus-client-core/src/explore.rs:346` | 13 |
-| `OfflineSettings::step_smart` | `crates/chorus-client-core/src/offline.rs:173` | 8 |
-| `SyncEngine::with_pages` | `crates/chorus-client-core/src/sync.rs:353` | 5 |
-| `Uid::new_v7` | `crates/chorus-domain/src/id.rs:121` | 3 |
-| `AuthMode::reads_remote_user` | `crates/chorus-domain/src/login.rs:46` | 6 |
-| `Line::word_at` | `crates/chorus-domain/src/lyrics.rs:223` | 3 |
-| `RetryClass::cacheable` | `crates/chorus-domain/src/retry.rs:30` | 3 |
-| `Title::is_remaster` | `crates/chorus-domain/src/title.rs:114` | 3 |
-| `lastfm::total_pages` | `crates/chorus-providers/src/import/lastfm.rs:70` | 5 |
-| `LastFm::get_session` | `crates/chorus-providers/src/lastfm.rs:207` | 5 |
-| `LastFm::recent_tracks_page` | `crates/chorus-providers/src/lastfm.rs:226` | 28 |
-| `Weights::importance_max` | `crates/chorus-search/src/model.rs:76` | 3 |
-| `Store::edition_media` | `crates/chorus-store/src/catalog.rs:633` | 3 |
-| `Store::has_lyrics` | `crates/chorus-store/src/lyrics.rs:350` | 3 |
-| `WriteTx::pending_changes` | `crates/chorus-store/src/write.rs:87` | 3 |
+| `Api::check_extractor` | `crates/chorus-client-core/src/api/admin.rs:110` | 3 |

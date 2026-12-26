@@ -15469,7 +15469,7 @@
         "tags": [
           "playlists"
         ],
-        "summary": "Rename, move to a folder, and/or change a smart playlist's rules (owner only).",
+        "summary": "Rename, move to a folder, and/or change a smart playlist's rules (owner only); or pin it to the top of the caller's\nown lists (whoever may see it).",
         "operationId": "patch_playlist",
         "parameters": [
           {
@@ -32701,6 +32701,10 @@
             "type": "string",
             "description": "The owner's user name."
           },
+          "pinned": {
+            "type": "boolean",
+            "description": "The caller pinned it: it stands first in their lists."
+          },
           "revision": {
             "type": "integer",
             "format": "int64",
@@ -32897,6 +32901,13 @@
               "string",
               "null"
             ]
+          },
+          "pinned": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Pinned to the top of the caller's own lists, or no longer: also a playlist somebody shares with them."
           },
           "rules": {
             "oneOf": [

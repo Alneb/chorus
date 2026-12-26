@@ -16,7 +16,7 @@ export const SHUFFLES: Record<Where, string> = {
   device: "Shuffle what is on this device",
 };
 const NOTHING: Record<Where, string> = {
-  all: "Your library is empty. Something new plays without it.",
+  all: "There is nothing to shuffle yet. Something new plays without it.",
   server: "No song is on the server as a file.",
   device: "Nothing is on this device yet.",
 };

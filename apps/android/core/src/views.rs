@@ -193,6 +193,8 @@ pub struct Playlist {
     pub folder: Option<String>,
     /// A service or the server made it for the person.
     pub made: bool,
+    /// They pinned it: it stands first in every order.
+    pub pinned: bool,
     /// How many of its songs the server has as files.
     pub files: u32,
     /// How many of its songs play without the server.
@@ -254,6 +256,8 @@ pub struct Page {
     pub order: Option<Sorting>,
     /// A playlist of the person's own, to rename or delete.
     pub mine: bool,
+    /// A playlist the person pinned to the top.
+    pub pinned: bool,
     /// A playlist that rules fill.
     pub smart: bool,
     /// A playlist that follows one at ListenBrainz: nobody changes its songs here.

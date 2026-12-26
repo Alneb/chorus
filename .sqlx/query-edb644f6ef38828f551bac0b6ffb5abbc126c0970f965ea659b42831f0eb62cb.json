@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO playlist_pin (user_id, playlist_id) VALUES (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "edb644f6ef38828f551bac0b6ffb5abbc126c0970f965ea659b42831f0eb62cb"
+}

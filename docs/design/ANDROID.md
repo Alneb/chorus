@@ -237,6 +237,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Keep a playlist at ListenBrainz, and follow one of there | `put_on_listenbrainz`, `take_off_listenbrainz`, `follow_playlist` |  |  |
 | A playlist's history and undo | `playlist_changes`, `undo_playlist_change` |  |  |
 | Share a playlist (members by user name) | `members`, `share`, `unshare` |  |  |
+| Pin a playlist to the top of one's own lists | `pin_playlist` |  |  |
 | Playlist folders | `folders`, `make_folder`, `rename_folder`, `delete_folder`, `put_in_folder` |  |  |
 | Bring back a deleted playlist | `deleted_playlists`, `restore_playlist` |  |  |
 | Restore a deleted imported playlist | `deleted_playlists`, `restore_playlist` |  |  |

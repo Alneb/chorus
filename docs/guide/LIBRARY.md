@@ -125,6 +125,9 @@ number of songs or owner. Choose the same order again to turn it round.
 **To change the order**, drag the songs. If you sorted the list by something else, **Save this order** makes that the
 playlist's order.
 
+**To keep a playlist at the top**, choose **Pin to the top** in its menu; **Unpin** takes it back. Pinned playlists come
+first in every order, on the web and in the Android app, even when they lie in a folder. Only you see your pins.
+
 **To undo a change**, open the playlist's menu and choose **Undo a change…**. On Android this is **Changes**.
 
 **To rename, copy or delete it**, use the same menu: **Rename…**, **Save a copy…**, **Delete…**.

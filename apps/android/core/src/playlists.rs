@@ -72,6 +72,13 @@ impl Chorus {
         self.on_core(async move { changed(&live, Op::RenamePlaylist { playlist: id, name }).await }).await
     }
 
+    /// Pin a playlist to the top of the person's own lists, or take the pin off.
+    pub async fn pin_playlist(self: Arc<Self>, playlist: String, on: bool) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        let id: PlaylistUid = playlist.parse().map_err(Trouble::of)?;
+        self.on_core(async move { changed(&live, Op::PinPlaylist { playlist: id, on }).await }).await
+    }
+
     pub async fn delete_playlist(self: Arc<Self>, playlist: String) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         let id: PlaylistUid = playlist.parse().map_err(Trouble::of)?;

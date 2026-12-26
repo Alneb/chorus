@@ -22,7 +22,7 @@ import { giving } from "../giving.svelte";
 import { offline, type PinKind } from "../offline.svelte";
 import { player, type Shuffler, type Source } from "../player";
 import { begun } from "../player/latest";
-import { add, create, createSmart, move, remove } from "../playlists";
+import { add, create, createSmart, move, pin, remove } from "../playlists";
 import { FIRST } from "../smart";
 import { href, router, type Route } from "../router.svelte";
 import { adding } from "./adding.svelte";
@@ -517,6 +517,10 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
         ruling.open = list.id;
         router.go({ page: "playlist", id: list.id });
       }
+      return;
+    case "pin":
+    case "unpin":
+      if (list !== undefined) attempt(pin(list.id, action === "pin"));
       return;
     case "putInFolder":
       if (list !== undefined) attempt(chooseFolder(e, list));

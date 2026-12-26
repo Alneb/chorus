@@ -272,6 +272,36 @@ void test("a playlist is made from a song's menu, and holds it", () =>
     await row(page, "Tape").waitFor();
   }));
 
+void test("a pinned playlist stands first, out of its folder too, until it is unpinned", () =>
+  flow("playlist pinned", DESK, async (page) => {
+    const make = async (path: string, data: object): Promise<string> => {
+      const made = await page.context().request.post(path, { data, headers: { Origin: URL } });
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- what is read of it is checked by its use
+      const body: { id: string } = await made.json();
+      return body.id;
+    };
+    const folder = await make("/api/playlist-folders", { name: "Pin folder", parent: null });
+    await make("/api/playlists", { name: "Zz last by name", folder });
+    await make("/api/playlists", { name: "Aa first by name" });
+    await page.goto("/playlists");
+    const side = page.getByRole("navigation", { name: "Places" });
+    const first = side.locator("a.list").first();
+    const menu = async (does: string): Promise<void> => {
+      await side.locator("a.list", { hasText: "Zz last by name" }).first().click({ button: "right" });
+      await page.getByRole("menuitem", { name: does }).click();
+    };
+    await menu("Pin to the top");
+    await first.getByText("Zz last by name").waitFor();
+    await page.getByText("Pinned · ").first().waitFor();
+    await page.getByRole("button", { name: "Folders" }).click();
+    await page.locator("main a", { hasText: "Zz last by name" }).first().waitFor();
+    await page.getByRole("button", { name: "Folders" }).click();
+    await page.reload();
+    await first.getByText("Zz last by name").waitFor();
+    await menu("Unpin");
+    await page.getByText("Pinned · ").waitFor({ state: "detached" });
+  }));
+
 void test("every playlist is in one list, and folders an import made are tidied", () =>
   flow("playlist folders", DESK, async (page) => {
     interface Lists { folders: { id: string; name: string }[]; playlists: { name: string; folder: string | null }[] }
@@ -827,7 +857,7 @@ void test("a guest has every place, and an empty library", async () => {
       for (const name of has) await places.getByRole("link", { name }).first().waitFor();
       for (const name of not) assert.equal(await places.getByRole("link", { name, exact: true }).count(), 0, name);
       await page.goto("/");
-      await page.getByText("Your library is empty").waitFor();
+      await page.getByText("No albums here yet").waitFor();
       for (const to of ["/", "/albums", "/songs", "/artists", "/genres", "/wanted", "/stats", "/search", "/playlists", "/loved", "/history", "/settings/history"]) {
         await page.goto(to);
         await page.getByRole("heading", { level: 1 }).first().waitFor();
@@ -843,6 +873,24 @@ void test("a guest has every place, and an empty library", async () => {
       assert.deepEqual(refused, []);
     }, "friend");
   }
+});
+
+void test("an album a guest loves is on their first page, and nothing calls their library empty", async () => {
+  let album: { id: string; name: string } | undefined;
+  await flow("an album for a guest", DESK, async (page) => {
+    album = (await ask<{ items: { id: string; name: string }[] }>(page, "/api/library/albums")).items[0];
+  });
+  assert.ok(album);
+  const { id, name } = album;
+  await flow("a guest loves an album", DESK, async (page) => {
+    const star = `/api/stars/release_group/${id}`;
+    const loved = await page.context().request.put(star, { headers: { Origin: URL } });
+    assert.ok(loved.ok(), String(loved.status()));
+    await page.goto("/");
+    await page.locator("section", { hasText: "Newly added" }).getByText(name).first().waitFor();
+    assert.equal(await page.getByText("No albums here yet").count(), 0);
+    await page.context().request.delete(star, { headers: { Origin: URL } });
+  }, "friend");
 });
 
 void test("a guest's day: a shared playlist, their own, what they hear", async () => {
