@@ -94,7 +94,7 @@ fn parse_zip<R: Read + Seek>(
     }
     Err(ImportError::Format {
         expected: "Spotify's streaming history",
-        why: "no Streaming_History_Audio_….json in the archive, nor a StreamingHistory_music_….json".to_owned().into(),
+        why: "no Streaming_History_Audio_….json in the archive, nor a StreamingHistory_music_….json".to_owned(),
     })
 }
 
