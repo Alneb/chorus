@@ -559,7 +559,7 @@ async fn an_old_guess_none_of_whose_rows_could_be_the_song_goes() {
     let nobody = crate::discover::Discover::new(Vec::new(), None);
     let dir = tempfile::tempdir().unwrap();
     let art = crate::art::ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
-    let key = chorus_auth::ServerKey::fixed(7);
+    let key = chorus_auth::ServerKey::load_or_create(&dir.path().join("server.key")).unwrap();
     let with = crate::playlists::Finder { discover: &nobody, key: &key, art: &art, now: UnixMs(1_800_000_000_000) };
     let wrong = listen(&w, 1_700_000_000_000, "Band", "Prison Elegy", None).await;
     let right = listen(&w, 1_700_000_600_000, "Band", "Known", None).await;
