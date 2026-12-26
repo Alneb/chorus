@@ -25,6 +25,7 @@ pub(super) async fn call_what_is_sent(api: &Api, seen: &mut Seen) {
     let copy = api.copy_disc(&chorus_wire::discs::DiscCopyIn { disc, drive: String::new() }).await;
     seen.note(&copy);
     seen.note(&api.copy_disc_song(copy.unwrap().id, 1, 0, 0, vec![0; chorus_wire::discs::SECTOR]).await);
+    seen.note(&api.song_folders("").await);
     let song = chorus_wire::uploads::NewUpload { name: "a.flac".into(), size: 9, beside: None };
     let begun = api.begin_upload(&song).await;
     seen.note(&begun);

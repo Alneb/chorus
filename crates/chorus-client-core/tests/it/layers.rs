@@ -383,7 +383,6 @@ async fn call_marks(
     seen.note(&api.admin_set_library_dir(fake.cast(), &de(json!({}))).await);
     seen.note(&api.admin_remove_library_dir(fake.cast(), false).await);
     seen.note(&api.tag_writes().await);
-    seen.note(&api.song_folders("").await);
     seen.note(&api.file_tags(&de(json!({"of": {"kind": "recording", "id": rec}, "fields": ["title"]}))).await);
     let write = api.preview_tag_write(&de(json!({"of": {"kind": "recording", "id": rec}}))).await;
     seen.note(&write);
