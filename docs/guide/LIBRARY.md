@@ -36,8 +36,7 @@ Right-click it, or press the button with three dots. On a phone, use that button
 |---|---|
 | **Love** | Puts a song in **Loved songs** and makes shuffles and radios prefer it |
 | **Never play this song again**, **Never play** the artist **again** | Plays it only when you choose it yourself. See [below](#never-play-it-again) |
-| **Hate this song**, under **More…** | The opposite of a heart. ListenBrainz is told, and smart playlists leave the song out |
-| The stars in the menu | Gives it up to five stars. Five stars also love a song, and one star hates it |
+| The stars in the menu | Gives it up to five stars. Five stars also love a song. One star hates it: ListenBrainz is told, and shuffles, radios and smart playlists leave it out. **No longer hated**, under **More…**, takes that back |
 | **Start radio** | See [Radio](PLAYING.md#radio) |
 | **Download to the server** | See [Downloads](DOWNLOADS-AND-OFFLINE.md). Only for people who may tidy the library |
 | **Correct it…** | See [Keeping it tidy](KEEPING-IT-TIDY.md) (web only) |

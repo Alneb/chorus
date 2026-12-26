@@ -114,7 +114,8 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     awayChoice("this song", Away.IT, song.hidden) { model.turnAway(place, !song.hidden, song.title) },
     artistChoice(song, model, open),
     Choice(Glyph.SONGS, "About this song", group = Group.MORE) { nav.go(Screen.Aside(Side.DETAILS, song.id)) },
-    Choice(Glyph.HATE, if (song.hated) "No longer hated" else "Hate this song", fill = song.hated, note = if (song.hated) "" else "ListenBrainz is told too", group = Group.MORE) { model.hate(song) },
+    // One star hates a song; here it is only taken back.
+    if (song.hated) Choice(Glyph.HATE, "No longer hated", fill = true, group = Group.MORE) { model.hate(song) } else null,
     linkChoice(To.Here(place), model),
   )
 }

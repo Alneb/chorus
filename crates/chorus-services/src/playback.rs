@@ -18,6 +18,7 @@ use chorus_domain::id::{DeviceId, Id, UserId};
 use chorus_domain::quality::{Quality, StreamFormat};
 use chorus_domain::stream::{ProviderId, StreamRef, VideoId};
 use chorus_domain::stream_match::Aliases;
+use chorus_domain::time::DurationMs;
 use chorus_providers::stream::budget;
 use chorus_store::{CopyRow, PlaySource, PlayableFile, PlayableStream, Store, StoreError};
 use thiserror::Error;
@@ -26,7 +27,7 @@ use tracing::{info, warn};
 
 use crate::discover::identify::add_library_names;
 use crate::discover::{
-    ByteRange, Cause, Discover, FetchError, Kept, LookUpClient, StreamAudio, StreamError, Transport, stand_in,
+    ByteRange, Cause, Discover, FetchError, Kept, LookUpClient, Resolved, StreamAudio, StreamError, Transport, stand_in,
 };
 use crate::downloads::is_as_long;
 use crate::song_file::SongFile;
@@ -302,10 +303,20 @@ pub async fn look_up(
         return Ok(None);
     }
     let Some(video) = s.stream.video() else {
-        return Ok(discover.audio(&s.stream).await.ok().map(|a| LookUp::Sound(a.resolved().url.clone())));
+        let Ok(audio) = discover.audio(&s.stream).await else { return Ok(None) };
+        note_length(store, &s.stream, audio.resolved()).await?;
+        return Ok(Some(LookUp::Sound(audio.resolved().url.clone())));
     };
     let clients = discover.look_up_clients(&s.stream);
     Ok((!clients.is_empty()).then(|| LookUp::Video { video: video.clone(), clients }))
+}
+
+/// A song of Bandcamp's gets its length when it first plays: no search or wishlist there tells it, and players showed 0:00.
+async fn note_length(store: &Store, stream: &StreamRef, sent: &Resolved) -> Result<(), StoreError> {
+    match sent.duration_ms.filter(|_| sent.mirror.is_none()) {
+        Some(ms) => store.note_stream_length(stream, DurationMs(ms)).await,
+        None => Ok(()),
+    }
 }
 
 /// What plays for a track, and how the listener wants it: what an app's own abilities are held against.
@@ -526,6 +537,7 @@ async fn deliver_stream(
         return Err(StreamError::Unavailable(stream.provider(), why).into());
     }
     crate::metadata::words::song_page_says_soon(store, stream, sent);
+    note_length(store, stream, sent).await?;
     if let Some(codec) = sent.codec.as_deref().and_then(Codec::of_stream) {
         store.note_stream_quality(stream, codec, sent.bitrate_kbps).await?;
     }

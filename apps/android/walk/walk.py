@@ -398,7 +398,15 @@ def marks_on_a_song(p: Phone) -> None:
     p.tap("More about Lantern")
     p.scroll_tap("More…")
     look(p, "song-menu-more")
-    p.tap("Hate this song")
+    p.gone("Hate this song")
+    p.back()
+    p.tap("More about Lantern")
+    p.tap("1 star")
+    # Hated by that, which its menu takes back.
+    p.tap("More about Lantern")
+    p.scroll_tap("More…")
+    p.see("No longer hated")
+    p.back()
     look(p, "album-marked")
     home(p)
     p.tap("Settings")
@@ -1531,7 +1539,8 @@ def a_guest_hears_what_they_found(p: Phone) -> list[str]:
 
 
 # What only a member is shown, being about files on the server (web/e2e/standing.test.ts has the web's).
-ONLY_A_MEMBER = {"On the server", "Downloads", "The server", "Upload", "Upload a folder", "Shuffle what is on the server"}
+# A guest saves no files on the server.
+ONLY_A_MEMBER = {"Download to the server", "On the server", "Downloads", "The server", "Upload", "Upload a folder", "Shuffle what is on the server"}
 
 
 def everything_shown(p: Phone, name: str) -> dict[str, set[str]]:

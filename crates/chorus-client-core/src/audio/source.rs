@@ -52,7 +52,7 @@ pub fn open(source: &Source, waits: Waits) -> Result<TrackDecoder, DecodeError> 
             let begun = opened.clone();
             let waits: Waits = Arc::new(move || if begun.load(Ordering::Acquire) { waits() } else { Wait::Quietly });
             // Read past the server, which then has nothing to measure.
-            let (pen, drawn) = remote.part.and_then(|_| drawn::begin(ext.clone()).ok()).unzip();
+            let (pen, drawn) = remote.part.and_then(|_| drawn::begin(ext.clone(), http.len).ok()).unzip();
             let ahead = Ahead::new(http, waits, pen).map_err(|e| DecodeError::Open(e.to_string()))?;
             let window = ahead.opened();
             let held = ahead.held();

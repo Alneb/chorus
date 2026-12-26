@@ -41,6 +41,24 @@ impl Store {
     }
 }
 
+impl Store {
+    /// [`WriteTx::learn_stream_length`] of a stream that plays, where nobody knew it.
+    pub async fn note_stream_length(&self, stream: &StreamRef, length: DurationMs) -> Result<()> {
+        let copy: Option<i64> = sqlx::query_scalar(
+            "SELECT id FROM copy WHERE provider = ? AND provider_ref = ? AND segment_start_ms IS NULL AND file_id IS NULL
+               AND kind = 'remote' AND duration_ms IS NULL",
+        )
+        .bind(stream.provider().as_str())
+        .bind(stream.key())
+        .fetch_optional(self.reader())
+        .await?;
+        let Some(copy) = copy else { return Ok(()) };
+        let mut tx = self.write().await?;
+        tx.learn_stream_length(Id::from_raw(copy), length).await?;
+        tx.commit().await
+    }
+}
+
 impl WriteTx {
     /// Keep the length a stream's service gave, for the stream and for a song that has none. A length that is
     /// there stays. Returns whether the song learned it.

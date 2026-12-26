@@ -35,8 +35,9 @@ void test("one song has the full song menu: what is done often first, the rest b
     ["quick", false, ["love", "playNext", "enqueue", "addToPlaylist"]],
     ["main", false, ["rate", "play", "mix", "goAlbum", "goArtist"]],
     ["never", false, ["hide", "refuse"]],
-    ["more", true, ["goSong", "hate", "copySongs", "copyLink", "saveFile"]],
+    ["more", true, ["goSong", "copySongs", "copyLink", "saveFile"]],
   ]);
+  assert.ok(actionsFor(songs([song(1)]), { ...anybody, hated: true }).includes("hate"), "taken back where it is so");
 });
 
 void test("one or two seldom ones aren't hidden behind a line, and no menu is long", () => {

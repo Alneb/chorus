@@ -141,5 +141,11 @@ mod tests {
         assert_eq!((asked.rest_until, asked.broke_at.is_some()), (None, true), "tried again next time");
         assert_eq!(fill(&store, &Discover::none(), &mut asked, 5, Duration::ZERO, UnixMs(0)).await.unwrap(), 0);
         assert!(asked.rest_until.is_some(), "one page can't hold up the others");
+
+        // Played, it tells its length at once; one that is known stays.
+        for ms in [100_000, 90_000] {
+            store.note_stream_length(&stream("etched"), DurationMs(ms)).await.unwrap();
+            assert_eq!(store.recording_duration(songs[1]).await.unwrap(), Some(DurationMs(100_000)));
+        }
     }
 }

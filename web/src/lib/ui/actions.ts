@@ -133,7 +133,7 @@ export function can(s: Subject, of?: Target): Can {
   const pin = pinOf(s, of);
   const kept = !offline.available ? undefined : s.kind === "songs" ? s.tracks.every((t) => offline.kept("track", t.id)) : pin === undefined ? undefined : offline.kept(...pin);
   const mayOwn = s.kind === "songs" ? ownable(s.tracks).length > 0 : s.kind !== "listen" && curation.adds && !downloading.readOnly;
-  return { ...(kept === undefined ? {} : { kept }), curate: curation.allowed, ownable: mayOwn, noFiles: standing.guest, coming: s.kind === "songs" && coming(s.tracks), give: giving.can, link: !inApp, paste: clip.tracks.length > 0 };
+  return { ...(kept === undefined ? {} : { kept }), curate: curation.allowed, ownable: mayOwn, noFiles: standing.guest, hated: of?.kind === "recording" && marks.hated(of), coming: s.kind === "songs" && coming(s.tracks), give: giving.can, link: !inApp, paste: clip.tracks.length > 0 };
 }
 
 /** The thing loves, stars and "keep out" are on; an album's are on all its editions. */
@@ -543,7 +543,6 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
 /** A tick beside what is on already. */
 function checked(a: Action, s: Subject, of: Target | undefined): boolean | undefined {
   if (a === "love") return s.kind === "songs" && of === undefined ? s.tracks.every((t) => marks.loved({ kind: "recording", id: t.recording })) : of !== undefined && marks.loved(of);
-  if (a === "hate") return of?.kind === "recording" && marks.hated(of);
   return undefined;
 }
 

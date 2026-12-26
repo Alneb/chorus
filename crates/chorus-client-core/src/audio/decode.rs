@@ -152,7 +152,13 @@ impl TrackDecoder {
     /// How long the song is, where its container says so.
     pub fn seconds(&self) -> Option<u64> {
         let track = self.format.tracks().iter().find(|t| t.id == self.track_id)?;
-        track.num_frames?.checked_div(self.spec.rate.into())
+        if let Some(frames) = track.num_frames.filter(|n| *n > 0) {
+            return frames.checked_div(self.spec.rate.into());
+        }
+        // WebM tells it of the file as a whole.
+        let file = self.format.media_info();
+        let long = file.time_base?.calc_duration(file.duration?)?.as_secs();
+        u64::try_from(long).ok().filter(|s| *s > 0)
     }
 
     /// The next decoded block (interleaved, `spec().channels` per frame), or `None` at the end.

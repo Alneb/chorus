@@ -21,8 +21,23 @@ const FULL: f64 = 32_768.0;
 struct Heard {
     /// The loudness of each tenth of a second.
     readings: Vec<f64>,
-    /// How many there will be; 0 where the song doesn't say how long it is.
-    all: usize,
+    /// How many there will be, where the song says how long it is.
+    all: Option<usize>,
+    /// Else judged by its bytes: those read, of how many.
+    read: u64,
+    whole: Option<u64>,
+}
+
+impl Heard {
+    /// How many readings the whole song has, about.
+    fn all(&self) -> usize {
+        let here = self.readings.len();
+        let judged = || {
+            let whole = u128::from(self.whole?) * here as u128;
+            usize::try_from(whole.checked_div(self.read.into())?).ok()
+        };
+        self.all.or_else(judged).unwrap_or(here)
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -32,7 +47,7 @@ impl Drawn {
     /// As [`waveform::levels`]; what wasn't read yet is 0.
     pub(super) fn levels(&self) -> Vec<u8> {
         let h = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        waveform::levels(&h.readings, h.all)
+        waveform::levels(&h.readings, h.all())
     }
 
     fn change(&self, how: impl FnOnce(&mut Heard)) {
@@ -61,12 +76,13 @@ impl Pen {
     }
 }
 
-/// Measure a song whose bytes the pen is given, until that is dropped.
-pub(super) fn begin(extension: Option<String>) -> io::Result<(Pen, Drawn)> {
+/// Measure a song of `whole` bytes that the pen is given, until that is dropped.
+pub(super) fn begin(extension: Option<String>, whole: Option<u64>) -> io::Result<(Pen, Drawn)> {
     let (to, from) = channel();
     let drawn = Drawn::default();
+    drawn.change(|h| h.whole = whole);
     let told = drawn.clone();
-    let bytes = Bytes { from: Mutex::new(from), piece: Vec::new(), at: 0 };
+    let bytes = Bytes { from: Mutex::new(from), piece: Vec::new(), at: 0, told: drawn.clone() };
     let work = move || {
         if let Err(e) = measure(bytes, extension.as_deref(), &told) {
             tracing::debug!(error = %e, "a stream can't be drawn");
@@ -79,7 +95,7 @@ pub(super) fn begin(extension: Option<String>) -> io::Result<(Pen, Drawn)> {
 fn measure(bytes: Bytes, extension: Option<&str>, drawn: &Drawn) -> Result<(), super::decode::DecodeError> {
     let mut song = TrackDecoder::open(Box::new(bytes), extension)?;
     let all = song.seconds().and_then(|s| usize::try_from(s * u64::from(A_SECOND)).ok());
-    drawn.change(|h| h.all = all.unwrap_or(0));
+    drawn.change(|h| h.all = all);
     let spec = song.spec();
     let window = (spec.rate / A_SECOND) as usize * spec.channels;
     let (mut sum, mut n) = (0.0, 0_u32);
@@ -103,12 +119,14 @@ struct Bytes {
     from: Mutex<Receiver<Vec<u8>>>,
     piece: Vec<u8>,
     at: usize,
+    told: Drawn,
 }
 
 impl Read for Bytes {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if self.at == self.piece.len() {
             let Ok(next) = self.from.get_mut().unwrap_or_else(PoisonError::into_inner).recv() else { return Ok(0) };
+            self.told.change(|h| h.read += next.len() as u64);
             (self.piece, self.at) = (next, 0);
         }
         let n = buf.len().min(self.piece.len() - self.at);
@@ -155,7 +173,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         for ext in ["webm", "m4a", "flac"] {
             let bytes = std::fs::read(sine(dir.path(), "song", ext, 0, u64::from(RATE) * 20)).unwrap();
-            let (mut pen, drawn) = begin(Some(ext.to_owned())).unwrap();
+            let (mut pen, drawn) = begin(Some(ext.to_owned()), Some(bytes.len() as u64)).unwrap();
             assert!(drawn.levels().is_empty());
             let half = bytes.len() / 2;
             pen.give(0, &bytes[..half]);
@@ -173,7 +191,7 @@ mod tests {
 
     #[test]
     fn what_is_no_music_draws_nothing() {
-        let (mut pen, drawn) = begin(None).unwrap();
+        let (mut pen, drawn) = begin(None, None).unwrap();
         pen.give(0, &[7; 100_000]);
         drop(pen);
         std::thread::sleep(Duration::from_millis(100));

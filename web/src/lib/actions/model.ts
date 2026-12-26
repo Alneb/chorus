@@ -68,6 +68,8 @@ export interface Can {
   kept?: boolean;
   /** An administrator of a server with several libraries: these songs can go into another one. */
   give?: boolean;
+  /** The one song is hated. */
+  hated?: boolean;
 }
 
 /** The parts of a menu, the same everywhere and as in the Kotlin app (ui/Menus.kt `Group`): the usual ones as icons on
@@ -115,7 +117,8 @@ export const ACTIONS = {
   hide: { label: "Never play this again", icon: "minus", section: "never" },
   refuse: { label: "Never play this artist again", icon: "noArtist", section: "never" },
   goSong: { label: "About this song", icon: "songs", section: "more" },
-  hate: { label: "Hate this song", icon: "hate", section: "more", note: "ListenBrainz is told too" },
+  // One star hates a song; here it is only taken back.
+  hate: { label: "No longer hated", icon: "hate", section: "more" },
   moveUp: { label: "Move up", icon: "up", section: "more" },
   moveDown: { label: "Move down", icon: "down", section: "more" },
   copySongs: { label: "Copy", icon: "copy", section: "more" },
@@ -179,7 +182,7 @@ function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean):
   if (can.give === true) out.push("give");
   if (can.curate) out.push("editTags");
   if (one !== undefined) {
-    out.push("mix", "hate", "rate", "hide", "goSong", "goAlbum");
+    out.push("mix", ...(can.hated === true ? (["hate"] as const) : []), "rate", "hide", "goSong", "goAlbum");
     if (one.artist_id !== null && one.artist_id !== undefined) out.push("refuse", "goArtist");
     if (can.link) out.push("copyLink", ...((one.streamed ?? null) === null ? files(can, "saveFile") : []));
     if (can.curate) out.push("correct");

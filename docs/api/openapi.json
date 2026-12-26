@@ -11645,7 +11645,7 @@
         "tags": [
           "library"
         ],
-        "summary": "How loud a song is along its length, for a position bar: 200 levels of 0–100, relative to its\nloudest part [G-344]. Empty for a stream or silence. The first request for a file decodes it,\nwhich takes a few seconds.",
+        "summary": "How loud a song is along its length, for a position bar: 200 levels of 0–100, relative to its\nloudest part [G-344]. Empty for silence, and for a stream that isn't here whole yet (`coming`). The first\nrequest for a song decodes it, which takes a few seconds.",
         "operationId": "track_waveform",
         "parameters": [
           {
@@ -20015,6 +20015,35 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Start again with everything: what the plays said so far no longer counts, nor what was set by hand. The history\nstays, and so does what was turned away.",
+        "operationId": "forget_taste",
+        "responses": {
+          "204": {},
           "403": {
             "content": {
               "application/json": {
@@ -34480,7 +34509,7 @@
           },
           {
             "type": "object",
-            "description": "Make an entry current: a context entry moves the context there; a user entry plays now and\nthe user entries before it are dropped (Spotify); one only the history still has plays\nagain, then the queue goes on.",
+            "description": "Make an entry current: a context entry moves the context there; a user entry plays now and\nthe user entries before it are dropped (Spotify); one that played before takes the whole\nqueue back to when it did, and what followed it comes again (owner, 2026-12-26).",
             "required": [
               "entry",
               "op"
@@ -36644,6 +36673,10 @@
           "say"
         ],
         "properties": {
+          "recall": {
+            "type": "boolean",
+            "description": "What was forgotten of the artist's plays counts again."
+          },
           "say": {
             "type": "integer",
             "format": "int32"
@@ -41987,6 +42020,10 @@
           "levels"
         ],
         "properties": {
+          "coming": {
+            "type": "boolean",
+            "description": "There will be some once the stream was fetched whole, which playing it through the server does: ask again."
+          },
           "levels": {
             "type": "array",
             "items": {
