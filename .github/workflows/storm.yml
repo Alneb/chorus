@@ -38,3 +38,16 @@ jobs:
       - name: Many seeds
         if: always()
         run: STORM_SEEDS=150 STORM_SHRINK=1 timeout 40m cargo test -p chorus-client-core --test it -- phones_and_server --nocapture
+
+  mutants:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/system-libs
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust-cache
+        with:
+          image: ubuntu-24.04
+      - name: Known fixes taken out
+        run: STORM_SEEDS=25 STORM_STOP=1 python3 .github/storm-mutants.py

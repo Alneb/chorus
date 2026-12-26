@@ -612,6 +612,9 @@ async fn phones_and_server_agree_after_any_storm() {
             fewest.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")
         );
         failed.push(seed);
+        if std::env::var_os("STORM_STOP").is_some() {
+            break;
+        }
     }
     assert!(failed.is_empty(), "{} of {many} storms left something wrong; seeds {failed:?}", failed.len());
 }
