@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use super::guess::latin;
-use super::titles::{contained, credit_parts};
+use super::titles::{contained, credit_parts, sim};
 use super::{
     ArtistBasis, MatchProfile, NameEvidence, Offer, OfferKind, StreamScore, VersionAgreement, Wanted, same_artist_with,
     text_key,
@@ -11,6 +11,9 @@ use super::{
 
 /// How well an album's name must agree to say which recording is meant.
 const SAME_ALBUM: f64 = 0.95;
+
+/// Names this alike are one person's, spelled in two ways ("Ishizuna" and "Ishizu").
+const ONE_NAME: f64 = 0.8;
 
 /// Who plays with the wanted artist on a row, or for them.
 fn others(w: &Wanted<'_>, o: &Offer<'_>, names: &dyn NameEvidence) -> BTreeSet<String> {
@@ -42,7 +45,7 @@ pub fn player_is_known(w: &Wanted<'_>, o: &Offer<'_>, s: &StreamScore, names: &d
 
 /// Each name of a credit once. A word that also stands inside a longer name says nothing by itself ("Orff" beside
 /// "Carl Orff"; the "Orchestra" of "Chicago Symphony Chorus and Orchestra", which every orchestra has).
-fn people(credit: &str) -> Vec<String> {
+pub(super) fn people(credit: &str) -> Vec<String> {
     // The first part is the whole credit.
     let parts: Vec<String> = credit_parts(credit).into_iter().skip(1).collect();
     let inside = |p: &String| !p.contains(' ') && parts.iter().any(|q| q != p && contained(p, q));
@@ -54,15 +57,24 @@ fn people(credit: &str) -> Vec<String> {
 /// that only has the piece's own name. Names in another script are no evidence: they may be the same people.
 pub fn played_by_others(w: &Wanted<'_>, o: &Offer<'_>, s: &StreamScore, names: &dyn NameEvidence) -> bool {
     let same_album = s.album.is_some_and(|a| a >= SAME_ALBUM);
-    let named_after_piece = w.album.is_some_and(|a| contained(&text_key(a), &text_key(w.title)));
-    if s.length_ok(MatchProfile::Stream) == Some(true) || same_album && !named_after_piece {
-        return false;
-    }
-    let ours = people(w.artist);
+    let known = s.length_ok(MatchProfile::Stream) == Some(true) || same_album && album_tells(w.title, w.album);
+    !known && other_players(w.artist, o.artists, names)
+}
+
+/// Whether the album says more than the piece's own name.
+pub(super) fn album_tells(title: &str, album: Option<&str>) -> bool {
+    album.is_some_and(|a| !contained(&text_key(a), &text_key(title)))
+}
+
+/// Whether two credits share one name and have others beside it that are not the same people.
+pub(super) fn other_players(ours: &str, theirs: &[String], names: &dyn NameEvidence) -> bool {
+    let ours = people(ours);
     let is_ours = |a: &String| ours.iter().any(|p| same_artist_with(p, std::slice::from_ref(a), names));
-    let (shared, theirs): (Vec<&String>, Vec<&String>) = o.artists.iter().partition(|a| is_ours(a));
-    let ours_only = ours.iter().any(|p| latin(p) && !same_artist_with(p, o.artists, names));
-    shared.len() == 1 && ours_only && theirs.iter().any(|a| latin(&text_key(a)))
+    let (shared, others): (Vec<&String>, Vec<&String>) = theirs.iter().partition(|a| is_ours(a));
+    let ours: Vec<&String> = ours.iter().filter(|p| latin(p) && !same_artist_with(p, theirs, names)).collect();
+    let others: Vec<String> = others.into_iter().map(|a| text_key(a)).filter(|a| latin(a)).collect();
+    let is_new = |a: &String| ours.iter().all(|p| sim(p, a) < ONE_NAME);
+    shared.len() == 1 && !ours.is_empty() && others.iter().any(is_new)
 }
 
 #[cfg(test)]
