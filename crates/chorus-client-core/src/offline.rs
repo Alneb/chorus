@@ -43,6 +43,8 @@ use crate::taste::{self, Known};
 
 mod covers;
 mod fetch;
+mod ogg;
+mod shelf;
 mod worker;
 
 pub(crate) use worker::{Feeds, spawn};
