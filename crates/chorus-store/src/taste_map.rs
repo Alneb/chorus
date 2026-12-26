@@ -43,8 +43,8 @@ impl Store {
         Ok(row.map(|(at, map)| (UnixMs(at), map)))
     }
 
-    /// How often the user played each artist in each year (UTC), of the listens from `since` on. A listen counts for the first artist it credits, as
-    /// in [`Store::artists_heard`]; one that names nobody by id isn't counted.
+    /// How often the user played each artist in each year (UTC), of the listens from `since` on. A listen counts for the
+    /// first artist it credits, as in [`Store::artists_heard`]; one that names nobody by id isn't counted.
     pub async fn artist_years(&self, user: UserId, since: UnixMs) -> Result<Vec<ArtistYear>> {
         let rows: Vec<(Option<String>, String, i64, i64)> = sqlx::query_as(
             "WITH heard AS (

@@ -66,6 +66,11 @@ async fn the_map_shows_them_too(
     let both = json!([{"year": 2020, "plays": 12}, {"year": year, "plays": 1}]);
     assert_eq!(get().await["places"][0]["years"], both);
 
+    // Shown in January, a map made in December has December's plays from after it was made too.
+    let january = UnixMs(now.0 + 366 * 86_400_000);
+    let later = recommend.taste_map(None, user, january).await.unwrap();
+    assert_eq!(later.places[0].years, [(2020, 12), (year, 1)]);
+
     // A map from before the years were kept has them all the same, and gets them when it is made again.
     let (_, kept) = store.taste_map(user).await.unwrap().unwrap();
     let mut old: Value = serde_json::from_str(&kept).unwrap();

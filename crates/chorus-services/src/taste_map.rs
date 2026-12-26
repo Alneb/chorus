@@ -41,7 +41,7 @@ struct KeptPlace {
 }
 
 /// Counting the plays of every year takes a third of a second of a hundred thousand listens, and seconds on a busy
-/// server: those of past years are kept, and only this year's counted when the map is shown.
+/// server: those of past years are kept, and only those since the year it was made in are counted when it is shown.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct KeptMap {
     /// The plays it was made from: with no more of them there is nothing new to draw.
@@ -106,9 +106,9 @@ struct Played {
     plays: u32,
 }
 
-/// The first moment of the year `now` is in, and that year (UTC).
-fn this_year(now: UnixMs) -> (UnixMs, i32) {
-    let date = now.date();
+/// The first moment of the year `at` is in, and that year (UTC).
+fn year_of(at: UnixMs) -> (UnixMs, i32) {
+    let date = at.date();
     let year = date.split('-').next().unwrap_or_default();
     (UnixMs::of_date(year).unwrap_or(UnixMs(0)), year.parse().unwrap_or_default())
 }
@@ -233,7 +233,7 @@ impl Recommend<'_> {
         let years = self.store.artist_years(user, UnixMs(i64::MIN)).await?;
         let plays = years.iter().map(|y| u64::from(y.listens)).sum();
         let before = self.kept_map(user).await?.map(|(_, m)| m).unwrap_or_default();
-        if before.plays == plays && before.has_years() == (plays > 0) {
+        if before.plays == plays && (before.places.is_empty() || before.has_years()) {
             return Ok(false);
         }
         let mut of_year = by_artist(&years);
@@ -270,7 +270,8 @@ impl Recommend<'_> {
         let Some((at, kept)) = self.kept_map(user).await? else { return Ok(TasteMap::default()) };
         let ids: Vec<Mbid<Artist>> = kept.places.iter().map(|p| p.mbid).collect();
         let mut known = self.store.known_artists(&ids).await?;
-        let (since, this) = this_year(now);
+        // From the year it was made in, not the one it is now: the plays since then are in neither, at New Year.
+        let (since, this) = year_of(at);
         let since = if kept.has_years() { since } else { UnixMs(i64::MIN) };
         let mut new = by_artist(&self.store.artist_years(user, since).await?);
         let at_of: HashMap<Mbid<Artist>, (f64, f64)> = kept.places.iter().map(|p| (p.mbid, (p.x, p.y))).collect();
