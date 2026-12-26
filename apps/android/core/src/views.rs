@@ -696,6 +696,8 @@ pub enum News {
     Queue,
     /// The list of what the server downloads.
     Fetches,
+    /// The music that was on the phone already ([`crate::own_music`]).
+    OwnMusic,
     /// Something failed, or was undone, that nobody waits for an answer to: to be said once.
     Said {
         says: String,

@@ -65,6 +65,7 @@ pub mod mirror;
 pub mod now;
 pub mod offline;
 pub mod outbox;
+pub mod own_files;
 pub mod player;
 pub mod playing;
 pub mod playlists;

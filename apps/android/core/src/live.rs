@@ -91,11 +91,12 @@ impl Live {
     pub async fn start(
         account: &Account,
         files: PathBuf,
+        music: Option<PathBuf>,
         audio: Audio,
         listener: Arc<dyn Listener>,
     ) -> anyhow::Result<Self> {
         let began = Instant::now();
-        let options = Options { audio, connect: true, data_dir: files.clone() };
+        let options = Options { audio, connect: true, data_dir: files.clone(), music_dir: music };
         let (session, streams) = session::start(account, &options).await?;
         let Streams { snapshots, connect, sync, mut problems, .. } = streams;
         let (asks, mut asked) = mpsc::unbounded_channel();
@@ -162,6 +163,7 @@ impl Live {
         live.follow(player(live.clone()));
         live.follow(copying(live.clone(), sync));
         live.follow(kept(live.clone()));
+        live.follow(crate::own_music::follow(live.clone()));
         live.follow(rest::watch(live.clone()));
         let told = live.listener.clone();
         live.follow(now::follow(live.stage(), move |now| told.now(now.into())));
@@ -559,6 +561,8 @@ async fn kept(live: Live) {
         // The song, whichever of its albums the file was asked for with.
         let missed: HashSet<_> =
             failed.iter().filter_map(|(t, _)| before.library.track(*t).map(|t| t.recording)).collect();
+        // One's own songs that are in no library have their names from the server, kept with the folder.
+        live.know(live.session.own_files.others());
         if before.here != here || *before.pins != pins || *before.missed != missed {
             live.mark(|s| {
                 s.missed = Arc::new(missed);

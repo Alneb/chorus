@@ -257,6 +257,7 @@ mod tests {
     use crate::lyrics::LyricsStore;
     use crate::mirror::Mirror;
     use crate::offline::Files;
+    use crate::own_files::OwnSongs;
 
     const SONG: &[u8] = b"OggS: every byte of this song has its place in it";
 
@@ -313,6 +314,7 @@ mod tests {
                 covers: Covers::new(api.clone(), dir.path().join("covers")),
                 lyrics: LyricsStore::new(api.clone(), dir.path().join("lyrics")),
                 look_ups: LookUps::new(),
+                own: OwnSongs::default(),
                 api,
             }
         };

@@ -32,26 +32,26 @@ pub(super) fn into_ogg(from: &Path, to: &Path) -> Result<(), String> {
     let head = head.ok_or("no Opus in it")?;
 
     let mut out = PacketWriter::new(BufWriter::new(File::create_new(to).map_err(|e| said(&e))?));
-    let mut write = |data: Vec<u8>, end, at| out.write_packet(data, SERIAL, end, at).map_err(|e| said(&e));
-    write(head.into_vec(), PacketWriteEndInfo::EndPage, 0)?;
-    write(no_tags(), PacketWriteEndInfo::EndPage, 0)?;
+    let mut page = |data: Vec<u8>, end, until| out.write_packet(data, SERIAL, end, until).map_err(|e| said(&e));
+    page(head.into_vec(), PacketWriteEndInfo::EndPage, 0)?;
+    page(no_tags(), PacketWriteEndInfo::EndPage, 0)?;
     // The last packet closes the stream, so each is written once the next one is known.
-    let (mut at, mut on_page, mut held) = (0, 0, None::<Vec<u8>>);
+    let (mut at, mut on_page, mut waiting) = (0, 0, None::<Vec<u8>>);
     while let Some(packet) = format.next_packet().map_err(|e| said(&e))? {
         if packet.track_id != id || packet.data.is_empty() {
             continue;
         }
-        if let Some(before) = held.replace(packet.data.to_vec()) {
+        if let Some(before) = waiting.replace(packet.data.to_vec()) {
             let long = samples(&before);
             (at, on_page) = (at + long, on_page + long);
             let full = on_page >= PAGE;
-            write(before, if full { PacketWriteEndInfo::EndPage } else { PacketWriteEndInfo::NormalPacket }, at)?;
+            page(before, if full { PacketWriteEndInfo::EndPage } else { PacketWriteEndInfo::NormalPacket }, at)?;
             on_page = if full { 0 } else { on_page };
         }
     }
-    let last = held.ok_or("no sound in it")?;
+    let last = waiting.ok_or("no sound in it")?;
     at += samples(&last);
-    write(last, PacketWriteEndInfo::EndStream, at)?;
+    page(last, PacketWriteEndInfo::EndStream, at)?;
     let mut file = out.into_inner();
     file.flush().map_err(|e| said(&e))?;
     file.get_ref().sync_all().map_err(|e| said(&e))

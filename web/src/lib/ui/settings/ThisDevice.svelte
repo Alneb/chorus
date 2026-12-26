@@ -5,6 +5,7 @@
   import { BUDGETS, offline, type Quality } from "../../offline.svelte";
   import { count } from "../../format";
   import KeepHere from "../KeepHere.svelte";
+  import { ownFiles } from "../../ownFiles.svelte";
   import { openKept } from "../kept";
   const QUALITIES: { value: Quality; name: string }[] = [
     { value: "high", name: "Opus, 192 kbps" },
@@ -12,6 +13,19 @@
     { value: "low", name: "Opus, 64 kbps (smallest)" },
   ];
   const v = $derived(offline.view);
+  const own = $derived(ownFiles.view);
+  $effect(() => { ownFiles.start(); });
+  function says(v: NonNullable<typeof own>): string {
+    if (v.reading) return "Reading the files…";
+    if (v.problem !== null) return "";
+    if (v.files === 0) return "No music in it.";
+    return [
+      `${count(v.files, "file")}.`,
+      v.known === 0 ? "" : `${count(v.known, "song")} of your library ${v.known === 1 ? "plays" : "play"} from here.`,
+      v.others === 0 ? "" : `${count(v.others, "more song")} only this computer plays.`,
+      v.nameless === 0 ? "" : `${count(v.nameless, "file")} can’t be played: nothing says who it is by.`,
+    ].filter((x) => x !== "").join(" ");
+  }
   const gb = (bytes: number): string => `${String(bytes / 2 ** 30)} GB`;
 </script>
 
@@ -36,6 +50,10 @@
       <input type="checkbox" checked={offline.kept("loved", "")} onchange={(e) => { notices.save(e.currentTarget, !e.currentTarget.checked, offline.keep("loved", "", e.currentTarget.checked)); }} />
       Download every song I love
     </label>
+    {#if own?.downloads !== undefined && own.downloads !== null}
+      <p class="soft">Songs, albums, artists and loved songs you download are plain files with their tags, in {own.downloads}. Other players can play them too.
+        <button type="button" class="quiet small" onclick={() => { notices.attempt(ownFiles.openDownloads()); }}>Open the folder</button></p>
+    {/if}
     <h3>Cache <small class="soft">{v.loose}{v.settings.smart ? ` of ${gb(v.settings.smart_bytes)}` : ""}</small></h3>
     <label class="choice">
       <input type="checkbox" checked={v.settings.smart} onchange={(e) => { notices.save(e.currentTarget, !e.currentTarget.checked, offline.set({ ...v.settings, smart: e.currentTarget.checked })); }} />
@@ -58,6 +76,22 @@
     </label>
     {#if v.problem !== null}<p role="alert">{v.problem}</p>{/if}
   </fieldset>
+  {#if own !== undefined}
+    <fieldset>
+      <legend>Music already on this computer</legend>
+      {#if own.folder === null}
+        <p>Pick a folder with your own music. Its songs show up under On this device and play from there, also those your library doesn’t have. No file is changed or sent anywhere.</p>
+        <button type="button" onclick={() => { notices.attempt(ownFiles.pick()); }}>Pick a folder…</button>
+      {:else}
+        <p class="path">{own.folder}</p>
+        <p class="soft" role="status">{says(own)}</p>
+        {#if own.problem !== null}<p role="alert">{own.problem}</p>{/if}
+        <button type="button" onclick={() => { notices.attempt(ownFiles.pick()); }}>Another folder…</button>
+        <button type="button" class="quiet" disabled={own.reading} onclick={() => { notices.attempt(ownFiles.look()); }}>Read it again</button>
+        <button type="button" class="quiet" onclick={() => { notices.attempt(ownFiles.forget()); }}>Don’t use it any more</button>
+      {/if}
+    </fieldset>
+  {/if}
 {/if}
 
 <style>
@@ -76,6 +110,9 @@
     gap: 12px;
     min-height: 48px;
     border-top: 1px solid var(--line);
+  }
+  .path {
+    overflow-wrap: anywhere;
   }
   .what button {
     justify-self: start;

@@ -39,6 +39,8 @@ pub struct Chorus {
     runtime: Runtime,
     /// The app's own folder: the login, the mirror, covers, music kept offline.
     files: PathBuf,
+    /// Where downloads become plain files.
+    music: Option<PathBuf>,
     audio: Audio,
     listener: Arc<dyn Listener>,
     live: RwLock<Option<Live>>,
@@ -51,9 +53,15 @@ pub struct Chorus {
 
 #[uniffi::export]
 impl Chorus {
-    /// `audio`: `device`; `silent` or `none` for tests.
+    /// `audio`: `device`; `silent` or `none` for tests. `music`: where downloads become plain files, for other apps
+    /// too; none: they stay inside this one.
     #[uniffi::constructor]
-    pub fn new(files: String, audio: String, listener: Arc<dyn Listener>) -> Result<Arc<Self>, Trouble> {
+    pub fn new(
+        files: String,
+        music: Option<String>,
+        audio: String,
+        listener: Arc<dyn Listener>,
+    ) -> Result<Arc<Self>, Trouble> {
         log_to_system();
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(3)
@@ -64,6 +72,7 @@ impl Chorus {
         Ok(Arc::new(Self {
             runtime,
             files: files.into(),
+            music: music.map(Into::into),
             audio: audio.parse().map_err(Trouble::of)?,
             listener,
             live: RwLock::default(),
@@ -536,6 +545,10 @@ impl Chorus {
         self.live.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
+    pub(crate) fn music(&self) -> Option<PathBuf> {
+        self.music.clone()
+    }
+
     pub(crate) fn signed_in(&self) -> Result<Live, Trouble> {
         self.live().ok_or_else(|| Trouble::of("Sign in first."))
     }
@@ -545,7 +558,7 @@ impl Chorus {
     }
 
     async fn start(&self, account: &chorus_client_core::session::Account) -> Result<(), Trouble> {
-        let live = Live::start(account, self.files.clone(), self.audio, self.listener.clone())
+        let live = Live::start(account, self.files.clone(), self.music.clone(), self.audio, self.listener.clone())
             .await
             .map_err(|e| Trouble::of(format!("{e:#}")))?;
         let old = self.live.write().unwrap_or_else(PoisonError::into_inner).replace(live);
@@ -710,7 +723,8 @@ mod tests {
     fn signed_out_nothing_plays_or_arrives() {
         let files = tempfile::tempdir().unwrap();
         let told = Arc::new(Told::default());
-        let core = Chorus::new(files.path().to_str().unwrap().to_owned(), "none".to_owned(), told.clone()).unwrap();
+        let core =
+            Chorus::new(files.path().to_str().unwrap().to_owned(), None, "none".to_owned(), told.clone()).unwrap();
         core.runtime.block_on(core.clone().sign_out()).unwrap();
         let (now, status) = told.0.lock().unwrap().clone();
         assert_eq!(now.unwrap().state, State::Stopped);

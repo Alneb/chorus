@@ -112,6 +112,17 @@ impl Api {
         self.send(Method::POST, "api/discs/look", Some(disc)).await
     }
 
+    /// Tracks for songs that lie on this device as files, in the order asked. Online only.
+    pub async fn own_songs(
+        &self,
+        songs: Vec<chorus_wire::own_songs::OwnSong>,
+    ) -> Result<Vec<Option<chorus_wire::library::TrackDto>>, Failure> {
+        let body = chorus_wire::own_songs::OwnSongs { songs };
+        let known: chorus_wire::own_songs::OwnSongTracks =
+            self.send(Method::POST, "api/own-songs", Some(&body)).await?;
+        Ok(known.tracks)
+    }
+
     /// Begin to copy that disc into the library; [`crate::disc_copy`] then sends its songs. Online only.
     pub async fn copy_disc(
         &self,

@@ -9,7 +9,6 @@ use std::io::{ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
 
 use chorus_domain::id::TrackUid;
-use chorus_wire::library::TrackDto;
 use lofty::config::WriteOptions;
 use lofty::file::FileType;
 use lofty::picture::{Picture, PictureType};
@@ -18,6 +17,7 @@ use lofty::tag::{ItemKey, Tag, TagExt as _};
 use serde::{Deserialize, Serialize};
 
 use super::ogg::into_ogg;
+use crate::library::{Library, Track};
 
 /// Bytes of one name at most: file systems take 255, and a number, a counter and an ending come with it.
 const NAME: usize = 180;
@@ -33,17 +33,26 @@ pub struct Told {
     pub album: String,
     pub album_artist: String,
     pub year: Option<i32>,
+    /// Only where the album has several.
     pub disc: Option<u32>,
     pub number: Option<u32>,
-    /// The album has more than one disc.
-    pub discs: bool,
 }
 
 impl Told {
-    pub fn of(t: &TrackDto, album_artist: String, discs: bool) -> Self {
-        let album_artist = if album_artist.is_empty() { t.artist.clone() } else { album_artist };
-        let (title, artist, album) = (t.title.clone(), t.artist.clone(), t.album.clone());
-        Self { track: t.id, title, artist, album, album_artist, year: t.year, disc: t.disc, number: t.number, discs }
+    pub fn of(t: &Track, lib: &Library) -> Self {
+        let album = t.album.and_then(|a| lib.album(a));
+        let first = |s: &str| s.chars().take_while(char::is_ascii_digit).collect::<String>().parse().ok();
+        Self {
+            track: t.id,
+            title: t.title.clone(),
+            artist: t.credit.clone(),
+            album: t.album_title.clone(),
+            album_artist: album.map_or_else(|| t.credit.clone(), |a| a.credit.clone()),
+            year: album.and_then(|a| a.year),
+            // "Disc 2: Live at Leeds"; one of a single disc says nothing.
+            disc: t.disc.as_deref().and_then(|d| first(d.strip_prefix("Disc ")?)),
+            number: t.number.as_deref().and_then(first),
+        }
     }
 
     /// The folder of its album, and its name without an ending.
@@ -52,7 +61,7 @@ impl Told {
             Some(y) if !self.album.is_empty() => format!("{} ({y})", self.album),
             _ => self.album.clone(),
         };
-        let number = match (self.disc.filter(|_| self.discs), self.number) {
+        let number = match (self.disc, self.number) {
             (Some(d), Some(n)) => format!("{d}-{n:02} "),
             (_, Some(n)) => format!("{n:02} "),
             _ => String::new(),
@@ -91,7 +100,8 @@ fn plain(name: &str, none: &str) -> String {
     // A leading dot hides it, and Windows drops a dot at the end.
     let ends = |c: char| c == '.' || c.is_whitespace();
     let name = name.trim_matches(ends);
-    let name = name[..name.floor_char_boundary(NAME)].trim_end_matches(ends);
+    let long = name.char_indices().map(|(at, c)| at + c.len_utf8()).take_while(|end| *end <= NAME).last().unwrap_or(0);
+    let name = name[..long].trim_end_matches(ends);
     if name.is_empty() { none.to_owned() } else { name.to_owned() }
 }
 
@@ -100,6 +110,16 @@ enum Kind {
     /// It holds tags, under this ending.
     Tagged(&'static str),
     Webm,
+}
+
+impl Kind {
+    /// The ending of the plain file made of it.
+    const fn ending(&self) -> &'static str {
+        match self {
+            Self::Tagged(ending) => ending,
+            Self::Webm => "opus",
+        }
+    }
 }
 
 fn kind(path: &Path) -> std::io::Result<Kind> {
@@ -126,10 +146,13 @@ pub(super) fn put(
     let (album, name) = told.place();
     let album = folder.join(album);
     fs::create_dir_all(&album)?;
-    // A name of its own, hidden from other players until it is whole.
-    let part = album.join(format!(".{}.part", told.track));
+    let kind = kind(from)?;
+    let ending = kind.ending();
+    // A name of its own, hidden from other players until it is whole. It ends as music does: Android's Music folder
+    // takes nothing else.
+    let part = album.join(format!(".{}.part.{ending}", told.track));
     absent(fs::remove_file(&part))?;
-    let made = make(from, &part, told, cover).and_then(|ending| {
+    let made = make(from, &kind, &part, told, cover).and_then(|()| {
         let to = free_name(&album, &name, ending, old).ok_or_else(|| std::io::Error::from(ErrorKind::AlreadyExists))?;
         fs::rename(&part, &to)?;
         Ok(to)
@@ -141,26 +164,19 @@ pub(super) fn put(
     Ok(to)
 }
 
-/// The tagged file at `part`; its ending.
-fn make(from: &Path, part: &Path, told: &Told, cover: Option<&Path>) -> std::io::Result<&'static str> {
-    let ending = match kind(from)? {
-        Kind::Webm => {
-            into_ogg(from, part).map_err(std::io::Error::other)?;
-            "opus"
-        }
-        Kind::Tagged(ending) => {
-            fs::copy(from, part)?;
-            ending
-        }
-    };
+/// The tagged file at `part`.
+fn make(from: &Path, kind: &Kind, part: &Path, told: &Told, cover: Option<&Path>) -> std::io::Result<()> {
+    match kind {
+        Kind::Webm => into_ogg(from, part).map_err(std::io::Error::other)?,
+        Kind::Tagged(_) => _ = fs::copy(from, part)?,
+    }
     // One of a format lofty can't tag is of use without tags too.
     let probe = Probe::open(part).ok().and_then(|p| p.guess_file_type().ok());
     if let Some(kind) = probe.and_then(|p| p.file_type()) {
         let tag = told.tag(kind, cover.and_then(picture));
         tag.save_to_path(part, WriteOptions::default()).map_err(std::io::Error::other)?;
     }
-    File::open(part)?.sync_all()?;
-    Ok(ending)
+    File::open(part)?.sync_all()
 }
 
 /// The cover as a front cover. `None`: a kind of picture that tags don't take.
@@ -212,9 +228,8 @@ mod tests {
             album: "First Light".into(),
             album_artist: "Ana".into(),
             year: Some(2019),
-            disc: Some(1),
+            disc: None,
             number: Some(2),
-            discs: false,
         }
     }
 
@@ -272,7 +287,7 @@ mod tests {
         assert_eq!(plain(" . ", "Untitled"), "Untitled");
         let long = plain(&"夜".repeat(200), "x");
         assert!(long.len() <= NAME && long.chars().all(|c| c == '夜'));
-        let (folder, name) = Told { discs: true, year: None, album: String::new(), ..told() }.place();
+        let (folder, name) = Told { disc: Some(1), year: None, album: String::new(), ..told() }.place();
         assert_eq!((folder, name.as_str()), (PathBuf::from("Ana/Unknown album"), "1-02 What_Now_"));
     }
 }

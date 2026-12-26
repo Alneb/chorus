@@ -25,6 +25,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.chorus.android.ui.Searched
+import org.chorus.android.ui.downloadsFolder
 import org.chorus.android.ui.signOutOfBandcamp
 import uniffi.chorus.Account
 import uniffi.chorus.Album
@@ -122,7 +123,7 @@ private const val WHO_EVERY = 6 * 60 * 60 * 1000L
 /** Holds the core, and turns its news into what the screens follow. Nothing here waits on the main thread. */
 class Model(private val context: Context) : Listener {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-  val core = Chorus(context.filesDir.path, "device", this)
+  val core = Chorus(context.filesDir.path, downloadsFolder(), "device", this)
   /** This phone's own music on its way into the library. */
   val uploads = Uploads(context, scope, core) { said.value = it }
 
@@ -230,6 +231,8 @@ class Model(private val context: Context) : Listener {
 
   /** Moves when the server's list of downloads should be read again. */
   val fetchTurn = MutableStateFlow(0)
+  /** Moves when the folder with the phone's own music says something else. */
+  val ownTurn = MutableStateFlow(0)
 
   /** A line for the bottom of the screen, once. */
   val said = MutableStateFlow<String?>(null)
@@ -554,6 +557,7 @@ class Model(private val context: Context) : Listener {
       }
       News.Queue -> queueTurn.update { it + 1 }
       News.Fetches -> fetchTurn.update { it + 1 }
+      News.OwnMusic -> ownTurn.update { it + 1 }
       is News.Said -> said.value = news.says
     }
   }

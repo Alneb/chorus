@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use chorus_domain::id::TrackUid;
+use chorus_domain::id::{ReleaseUid, TrackUid};
 use chorus_domain::quality::Quality;
 use chorus_domain::queue::Queue;
 use reqwest::StatusCode;
@@ -26,7 +26,8 @@ use tracing::{debug, info, warn};
 
 use super::covers::{KeptCovers, editions};
 use super::fetch::{DownloadError, from_server, from_youtube, remove};
-use super::{AHEAD, Kept, Offline, OfflineFile, OfflineView, Parts, Pin};
+use super::shelf::{self, Told};
+use super::{AHEAD, Kept, Offline, OfflineFile, OfflineView, Parts, Pin, Shelved};
 use crate::api::{Admission, Failure};
 use crate::cover::Of;
 use crate::library::Library;
@@ -109,6 +110,8 @@ pub(crate) fn spawn(parts: Parts, feeds: Feeds) -> Offline {
 }
 
 type Finished = (TrackUid, Result<OfflineFile, DownloadError>);
+/// A song put into the person's folder, and how long its file is.
+type Put = (TrackUid, std::io::Result<(Shelved, u64)>);
 
 /// What the worker waits for.
 struct News<'a> {
@@ -152,6 +155,16 @@ struct Worker {
     full: bool,
     jobs: JoinSet<Finished>,
     running: HashSet<TrackUid>,
+    /// The editions whose covers those songs have.
+    editions: HashMap<TrackUid, ReleaseUid>,
+    /// What the files of the songs the pins keep are to say.
+    told: HashMap<TrackUid, Told>,
+    /// Songs of a pin the person just took away: their files go too.
+    let_go: HashSet<TrackUid>,
+    /// The one song on its way into the folder.
+    shelving: JoinSet<Put>,
+    /// Songs that can't be put there, until the library changes.
+    unshelved: HashSet<TrackUid>,
 }
 
 impl Worker {
@@ -176,6 +189,11 @@ impl Worker {
             full: false,
             jobs: JoinSet::new(),
             running: HashSet::new(),
+            editions: HashMap::new(),
+            told: HashMap::new(),
+            let_go: HashSet::new(),
+            shelving: JoinSet::new(),
+            unshelved: HashSet::new(),
         }
     }
 
@@ -190,6 +208,7 @@ impl Worker {
         loop {
             if reread {
                 self.skipped.clear();
+                self.unshelved.clear();
             }
             if let Err(e) = self.turn(reread, &news.feeds).await {
                 warn!(error = %e, "offline: this turn failed");
@@ -208,6 +227,11 @@ impl Worker {
             Some(done) = self.jobs.join_next(), if !self.jobs.is_empty() => {
                 if let Ok((track, result)) = done {
                     self.finished(track, result).await;
+                }
+            }
+            Some(done) = self.shelving.join_next(), if !self.shelving.is_empty() => {
+                if let Ok((track, put)) = done {
+                    self.shelved(track, put).await;
                 }
             }
             () = news.changed.notified() => {
@@ -246,8 +270,9 @@ impl Worker {
     /// (a crash between the two), both go.
     async fn open(&mut self) -> Result<(), DownloadError> {
         std::fs::create_dir_all(self.parts.files.dir())?;
-        for f in self.parts.mirror.offline_files().await? {
-            if std::fs::metadata(self.parts.files.path(f.track)).is_ok_and(|m| m.len() == f.bytes) {
+        for mut f in self.parts.mirror.offline_files().await? {
+            if let Some(bytes) = self.parts.files.whole(&f) {
+                f.bytes = bytes;
                 self.here.insert(f.track, f);
             } else {
                 self.parts.mirror.delete_offline_file(f.track).await?;
@@ -266,7 +291,7 @@ impl Worker {
             };
             let goes = match path.extension().and_then(|e| e.to_str()) {
                 Some("part" | "of") => begun(&path),
-                Some("audio") => !self.here.contains_key(&track),
+                Some("audio") => self.here.get(&track).is_none_or(|f| f.shelved.is_some()),
                 _ => false,
             };
             if goes {
@@ -279,9 +304,71 @@ impl Worker {
     /// Delete the kept file of `track`.
     async fn forget(&mut self, track: TrackUid) -> Result<(), DownloadError> {
         self.parts.mirror.delete_offline_file(track).await?;
-        remove(&self.parts.files.path(track))?;
-        self.here.remove(&track);
-        Ok(())
+        let shelved = self.here.remove(&track).and_then(|f| f.shelved);
+        remove(&self.parts.files.private(track))?;
+        match (shelved, self.parts.files.shelf()) {
+            (Some(s), folder) => Ok(shelf::take(&s.at, folder.unwrap_or(&s.at))?),
+            (None, _) => Ok(()),
+        }
+    }
+
+    /// Put the next chosen song into the person's folder: one that isn't there, or whose file says something else than
+    /// the library by now.
+    fn shelve_next(&mut self) {
+        let Some(folder) = self.parts.files.shelf() else { return };
+        if !self.shelving.is_empty() {
+            return;
+        }
+        let as_told = |f: &OfflineFile, told: &Told| {
+            f.shelved.as_ref().is_some_and(|s| s.told == *told && s.at.starts_with(folder))
+        };
+        let next = self.wanted.iter().find_map(|t| {
+            let (file, told) = (self.here.get(t)?, self.told.get(t)?);
+            (file.pinned && !self.unshelved.contains(t) && !as_told(file, told)).then_some((file, told))
+        });
+        let Some((file, told)) = next else { return };
+        let (track, told, folder) = (file.track, told.clone(), folder.to_owned());
+        let (from, old) = (self.parts.files.at(file), file.shelved.as_ref().map(|s| s.at.clone()));
+        let covers = self.parts.covers.clone();
+        let edition = self.editions.get(&track).copied();
+        self.shelving.spawn(async move {
+            let cover = match edition {
+                Some(e) => covers.file(Of::Edition(e)).await.ok().flatten().map(|(path, _)| path),
+                None => None,
+            };
+            let put = tokio::task::spawn_blocking(move || {
+                let at = shelf::put(&from, &folder, &told, cover.as_deref(), old.as_deref())?;
+                let bytes = std::fs::metadata(&at)?.len();
+                Ok((Shelved { at, told }, bytes))
+            });
+            (track, put.await.unwrap_or_else(|e| Err(std::io::Error::other(e))))
+        });
+    }
+
+    /// A song is in the person's folder now, or can't be put there: then it is kept where it was.
+    async fn shelved(&mut self, track: TrackUid, put: std::io::Result<(Shelved, u64)>) {
+        let noted = match put {
+            Ok((s, bytes)) => match self.parts.mirror.shelve_offline_file(track, bytes, &s).await {
+                Ok(()) => Ok((s, bytes)),
+                Err(e) => Err(e.to_string()),
+            },
+            Err(e) => Err(e.to_string()),
+        };
+        match (noted, self.here.get_mut(&track)) {
+            (Ok((s, bytes)), Some(f)) => {
+                debug!(%track, at = %s.at.display(), "offline: in the music folder");
+                (f.shelved, f.bytes) = (Some(s), bytes);
+                if let Err(e) = remove(&self.parts.files.private(track)) {
+                    warn!(%track, error = %e, "offline: the first copy of a song in the music folder stays");
+                }
+            }
+            (Ok(_), None) => {}
+            (Err(e), _) => {
+                warn!(%track, error = %e, "offline: a song can't be put into the music folder");
+                self.problem = Some(format!("a download can't be put into the music folder: {e}"));
+                self.unshelved.insert(track);
+            }
+        }
     }
 
     async fn turn(&mut self, reread: bool, feeds: &Feeds) -> Result<(), DownloadError> {
@@ -298,6 +385,7 @@ impl Worker {
             }
             let empty = self.empty.swap(false, Ordering::Relaxed);
             let limit = if settings.smart && !empty { settings.smart_bytes } else { 0 };
+            self.shelve_next();
             self.evict(loose_budget(limit, self.loose(), free(self.parts.files.dir())), playing).await?;
         }
         // Away nothing arrives; the line says when that changes.
@@ -333,7 +421,10 @@ impl Worker {
         let pins = self.parts.mirror.pins().await?;
         let settings = self.parts.mirror.offline_settings().await?;
         self.whole = self.parts.mirror.state().await?.cursor.is_some();
-        (self.pins, self.wanted) = (Vec::new(), Vec::new());
+        let before = std::mem::take(&mut self.pins);
+        let gone = before.into_iter().filter(|(p, ..)| !pins.contains(p));
+        self.let_go.extend(gone.flat_map(|(_, _, songs)| songs));
+        self.wanted = Vec::new();
         let first = !std::mem::replace(&mut self.looked, true);
         if !pins.is_empty() || !self.here.is_empty() {
             let lib = Library::load(&self.parts.mirror).await?;
@@ -351,6 +442,9 @@ impl Worker {
             }
             let mut seen = HashSet::new();
             self.wanted = self.pins.iter().flat_map(|p| &p.2).filter(|t| seen.insert(**t)).copied().collect();
+            let songs = || self.wanted.iter().filter_map(|t| lib.track(*t));
+            self.told = songs().map(|t| (t.id, Told::of(t, &lib))).collect();
+            self.editions = songs().filter_map(|t| Some((t.id, lib.album(t.album?)?.edition?))).collect();
             self.covers.keep(&self.parts.covers, self.parts.api.line(), editions(shown, &lib));
             if first || !pins.is_empty() {
                 self.keep_words(&lib);
@@ -384,6 +478,7 @@ impl Worker {
         let next: Vec<TrackUid> = self
             .ahead
             .iter()
+            .filter(|t| self.parts.own.file(**t).is_none())
             .chain(&self.wanted)
             .filter(|t| !self.is_here(**t) && !self.running.contains(t) && !self.skipped.contains_key(t))
             .filter(|t| !self.waiting.contains_key(t))
@@ -432,12 +527,20 @@ impl Worker {
         self.pins.iter().map(kept).collect()
     }
 
-    /// Mark each file as pinned or not, as the pins now say.
+    /// Mark each file as pinned or not, as the pins now say. A file in the person's folder goes when they took its pin
+    /// away; one that only left its playlist stays there, and stays theirs.
     async fn settle(&mut self, smart: bool) -> Result<(), DownloadError> {
         let wanted: HashSet<TrackUid> = self.wanted.iter().copied().collect();
         let mut dropped = 0;
+        let let_go = std::mem::take(&mut self.let_go);
+        let theirs = |f: &OfflineFile| f.shelved.is_some() && !wanted.contains(&f.track);
+        let go: Vec<_> =
+            self.here.values().filter(|f| theirs(f) && let_go.contains(&f.track)).map(|f| f.track).collect();
+        for track in go {
+            self.forget(track).await?;
+        }
         for f in self.here.values_mut() {
-            let pinned = wanted.contains(&f.track);
+            let pinned = wanted.contains(&f.track) || f.shelved.is_some();
             if f.pinned != pinned {
                 self.parts.mirror.set_offline_pinned(f.track, pinned).await?;
                 f.pinned = pinned;
@@ -536,7 +639,7 @@ impl Worker {
         // A song newer than the last look at the library is there by its own track.
         let here: HashSet<TrackUid> = self.parts.files.songs(|s| {
             s.keep(self.here.keys().copied());
-            s.playable().chain(self.here.keys().copied()).collect()
+            s.playable().chain(self.here.keys().copied()).chain(self.parts.own.tracks()).collect()
         });
         self.view.send_if_modified(|v| {
             let same = *v.here == here;
@@ -607,7 +710,7 @@ async fn download(
         Some(bytes) => bytes,
         None => from_server(parts, &url, track).await?,
     };
-    std::fs::rename(parts.files.part(track), parts.files.path(track))?;
+    std::fs::rename(parts.files.part(track), parts.files.private(track))?;
     remove(&parts.files.of_part(track))?;
     // The song is kept without its cover too.
     if let Err(e) = parts.covers.file(Of::Edition(t.album_id)).await {
@@ -622,7 +725,17 @@ async fn download(
             debug!(%track, error = %e, "offline: no words now");
         }
     });
-    Ok(OfflineFile { track, bytes, quality, pinned, duration_ms: t.duration_ms, skips, sound, used_at: 0 })
+    Ok(OfflineFile {
+        track,
+        bytes,
+        quality,
+        pinned,
+        duration_ms: t.duration_ms,
+        skips,
+        sound,
+        used_at: 0,
+        shelved: None,
+    })
 }
 
 #[cfg(test)]
@@ -635,6 +748,7 @@ mod tests {
     use crate::lyrics::LyricsStore;
     use crate::mirror::Mirror;
     use crate::offline::Files;
+    use crate::own_files::OwnSongs;
 
     async fn worker(dir: &Path) -> Worker {
         let api = Api::new("http://127.0.0.1:1", "chk_x".into()).unwrap();
@@ -644,6 +758,7 @@ mod tests {
             covers: Covers::new(api.clone(), dir.join("covers")),
             lyrics: LyricsStore::new(api.clone(), dir.join("lyrics")),
             look_ups: LookUps::new(),
+            own: OwnSongs::default(),
             api,
         };
         let mut w = Worker::new(parts, watch::channel(OfflineView::default()).0);
@@ -715,6 +830,84 @@ mod tests {
         assert_eq!(loose_budget(2 * GB, 1_000, Some(0)), 0);
     }
 
+    /// What somebody chose lies in their folder. It goes when they take it away, and stays when only its playlist let
+    /// go of it.
+    #[tokio::test]
+    async fn a_chosen_song_is_a_plain_file_until_its_person_takes_it_away() {
+        use crate::audio::test_audio::{RATE, sine};
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = worker(dir.path()).await;
+        let folder = dir.path().join("Music");
+        w.parts.files = w.parts.files.clone().shelved_in(Some(folder.clone()));
+        let [mine, theirs, cached] = [1, 2, 3].map(TrackUid::from_u128);
+        let song = sine(dir.path(), "song", "opus", 0, u64::from(RATE));
+        w.wanted = vec![mine, theirs];
+        for (track, title) in [(mine, "Mine"), (theirs, "Theirs"), (cached, "Cached")] {
+            let bytes = std::fs::copy(&song, w.parts.files.private(track)).unwrap();
+            let told = Told {
+                track,
+                title: title.into(),
+                artist: "Ana".into(),
+                album: "First".into(),
+                album_artist: "Ana".into(),
+                year: None,
+                disc: None,
+                number: None,
+            };
+            w.told.insert(track, told);
+            let f = OfflineFile {
+                track,
+                bytes,
+                quality: Quality::Low,
+                pinned: false,
+                duration_ms: None,
+                skips: Vec::new(),
+                sound: TrackSound::default(),
+                used_at: 0,
+                shelved: None,
+            };
+            w.finished(track, Ok(f)).await;
+        }
+        let shelve = async |w: &mut Worker| {
+            for _ in 0..5 {
+                w.shelve_next();
+                let Some(done) = w.shelving.join_next().await else { return };
+                let (track, put) = done.unwrap();
+                w.shelved(track, put).await;
+            }
+            panic!("the same song is put there again and again");
+        };
+        shelve(&mut w).await;
+        let at = |title: &str| folder.join(format!("Ana/First/{title}.opus"));
+        assert!(at("Mine").exists() && at("Theirs").exists() && !at("Cached").exists());
+        assert!(!w.parts.files.private(mine).exists() && w.parts.files.private(cached).exists());
+        assert!(w.problem.is_none(), "{:?}", w.problem);
+
+        // The library names it anew: so does the file.
+        w.told.get_mut(&theirs).unwrap().title = "Named".into();
+        shelve(&mut w).await;
+        assert!(at("Named").exists() && !at("Theirs").exists());
+
+        // Another app wrote its tags: it is still the song, also after a restart.
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(at("Named"))
+            .and_then(|mut f| std::io::Write::write_all(&mut f, b"x"))
+            .unwrap();
+        w.here.clear();
+        w.open().await.unwrap();
+        assert_eq!(w.here.len(), 3);
+        assert!(super::super::kept(&w.parts.mirror, &w.parts.files, theirs).await.is_some());
+
+        // One is let go by its person, the other by its playlist.
+        w.wanted.clear();
+        w.let_go = [mine].into();
+        w.settle(true).await.unwrap();
+        w.evict(0, None).await.unwrap();
+        assert!(!at("Mine").exists() && at("Named").exists(), "never by a sync");
+        assert_eq!(w.here.keys().copied().collect::<Vec<_>>(), [theirs], "the cache went");
+    }
+
     /// The song nobody played for longest goes first, by plays since this began too: not the one that
     /// has just been downloaded, nor one that was old and is played again.
     #[tokio::test]
@@ -723,7 +916,7 @@ mod tests {
         let mut w = worker(dir.path()).await;
         let songs = [1, 2, 3].map(TrackUid::from_u128);
         for track in songs {
-            std::fs::write(w.parts.files.path(track), [0; 10]).unwrap();
+            std::fs::write(w.parts.files.private(track), [0; 10]).unwrap();
             let f = OfflineFile {
                 track,
                 bytes: 10,
@@ -733,6 +926,7 @@ mod tests {
                 skips: Vec::new(),
                 sound: TrackSound::default(),
                 used_at: 0,
+                shelved: None,
             };
             w.finished(track, Ok(f)).await;
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -743,7 +937,7 @@ mod tests {
         assert_eq!(here(&w), [true, false, true], "the first was played again");
         w.evict(10, None).await.unwrap();
         assert_eq!(here(&w), [true, false, false]);
-        assert!(!w.parts.files.path(songs[1]).exists());
+        assert!(!w.parts.files.private(songs[1]).exists());
         // Emptied by hand, what somebody chose stays.
         w.here.get_mut(&songs[0]).unwrap().pinned = true;
         w.finished(songs[2], Ok(OfflineFile { track: songs[2], pinned: false, ..w.here[&songs[0]].clone() })).await;

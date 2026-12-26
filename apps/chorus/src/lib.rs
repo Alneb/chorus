@@ -22,6 +22,7 @@ mod media;
 #[cfg(not(target_os = "android"))]
 mod network;
 mod offline;
+mod own_files;
 mod player;
 mod sign_in;
 
@@ -107,7 +108,8 @@ impl Shared {
 
     /// Start the core for `account`, replacing any running one.
     async fn start(&self, account: Account) -> anyhow::Result<()> {
-        let options = Options { audio: audio(), connect: true, data_dir: self.files() };
+        let options =
+            Options { audio: audio(), connect: true, data_dir: self.files(), music_dir: session::music_dir() };
         let (session, streams) = session::start(&account, &options).await?;
         chorus_client_core::sound_choice::restore(&session.sound, &options.data_dir);
         let (problem_tx, problem) = watch::channel(None);
@@ -239,7 +241,10 @@ fn set_up(app: &tauri::App) -> anyhow::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let app = tauri::Builder::default();
+    #[cfg(not(target_os = "android"))]
+    let app = app.plugin(tauri_plugin_dialog::init());
+    let app = app
         .plugin(tauri_plugin_opener::init())
         // Before the window exists: its page calls commands before `setup` has run.
         .manage(Arc::new(Shared::new()))
@@ -265,6 +270,11 @@ pub fn run() {
             offline::offline_settings,
             offline::offline_retry,
             offline::offline_empty_cache,
+            own_files::own_files_views,
+            own_files::own_files_pick,
+            own_files::own_files_forget,
+            own_files::own_files_look,
+            own_files::open_downloads,
             sign_in::account,
             sign_in::log_in,
             sign_in::log_in_cancel,

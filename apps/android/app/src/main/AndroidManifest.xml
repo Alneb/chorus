@@ -10,6 +10,9 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
   <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- Asked for only when somebody picks a folder of their own music. -->
+  <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
   <!-- The app of the server's newer release, when the person asks for it (Updates.kt); no store publishes it. -->
   <uses-permission

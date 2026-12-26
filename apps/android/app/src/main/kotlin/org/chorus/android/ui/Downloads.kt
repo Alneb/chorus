@@ -90,7 +90,16 @@ private fun Keeping() {
         Modifier.padding(GUTTER), color = LocalColours.current.soft,
       )
     }
+    downloadsFolder()?.let { folder ->
+      item("where") {
+        Text(
+          "What you download are plain files in ${shortOf(folder)}. Other apps can play them too.",
+          Modifier.padding(GUTTER, 8.dp), style = Type.small, color = LocalColours.current.soft,
+        )
+      }
+    }
     item("choices") { KeepChoices(d, model::emptyCache) { model.changeKeeping(it) } }
+    item("own") { OwnMusicFolder() }
   }
 }
 
