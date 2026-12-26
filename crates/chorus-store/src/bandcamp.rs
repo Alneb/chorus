@@ -366,7 +366,7 @@ mod tests {
     use crate::testutil::{owner, store};
 
     fn listed(sale: &str) -> Listed {
-        Listed { sale: sale.into(), artist: "A Band".into(), title: format!("Album {sale}") }
+        Listed { sale: sale.into(), artist: "A Band".into(), title: format!("Album {sale}"), shown_at: None }
     }
 
     #[tokio::test]
