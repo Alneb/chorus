@@ -28,6 +28,13 @@ None of them hides a song because it was skipped. A song you marked as hated is 
 **Excluded songs.** A song that is excluded from shuffle and radio, itself or by its album or main artist, is left out by
 every algorithm. The song the user started with always plays. If nothing is left, the list plays in its own order and the answer says so.
 
+When the user excludes something while a shuffle or a mix plays, its songs still to come leave the queue at once
+(`Queue::turn_away`). Songs in the user queue stay: somebody put them there. A radio does the same with the songs it placed.
+Without the server the Android app does it by itself. Only the **main artist** counts: a song with an excluded guest still
+plays, and the menu says so. The words are the same on the web (`awayWords`) and on Android (`awayChoice`).
+**Why two lines and no "Less like this…":** the owner (2026-12-26) found neither the artist's line behind it nor the
+difference between "never unasked", "hate" and "no more of this artist". *Hate* is now the heart's opposite, under *More…*.
+
 ## The algorithms
 
 ### Seeds
