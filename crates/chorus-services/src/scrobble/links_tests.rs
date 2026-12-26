@@ -745,7 +745,7 @@ async fn of_several_takes_the_one_as_long_was_heard() {
     ] {
         let mut f = file(&format!("Takes/{nth}.opus"), title, nth, Codec::Opus);
         f.tags.album = album.to_owned();
-        f.audio.duration = DurationMs(secs * 1000);
+        f.duration = Some(DurationMs(secs * 1000));
         ids.push(add_file(store, &f).await.0);
     }
     let found = async |title: &str, album: Option<&str>, secs: Option<u64>| {

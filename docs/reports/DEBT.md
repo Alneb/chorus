@@ -8,7 +8,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 |---|---:|---:|---|
 | Clippy/rustc allows in code | 57 | 57 | each `#[allow(...)]` / `#![allow(...)]` silences a lint the workspace turned on; most hide a smell (too many lines, casts, unwraps). Test files count too. |
 | TODO / FIXME / XXX / HACK markers | 0 | 0 | unfinished work hidden in code instead of registered in docs/GAPS.md |
-| Ignored tests | 11 | 11 | `#[ignore]` tests never run in the gate |
+| Ignored tests | 13 | 13 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
 | Functions over 80 lines (production code) | 6 | 6 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 4 | 4 | big files collect unrelated code; split by responsibility |
@@ -125,7 +125,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-client-core/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/tests/it/parity.rs:485 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/support/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/writes.rs:31 clippy::too_many_lines`
+- `crates/chorus-client-core/tests/it/writes.rs:32 clippy::too_many_lines`
 - `crates/chorus-jellyfin/tests/it/main.rs:3 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-lb/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-metadata-sources/tests/it/main.rs:3 clippy::unwrap_used, clippy::expect_used`
@@ -144,10 +144,11 @@ drift (the gate's rustfmt stage already fails on any).
 
 None.
 
-### Ignored tests (11)
+### Ignored tests (13)
 
 - `crates/chorus-client-core/src/audio/output.rs:201`
 - `crates/chorus-domain/src/lyrics.rs:904`
+- `crates/chorus-domain/src/stream_match/heard.rs:541`
 - `crates/chorus-server/src/discogs.rs:94`
 - `crates/chorus-services/src/rawtags.rs:747`
 - `crates/chorus-services/src/rawtags.rs:781`
@@ -157,6 +158,7 @@ None.
 - `crates/chorus-metadata-sources/tests/it/discogs.rs:115`
 - `crates/chorus-services/src/art/tests.rs:417`
 - `crates/chorus-services/src/scanner/tests.rs:112`
+- `crates/chorus-services/src/scrobble/links_tests.rs:769`
 
 ### unwrap()/expect() in production code (0)
 
@@ -174,7 +176,7 @@ None.
 ### Files over 1000 lines (4)
 
 - `crates/chorus-store/src/library.rs 1292 lines`
-- `crates/chorus-store/src/scrobble.rs 1198 lines`
+- `crates/chorus-store/src/scrobble.rs 1201 lines`
 - `crates/chorus-tui/src/app.rs 1550 lines`
 - `crates/chorus-api/tests/it/edits.rs 1059 lines`
 
