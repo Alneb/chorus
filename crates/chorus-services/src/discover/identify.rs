@@ -217,6 +217,15 @@ fn said(t: Option<&str>) -> Option<&str> {
     t.map(str::trim).filter(|t| !t.is_empty())
 }
 
+/// Other words for a song its artist and title didn't find: with the first of many artists alone, else with its album.
+fn fewer_words(title: &str, artist: &str, album: Option<&str>) -> Option<String> {
+    let mut all = artist.split([',', ';']).map(str::trim).filter(|n| !n.is_empty());
+    match (all.next(), all.count()) {
+        (Some(first), others) if others >= 2 => Some(format!("{first} {title}")),
+        _ => album.map(|album| format!("{title} {album}")),
+    }
+}
+
 /// The title and the artist, when they say something. A program that knew neither may write "undefined" for both.
 fn named(hints: &EntryHints) -> Option<(&str, &str)> {
     let (title, artist) = (said(hints.title.as_deref())?, said(hints.artist.as_deref())?);
@@ -408,6 +417,15 @@ impl Discover {
             answer.hits = once_each(answer.hits);
             found = judge_read(hints, &readings, names, &answer.hits);
         }
+        // A long list of names hides the song from a search: once more by fewer, or by its album.
+        if matches!(found, Identified::NotFound(NotFound::NoResult))
+            && let Some(words) = fewer_words(title, artist, said(hints.album.as_deref()))
+        {
+            let more = self.search(&words, Kinds::TRACKS, ROWS, DEADLINE).await?;
+            answer.hits.extend(more.hits);
+            answer.hits = once_each(answer.hits);
+            found = judge_read(hints, &readings, names, &answer.hits);
+        }
         let names_of = [Some(title), Some(artist), said(hints.album.as_deref())];
         if !matches!(found, Identified::Sure(_))
             && let Some(tongue) = Tongue::of(names_of.into_iter().flatten())
@@ -461,6 +479,16 @@ mod tests {
             plays: None,
             pages: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_song_not_found_is_looked_for_in_fewer_words() {
+        let words = |artist, album| fewer_words("Harbour", artist, album);
+        assert_eq!(words("Ada, Ben, Cleo", Some("Tide")).as_deref(), Some("Ada Harbour"));
+        assert_eq!(words("Ada; Ben; Cleo", None).as_deref(), Some("Ada Harbour"));
+        assert_eq!(words("Ada, Ben", Some("Tide")).as_deref(), Some("Harbour Tide"), "a band may be called so");
+        assert_eq!(words("Ada", Some("Tide")).as_deref(), Some("Harbour Tide"));
+        assert_eq!(words("Ada", None), None, "nothing else is known of it");
     }
 
     const WANTED: Wanted<'static> = Wanted {

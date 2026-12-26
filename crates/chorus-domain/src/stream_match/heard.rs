@@ -123,7 +123,7 @@ fn only_numbers_differ(one: &str, other: &str) -> bool {
 const SOUNDS: &[(&str, &[&str])] = &[
     ("mixed", &["remix", "rmx", "mashup", "bootleg", "rework"]),
     ("speed", &["slowed", "sped", "nightcore"]),
-    ("cover", &["cover", "utau", "tribute", "karaoke", "backing", "kara"]),
+    ("cover", &["cover", "utau", "tribute", "karaoke", "backing"]),
     ("no voice", &["instrumental", "instrumentals"]),
     ("alternate", &["alternate", "outtake", "demo", "naked"]),
     ("long", &["extended", "maxi"]),
@@ -372,6 +372,11 @@ mod tests {
                     ("Ana Ruiz feat. Leo Paz", "Tide (feat. Leo Paz)", "Best Of", 201),
                 ),
                 (("Ana Ruiz", "Tide - 2011 Remaster", "Harbour", 200), ("Ana Ruiz", "Tide", "Best Of", 201)),
+                // A guest's name is no word for a karaoke track.
+                (
+                    ("Kite feat. Leo Paz and Kara Moth", "Tide", "Harbour", 0),
+                    ("Kite", "Tide (feat. Leo Paz & Kara Moth)", "Harbour", 209),
+                ),
                 (
                     ("Ivan Brahmsky", "Brahmsky: Suite No. 2", "Harbour", 200),
                     ("Ivan Brahmsky", "Suite No. 2", "Best Of", 201),
