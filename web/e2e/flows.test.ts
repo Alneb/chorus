@@ -732,14 +732,15 @@ void test("the mark of a download says each step, fills, and turns when the file
 
 void test("the whole history is sent to a connected ListenBrainz, and it says how much and how long", () =>
   flow("send all listens", DESK, async (page) => {
-    const account = { id: "01a2b261-1786-74d2-9b4f-f6fd8608d5c2", protocol: "listenbrainz", base_url: "https://api.listenbrainz.org", user: "owner", account_name: "somebody", enabled: true, state: "active", last_error: null, last_ok_at: null, listens: [] as object[], jobs: [] };
+    let waiting: { state: string; count: number }[] = [];
+    const account = { id: "01a2b261-1786-74d2-9b4f-f6fd8608d5c2", protocol: "listenbrainz", base_url: "https://api.listenbrainz.org", user: "owner", account_name: "somebody", enabled: true, state: "active", last_error: null, last_ok_at: null, listens: waiting, jobs: [] };
     const lastfm = { ...account, id: "01a2b261-1786-74d2-9b4f-f6fd8608d5c3", protocol: "lastfm", base_url: "https://ws.audioscrobbler.com/2.0", account_name: "other" };
     let asked = 0;
     await page.route(/\/api\/batch$/, (route) => route.fulfill({ status: 405 }));
-    await page.route(/\/api\/sinks$/, (route) => route.fulfill({ json: { accounts: [account, lastfm], lastfm_available: true } }));
+    await page.route(/\/api\/sinks$/, (route) => route.fulfill({ json: { accounts: [{ ...account, listens: waiting }, lastfm], lastfm_available: true } }));
     await page.route(/\/api\/sinks\/[^/]+\/past$/, (route) => {
       asked += 1;
-      account.listens = [{ state: "pending", count: 106361 }];
+      waiting = [{ state: "pending", count: 106361 }];
       return route.fulfill({ json: { queued: 106361, minutes: 36 } });
     });
     await page.goto("/settings/history");
