@@ -543,6 +543,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `sink_list` | `GET /api/sinks` | online | `sinks` |
 | `sink_remove` | `DELETE /api/sinks/{account}` | online | `remove_sink` |
 | `sink_retry` | `POST /api/sinks/{account}/retry` | online | `retry_sink` |
+| `sink_send_past` | `POST /api/sinks/{account}/past` | online | `send_past` |
 | `sink_set_listenbrainz` | `PUT /api/sinks/listenbrainz/token` | online | `set_listenbrainz_token` |
 | `snapshot_artists` | `GET /api/sync/snapshot/artists` | online | `snapshot_artists` |
 | `snapshot_recording_copies` | `GET /api/sync/snapshot/recording-copies` | online | `snapshot_recording_copies` |

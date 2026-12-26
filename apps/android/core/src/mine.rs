@@ -4,16 +4,17 @@
 use std::sync::Arc;
 
 use chorus_client_core::account_settings::{self, Linked, account_detail, quality_label};
-use chorus_client_core::format::capital;
+use chorus_client_core::format::{capital, plural};
 use chorus_client_core::journal::{keys, mark_line, marks_joined, names_for, refusal_line};
 use chorus_domain::copy_rule::Network;
 use chorus_domain::id::EventUid;
+use chorus_domain::outbox::Sink;
 use chorus_domain::quality::{Quality, StreamQuality};
 use chorus_domain::review::Reviewer;
 use chorus_domain::settings::WhoseSongs;
 use chorus_domain::shuffle::Algorithm;
 use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
-use chorus_wire::sinks::SinkDto;
+use chorus_wire::sinks::{PastSent, SinkDto};
 
 use crate::app::Chorus;
 use crate::lists::Change;
@@ -99,6 +100,15 @@ pub struct Scrobbler {
     /// What waits, and what went wrong.
     pub note: String,
     pub on: bool,
+    /// It takes the whole history ([`Chorus::send_all_listens`]).
+    pub takes_past: bool,
+}
+
+/// The whole history, on its way to an account.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PastOnItsWay {
+    pub says: String,
+    pub scrobblers: Scrobblers,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -180,6 +190,17 @@ impl Chorus {
         self.on_core(async move {
             live.session.client.api().retry_sink(id).await.map_err(Trouble::of)?;
             scrobblers(&live).await
+        })
+        .await
+    }
+
+    /// Send every listen of one's history to an account, the newest first.
+    pub async fn send_all_listens(self: Arc<Self>, account: String) -> Result<PastOnItsWay, Trouble> {
+        let live = self.signed_in()?;
+        let id = account.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let sent = live.session.client.api().send_past(id).await.map_err(Trouble::of)?;
+            Ok(PastOnItsWay { says: on_its_way(sent), scrobblers: scrobblers(&live).await? })
         })
         .await
     }
@@ -357,12 +378,21 @@ async fn scrobblers(live: &Live) -> Result<Scrobblers, Trouble> {
     Ok(Scrobblers { accounts: all.accounts.iter().map(scrobbler).collect(), lastfm: all.lastfm_available })
 }
 
+fn on_its_way(sent: PastSent) -> String {
+    if sent.queued == 0 {
+        return "All of them are there already, or on their way.".to_owned();
+    }
+    let many = |n: u64, word| plural(usize::try_from(n).unwrap_or(usize::MAX), word);
+    format!("{} on the way. It takes about {}.", many(sent.queued, "listen"), many(sent.minutes, "minute"))
+}
+
 fn scrobbler(s: &SinkDto) -> Scrobbler {
     Scrobbler {
         id: s.id.to_string(),
         name: format!("{} · {}", crate::beyond::link_name(s.protocol.as_str()), s.account_name),
         note: account_detail(s),
         on: s.enabled,
+        takes_past: s.protocol == Sink::ListenBrainz,
     }
 }
 
@@ -389,6 +419,16 @@ mod tests {
         assert_eq!(changed.stream_quality, Some(StreamQuality { wifi: Quality::High, mobile: Quality::Low }));
         assert_eq!(changed.show_hidden, None);
         assert!(patch(now, Setting::Shuffler { which: 9 }).is_err());
+    }
+
+    #[test]
+    fn the_past_on_its_way_is_counted() {
+        assert_eq!(
+            on_its_way(PastSent { queued: 106_361, minutes: 36 }),
+            "106361 listens on the way. It takes about 36 minutes."
+        );
+        assert_eq!(on_its_way(PastSent { queued: 1, minutes: 1 }), "1 listen on the way. It takes about 1 minute.");
+        assert!(on_its_way(PastSent { queued: 0, minutes: 0 }).starts_with("All of them"));
     }
 
     #[test]

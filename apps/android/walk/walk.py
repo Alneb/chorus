@@ -655,8 +655,8 @@ def a_folder(p: Phone) -> None:
     p.tap("Which music")
     p.tap("On this phone")
     p.tap("Playlists")
-    # The folder is open as it was left; its name now leads out of it.
-    p.see("Back to where it is")
+    # Another tab was open in between, so it begins at the top again.
+    p.tap("Walks")
     p.tap("Morning walk")
     p.see("More about Signal")
     look(p, "playlist-filled")

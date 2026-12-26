@@ -18184,6 +18184,83 @@
         ]
       }
     },
+    "/api/sinks/{account}/past": {
+      "post": {
+        "tags": [
+          "sinks"
+        ],
+        "summary": "Send the caller's whole history to this account, a thousand listens at a time; what is played now still goes\nfirst. Not to Last.fm, which refuses listens older than two weeks.",
+        "operationId": "sink_send_past",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ScrobbleAccountUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PastSent"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such account of yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/sinks/{account}/retry": {
       "post": {
         "tags": [
@@ -31838,6 +31915,28 @@
               "$ref": "#/components/schemas/TrackUid"
             },
             "description": "In the order they played."
+          }
+        }
+      },
+      "PastSent": {
+        "type": "object",
+        "description": "The whole past, on its way to an account that was connected before.",
+        "required": [
+          "queued",
+          "minutes"
+        ],
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "About as many minutes until the last of them is sent.",
+            "minimum": 0
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Listens that wait to be sent now and didn't before. 0: all of them wait or are there.",
+            "minimum": 0
           }
         }
       },

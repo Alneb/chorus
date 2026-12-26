@@ -473,6 +473,7 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(sinks::disable))
         .routes(routes!(sinks::remove))
         .routes(routes!(sinks::retry))
+        .routes(routes!(sinks::send_past))
         .routes(routes!(sinks::all))
         .routes(routes!(sinks::set_lastfm_app))
         .routes(routes!(imports::start, imports::list))

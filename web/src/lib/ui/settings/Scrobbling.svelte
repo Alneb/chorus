@@ -58,6 +58,14 @@
     notices.say(due === 0 ? "Nothing was waiting." : `Sending ${count(due, "listen")} again.`);
   }
 
+  async function sendAll(a: Account): Promise<void> {
+    const text = `Every listen in your history here is sent to ${a.account_name}, the newest first. What you play meanwhile still goes at once. ${NAMES[a.protocol]} keeps only one of two listens that are the same.`;
+    if (!(await ask.sure({ title: "Send all your listens?", text, action: "Send them" }))) return;
+    const { queued, minutes } = must(await api.POST("/api/sinks/{account}/past", at(a)));
+    notices.say(queued === 0 ? "All of them are there already, or on their way." : `${count(queued, "listen")} on the way. It takes about ${count(minutes, "minute")}.`);
+    await load();
+  }
+
   async function remove(a: Account): Promise<void> {
     const text = `Listens are no longer sent to ${a.account_name}. What it already has stays there, and your history stays here.`;
     if (!(await ask.sure({ title: `Disconnect ${NAMES[a.protocol]}?`, text, action: "Disconnect" }))) return;
@@ -137,6 +145,7 @@
           <span class="what"><b class="cut">{a.account_name}</b><small>{waiting(a)}</small>{#if a.last_error !== null && a.last_error !== undefined}<small class="cut">{a.last_error.text}</small>{/if}</span>
           <button type="button" class="quiet small" onclick={() => { notices.attempt(turn(a)); }}>{a.enabled ? "Pause" : "Turn on"}</button>
           <button type="button" class="quiet small" onclick={() => { notices.attempt(again(a)); }}>Send again</button>
+          {#if a.protocol === "listenbrainz"}<button type="button" class="quiet small" onclick={() => { notices.attempt(sendAll(a)); }}>Send all my listens</button>{/if}
           <button type="button" class="quiet small" onclick={() => { notices.attempt(remove(a)); }}>Disconnect</button>
         </li>
       {/each}

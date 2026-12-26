@@ -121,6 +121,16 @@ pub struct LastFmFinish {
     pub token: String,
 }
 
+/// The whole past, on its way to an account that was connected before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PastSent {
+    /// Listens that wait to be sent now and didn't before. 0: all of them wait or are there.
+    pub queued: u64,
+    /// About as many minutes until the last of them is sent.
+    pub minutes: u64,
+}
+
 /// What "retry now" touched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

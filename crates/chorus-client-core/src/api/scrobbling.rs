@@ -7,7 +7,7 @@
 use chorus_domain::id::ScrobbleAccountUid;
 use chorus_domain::listen::ImportFormat;
 use chorus_wire::imports::{ImportId, ImportStatus};
-use chorus_wire::sinks::{AccountTarget, LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
+use chorus_wire::sinks::{AccountTarget, LastFmFinish, LastFmStarted, LbToken, PastSent, Retried, SinkDto, SinkList};
 use reqwest::Method;
 
 use super::{Api, Failure, decode};
@@ -52,6 +52,11 @@ impl Api {
     /// Send every waiting delivery to `account` now.
     pub async fn retry_sink(&self, account: ScrobbleAccountUid) -> Result<Retried, Failure> {
         self.json_at::<(), _>(Method::POST, &["api", "sinks", &account.to_string(), "retry"], None).await
+    }
+
+    /// Send one's whole history to a `ListenBrainz` account that is connected already.
+    pub async fn send_past(&self, account: ScrobbleAccountUid) -> Result<PastSent, Failure> {
+        self.json_at::<(), _>(Method::POST, &["api", "sinks", &account.to_string(), "past"], None).await
     }
 
     /// Upload export files (`(file name, bytes)`) as one listen import of `format`; it runs on

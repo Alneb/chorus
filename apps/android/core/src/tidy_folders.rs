@@ -53,7 +53,7 @@ async fn tidy(live: &Live, plan: Plan) -> Result<(), Trouble> {
     let mut folders = live.shelf().library.folders.clone();
     for (list, to) in plan.moves {
         let within = folder_at(live, &mut folders, &to).await?.map_or(Within::Top, Within::Folder);
-        let patch = PlaylistPatch { name: None, folder: Some(within), rules: None };
+        let patch = PlaylistPatch { name: None, folder: Some(within), rules: None, pinned: None };
         api.patch_playlist(list, &patch).await.map_err(Trouble::of)?;
     }
     // Only the folders go: a playlist put in one meanwhile moves up.

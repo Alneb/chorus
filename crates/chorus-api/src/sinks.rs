@@ -26,8 +26,8 @@ use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
 use chorus_services::model::{NewAccount, SinkSummary};
 use chorus_wire::sinks::{
-    AccountTarget, LastFmAppIn, LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkFailure, SinkList,
-    StateCount,
+    AccountTarget, LastFmAppIn, LastFmFinish, LastFmStarted, LbToken, PastSent, Retried, SinkDto, SinkFailure,
+    SinkList, StateCount,
 };
 use tracing::{info, warn};
 
@@ -254,6 +254,29 @@ pub async fn retry(
     let id = mine(&state, me, account).await?;
     let due = state.svc().sinks().retry_sink_now(id).await.map_err(service_err)?;
     Ok(Json(Retried { due }))
+}
+
+/// Send the caller's whole history to this account, a thousand listens at a time; what is played now still goes
+/// first. Not to Last.fm, which refuses listens older than two weeks.
+#[utoipa::path(post, operation_id = "sink_send_past", path = "/api/sinks/{account}/past", tag = "sinks",
+    params(("account" = ScrobbleAccountUid, Path)), security(("device_key" = ["scrobble"]), ("session" = [])),
+    responses((status = 200, body = PastSent), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody, description = "no such account of yours")))]
+pub async fn send_past(
+    State(state): State<Arc<ApiState>>,
+    auth: Authed<ScrobbleScope>,
+    Path(account): Path<ScrobbleAccountUid>,
+) -> Result<Json<PastSent>, ApiError> {
+    let me = auth.principal.user().id;
+    let sinks = state.svc().sinks();
+    let to = sinks.user_sink_account(me, account).await.map_err(service_err)?.ok_or(NOT_FOUND)?;
+    if to.protocol != Sink::ListenBrainz {
+        return Err(ApiError::Invalid("Last.fm takes no listens older than two weeks".into()));
+    }
+    let queued = sinks.queue_past(to.id).await.map_err(service_err)?;
+    info!(user = me.raw(), account = %account, queued, "the whole history goes to a scrobble account");
+    // A thousand each 20 seconds.
+    Ok(Json(PastSent { queued, minutes: queued.div_ceil(3_000) }))
 }
 
 /// Give this server its Last.fm API account: checked with Last.fm, sealed, used at once.
