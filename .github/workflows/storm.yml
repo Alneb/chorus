@@ -32,8 +32,9 @@ jobs:
           image: ubuntu-24.04
       - name: Tests of the core and what it asks
         run: |
-          cargo test --no-fail-fast -p chorus-client-core -p chorus-store --lib -- once:: sync:: writes:: mirror::
-          cargo test --no-fail-fast -p chorus-client-core --test it -- --skip phones_and_server
+          cargo test --no-fail-fast -p chorus-client-core -p chorus-store --lib -- once:: sync:: writes:: mirror:: || no=1
+          cargo test --no-fail-fast -p chorus-client-core --test it -- --skip phones_and_server || no=1
+          exit ${no:-0}
       - name: Many seeds
         if: always()
         run: STORM_SEEDS=60 STORM_SHRINK=1 timeout 40m cargo test -p chorus-client-core --test it -- phones_and_server --nocapture

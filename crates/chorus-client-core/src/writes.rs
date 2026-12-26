@@ -562,7 +562,11 @@ impl Writes {
         let waits = self.pending().await?.into_iter().filter(|p| p.op.subject() == Subject::Playlist(id));
         let mut tx = self.mirror.write().await?;
         for p in waits {
-            sqlx::query("DELETE FROM write_outbox WHERE seq = ?").bind(p.seq).execute(tx.conn()).await?;
+            sqlx::query("DELETE FROM write_outbox WHERE seq = ?")
+                .bind(p.seq)
+                .execute(tx.conn())
+                .await
+                .map_err(MirrorError::from)?;
         }
         playlists::forget(&mut tx, id).await?;
         tx.doubt(&[DocKey::Playlists, DocKey::Playlist(id)]).await?;
