@@ -117,6 +117,13 @@ impl World {
         Self { app: router(state.clone()), state, archangel, key, _dir: dir }
     }
 
+    async fn may_download(&self) {
+        let alice = self.state.store.user_by_name("alice").await.unwrap().unwrap().id;
+        let mut tx = self.state.store.write().await.unwrap();
+        assert!(tx.set_curator(alice, true).await.unwrap());
+        tx.commit().await.unwrap();
+    }
+
     async fn try_call(&self, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, String) {
         common::call(&self.app, req(method, uri, &self.key, body.as_ref())).await
     }
@@ -220,11 +227,7 @@ async fn a_song_only_a_source_lists_is_looked_for_and_never_chosen() {
 #[tokio::test]
 async fn an_album_asked_for_once_is_downloaded_with_what_is_found_later() {
     let w = World::new(true).await;
-    let alice = w.state.store.user_by_name("alice").await.unwrap().unwrap().id;
-    let mut tx = w.state.store.write().await.unwrap();
-    // Who may download.
-    assert!(tx.set_curator(alice, true).await.unwrap());
-    tx.commit().await.unwrap();
+    w.may_download().await;
     let at = format!("musicbrainz:{MBID}");
     let waiting = async || w.call("GET", "/api/downloads", None).await["items"].as_array().unwrap().len();
     let saved = w.call("POST", "/api/discover/save", Some(json!({ "at": at, "own": true }))).await;
@@ -237,6 +240,7 @@ async fn an_album_asked_for_once_is_downloaded_with_what_is_found_later() {
 
     // Only loved, or only given its place for a phone: nothing is downloaded.
     let w = World::new(true).await;
+    w.may_download().await;
     let saved = w.call("POST", "/api/discover/save", Some(json!({ "at": at, "unloved": true }))).await;
     assert_eq!(saved["left"], 2, "{saved}");
     assert!(!w.call("GET", "/api/stars", None).await.to_string().contains("release_group"), "not loved");
