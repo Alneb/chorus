@@ -99,7 +99,7 @@ fn shown(mine: BandcampDto, now: i64) -> Bandcamp {
     let bought = mine.purchases.len();
     let bought = if bought == 1 { "1 purchase".to_owned() } else { format!("{bought} purchases") };
     let streams = mine.purchases.iter().filter(|p| p.state != PurchaseState::Done);
-    let albums = streams.filter_map(|p| p.album.clone()).collect();
+    let albums = streams.filter_map(|p| p.album.as_ref().map(ToString::to_string)).collect();
     let failed = mine.purchases.into_iter().filter(|p| p.state == PurchaseState::Failed);
     Bandcamp {
         says: match (mine.looked_at, mine.to_come) {
