@@ -35,7 +35,7 @@
   <Dialog.Root bind:open={news.now} onOpenChange={close}>
     <Dialog.Portal>
       <Dialog.Overlay class="palette-behind" />
-      <Dialog.Content class="ask-dialog">
+      <Dialog.Content class="ask-dialog news-dialog">
         <div class="in">
           <Dialog.Title level={2} class="ask-title">{said.title}</Dialog.Title>
           <Dialog.Description class="soft">{said.lead}</Dialog.Description>
@@ -52,15 +52,25 @@
 {/if}
 
 <style>
+  /* Longer than the other questions: in the middle, and only the list scrolls, so that the button stays in sight. */
+  :global(.ask-dialog.news-dialog) {
+    top: 50%;
+    translate: -50% -50%;
+  }
+  :global(.news-dialog .go) {
+    justify-content: center;
+  }
   .in {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 16px;
-    max-height: 85dvh;
+    max-height: 88dvh;
     padding: 24px;
-    overflow-y: auto;
   }
   ul {
     display: grid;
+    min-height: 0;
+    overflow-y: auto;
     gap: 14px;
     margin: 0;
     padding: 0;

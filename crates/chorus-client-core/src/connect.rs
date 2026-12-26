@@ -233,8 +233,8 @@ async fn connected(
     let mut tick = tokio::time::interval(STATE_EVERY);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut quiet = Instant::now() + SILENT_AFTER;
-    let line = link.parts.api.line().clone();
-    let mut offline_mode = std::pin::pin!(line.rests());
+    let to_server = link.parts.api.line().clone();
+    let mut offline_mode = std::pin::pin!(to_server.rests());
     loop {
         let deadline = link.probe.map_or(quiet, |p| p.min(quiet));
         let out = tokio::select! {
