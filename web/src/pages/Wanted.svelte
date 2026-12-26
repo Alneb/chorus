@@ -94,6 +94,7 @@
   }
   .how {
     max-width: 76ch;
+    margin-top: 10px;
     margin-bottom: 14px;
     font-size: var(--size-small);
   }

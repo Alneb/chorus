@@ -49,7 +49,7 @@ pub use crate::words::Thing;
 pub use aliases::{AliasRelation, AliasSource, Aliases, NameEvidence};
 pub use composer::{played_by_many, player_is_known};
 pub use guess::{could_be, same_but_for_script};
-pub use heard::{Heard, heard};
+pub use heard::{Heard, heard, same_album};
 pub use pick::{ArtistBasis, ConfirmWhy, OwnBasis, OwnPermit, Pick, SongOrigin, UserConfirmation};
 pub use poster::{Poster, kind_of, may_be_guessed, poster_of, says_it_is_other};
 pub use titles::{credit_parts, only_ends_alike, same_title};

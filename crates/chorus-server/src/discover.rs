@@ -689,12 +689,12 @@ pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCach
         async move {
             let now = chorus_services::scrobble::now();
             let with = Finder { discover: &discover, key: &key, art: &art, now };
-            // Once a start: a new version may judge the old guesses and links otherwise. What is let go is looked
-            // up with the rest, a few an hour.
+            // Once a start: a new version may judge the old guesses and links otherwise. What is let go and isn't in the
+            // library is looked up with the rest, a few an hour.
             if !judged.load(Ordering::Relaxed) {
-                let links = scrobbles.judge_links_again().await?;
-                if links > 0 {
-                    info!(links, "listens let go of a song that wasn't the one heard");
+                let (gone, came) = scrobbles.judge_links_again().await?;
+                if gone + came > 0 {
+                    info!(gone, came, "listened songs let go as not the ones heard, and found in the library");
                 }
                 let changed = scrobbles.judge_guesses_again(with).await?;
                 judged.store(true, Ordering::Relaxed);

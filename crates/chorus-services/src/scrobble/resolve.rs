@@ -7,7 +7,8 @@
 //! 3. everybody who linked the same text by hand chose one recording;
 //! 4. the normalised artist credit and title equal exactly one library recording's (any alias of
 //!    the title), narrowed by the release when that leaves exactly one; a submitted credit with
-//!    guests the library doesn't name ("ALI feat. AKLO") is tried by its main artist last;
+//!    guests the library doesn't name ("ALI feat. AKLO") is tried by its main artist last. Of several, the one on the
+//!    submitted album or as long; of none, a song written otherwise that agrees in one of these ([`by_sound`]);
 //! 5. MusicBrainz ([`super::musicbrainz`]): not here, as it needs the network; a background
 //!    sweep, off by default, links what these steps leave (docs/design/SCROBBLES.md §Matching).
 //!
@@ -25,14 +26,17 @@ use chorus_domain::id::{Isrc, Mbid, RecordingId, UserId};
 use chorus_domain::identity::{REVIEW_LENGTH_MS, SAME_LENGTH_MS};
 use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::{ListenText, MessyKey, normalise};
-use chorus_domain::matching::{self, Candidate, credit_matches, credit_matches_without_guests, title_key};
-use chorus_domain::stream_match::{Aliases, Heard, heard, only_ends_alike, wanted_version};
+use chorus_domain::matching::{
+    self, Candidate, LENGTH_GRACE_MS, credit_matches, credit_matches_without_guests, title_key,
+};
+use chorus_domain::stream_match::{Aliases, Heard, heard, only_ends_alike, same_album, wanted_version};
 use chorus_domain::time::DurationMs;
 use chorus_domain::title::{RecordingVersion, Title};
 use chorus_store::{MbCached, RecordingFacts, RecordingNames, Store, StoreError};
 use tracing::{debug, info};
 
 use super::ScrobbleError;
+use crate::discover::identify::add_library_names;
 
 /// Recordings of one title compared by the text step. A title more recordings share is too common
 /// to decide on ("Intro"); the step then finds nothing, which is the honest answer.
@@ -165,13 +169,58 @@ pub(crate) async fn by_text(store: &Store, text: &ListenText) -> Result<Option<L
         (_, [one]) if without_guests => (one.id, "title and the artist without its guests match one library recording"),
         ([one], _) => (one.id, "artist, title and release match the library"),
         (_, [one]) => (one.id, "artist and title match one library recording"),
-        (_, []) => return Ok(None),
+        (_, []) => return by_sound(store, text).await,
         (_, many) => {
-            debug!(candidates = many.len(), title = text.title(), "ambiguous text; left unlinked");
-            return Ok(None);
+            // Takes of one song, or one song on several albums.
+            let Some(one) = closest(store, text, many.iter().map(|c| c.id)).await? else {
+                debug!(candidates = many.len(), title = text.title(), "ambiguous text; left unlinked");
+                return Ok(None);
+            };
+            (one, "artist and title match, and of several this one's album or length")
         }
     };
     Ok(Some(link(who, LinkMethod::LibraryText, why.to_owned())?))
+}
+
+/// Songs of about that title compared by their album and length.
+const COMPARED: u32 = 120;
+
+/// Step 4 for a song written otherwise: "Harbour - 2002 Remaster" for "Harbour", "Fields" for "The Fields", names in
+/// another order. [`heard`] says that it is the same one, and its album or its length has to agree too.
+async fn by_sound(store: &Store, text: &ListenText) -> Result<Option<Link>, ScrobbleError> {
+    let title = Title::parse(text.title());
+    let called = store.recordings_called(title.core(), COMPARED).await?;
+    let Some(one) = closest(store, text, called.into_iter()).await? else { return Ok(None) };
+    Ok(Some(link(one, LinkMethod::LibraryText, "the same song written otherwise, by its album or length".to_owned())?))
+}
+
+/// The one of `songs` that was heard: those on the text's album first, then the nearest in length. `None` when none
+/// agrees in either, or nothing tells two of them apart.
+async fn closest(
+    store: &Store,
+    text: &ListenText,
+    songs: impl Iterator<Item = RecordingId>,
+) -> Result<Option<RecordingId>, ScrobbleError> {
+    let mut names = Aliases::default();
+    add_library_names(store, text.artist(), &mut names).await?;
+    let mut fit = Vec::new();
+    for id in songs.take(COMPARED as usize) {
+        let Some(facts) = store.recording_facts(id).await? else { continue };
+        let song = candidate(&facts);
+        if heard(text, &song, &names) != Heard::Same {
+            continue;
+        }
+        let off = text.duration.zip(song.length).map(|(a, b)| a.0.abs_diff(b.0));
+        let on_it = same_album(text, &song.releases);
+        if on_it || off.is_some_and(|by| by <= LENGTH_GRACE_MS) {
+            fit.push((!on_it, off, id));
+        }
+    }
+    fit.sort_by_key(|(elsewhere, off, id)| (*elsewhere, off.unwrap_or(u64::MAX), id.raw()));
+    Ok(match fit.as_slice() {
+        [(false, None, _), (false, None, _), ..] | [] => None,
+        [(_, _, one), ..] => Some(*one),
+    })
 }
 
 /// Those of `named` whose artist credit (normalised) and the submitted `artist` satisfy `rule`.
@@ -281,9 +330,8 @@ pub(super) fn candidate(song: &RecordingFacts) -> Candidate {
 /// Whether the names, the album and the length say that `song` is not what was heard ([`heard`]).
 pub(super) fn is_not_heard(text: &ListenText, song: &RecordingFacts) -> bool {
     let song = candidate(song);
-    let score = matching::score(text, &song);
-    let sure = score.clear || (score.value >= SURE && score.accepted());
-    !sure && heard(text, &song, &Aliases::default()) == Heard::Another
+    // Names nearly the same are not the same: "Tide, Pt. 1" for "Tide, Pt. 2" scores high.
+    !matching::score(text, &song).clear && heard(text, &song, &Aliases::default()) == Heard::Another
 }
 
 /// Whether a link found this way rests on names and may be let go for them. An id is somebody's word for it.

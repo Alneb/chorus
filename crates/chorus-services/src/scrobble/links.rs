@@ -99,13 +99,15 @@ impl Scrobbles {
     }
 
     /// Let go of everybody's links to another song than was heard ([`resolve::drop_other_songs`]): a new version
-    /// may judge the old ones otherwise. Returns how many went.
-    pub async fn judge_links_again(&self) -> Result<u32, ScrobbleError> {
-        let mut gone = 0;
+    /// may judge the old ones otherwise. What the library has for the texts without a song is linked at once, by the
+    /// same rules. Returns how many went, and how many came.
+    pub async fn judge_links_again(&self) -> Result<(u32, u32), ScrobbleError> {
+        let (mut gone, mut came) = (0, 0);
         for user in self.store.users_with_listens().await? {
             gone += resolve::drop_other_songs(&self.store, user).await?;
+            came += resolve::link_unlinked(&self.store, user, RESOLVE_PAGE).await?;
         }
-        Ok(gone)
+        Ok((gone, came))
     }
 
     /// The song a text means to `user`: the one their listens of it are linked to, else the one the library

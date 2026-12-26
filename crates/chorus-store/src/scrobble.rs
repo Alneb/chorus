@@ -426,7 +426,8 @@ impl Store {
         self.unlinked_texts(user, first_texts!(rows)).await
     }
 
-    /// One stored text of `user`'s listens with this key (a ListenBrainz MSID names a key).
+    /// The newest stored text of `user`'s listens with this key (a ListenBrainz MSID names a key), with the length they
+    /// usually say.
     pub async fn text_of_key(&self, user: UserId, key: &MessyKey) -> Result<Option<ListenText>> {
         let (u, k) = (user.raw(), key.as_str());
         let r = sqlx::query!(
@@ -438,7 +439,9 @@ impl Store {
         )
         .fetch_optional(self.reader())
         .await?;
-        r.map(|r| raw_text!(r).into_text("listen")).transpose()
+        let Some(mut text) = r.map(|r| raw_text!(r).into_text("listen")).transpose()? else { return Ok(None) };
+        text.duration = self.usual_lengths(user, std::iter::once(k)).await?.get(k).copied();
+        Ok(Some(text))
     }
 
     /// `user`'s listen with this key that started within the second `at_s` (ListenBrainz names a
