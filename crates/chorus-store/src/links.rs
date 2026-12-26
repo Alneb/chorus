@@ -126,6 +126,10 @@ impl FactsRow {
     }
 }
 
+fn told_lengths(rows: Vec<(String, i64)>) -> HashMap<String, DurationMs> {
+    rows.into_iter().filter_map(|(key, ms)| Some((key, DurationMs(u64::try_from(ms).ok()?)))).collect()
+}
+
 impl Store {
     /// How far `user`'s texts are.
     pub async fn text_progress(&self, user: UserId) -> Result<TextProgress> {
@@ -287,12 +291,12 @@ impl Store {
         .bind(keys)
         .fetch_all(self.reader())
         .await?;
-        Ok(rows.into_iter().filter_map(|(key, ms)| Some((key, DurationMs(u64::try_from(ms).ok()?)))).collect())
+        Ok(told_lengths(rows))
     }
 
     /// For the texts whose listens don't agree on a length: the one that is the linked song's, if any says it. Some apps
     /// say 6:00 for whatever is longer, and that mustn't outvote the ones that know.
-    async fn fitting_lengths(&self, user: UserId) -> Result<Vec<(String, DurationMs)>> {
+    async fn fitting_lengths(&self, user: UserId) -> Result<HashMap<String, DurationMs>> {
         let rows: Vec<(String, i64)> = sqlx::query_as(
             "SELECT k.messy_key, MAX(l.duration_ms) FROM listen_link k
              JOIN recording r ON r.id = k.recording_id
@@ -304,7 +308,7 @@ impl Store {
         .bind(i64::try_from(LENGTH_GRACE_MS).unwrap_or(i64::MAX))
         .fetch_all(self.reader())
         .await?;
-        Ok(rows.into_iter().filter_map(|(key, ms)| Some((key, DurationMs(u64::try_from(ms).ok()?)))).collect())
+        Ok(told_lengths(rows))
     }
 
     /// A library recording's names (its own title first), length and MBID.
