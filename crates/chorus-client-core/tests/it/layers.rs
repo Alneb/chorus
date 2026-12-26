@@ -322,6 +322,7 @@ async fn call_services(api: &chorus_client_core::api::Api, seen: &mut Seen) {
     seen.note(&api.set_sink_enabled(fake.cast(), false).await);
     seen.note(&api.retry_sink(fake.cast()).await);
     seen.note(&api.send_past(fake.cast()).await);
+    seen.note(&api.own_data().await);
     seen.note(&api.remove_sink(fake.cast()).await);
     let started = api.start_import(de(json!("listenbrainz")), vec![("x.json".into(), b"[]".to_vec())]).await;
     seen.note(&started);
@@ -861,6 +862,7 @@ async fn call_with_a_question_and_an_account(server: &support::Server) {
     api.set_sink_enabled(account, true).await.unwrap();
     api.retry_sink(account).await.unwrap();
     api.send_past(account).await.unwrap();
+    assert!(api.own_data().await.unwrap().starts_with(b"PK"));
 
     api.set_listenbrainz_token("good", AccountTarget::default()).await.unwrap();
     let started = api.lastfm_start(AccountTarget::default()).await.unwrap();

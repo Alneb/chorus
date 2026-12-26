@@ -163,6 +163,66 @@ async fn a_guest_says_which_song_a_listen_was() {
     assert_eq!(listen().await["song"]["kind"], "unknown");
 }
 
+/// What a guest takes away holds their playlists, loves and history, nothing of the owner's, and comes back in.
+#[tokio::test]
+async fn a_guest_takes_their_data_along() {
+    let w = world().await;
+    let song = w.open(&w.guest, "Karma Police").await;
+    let lists = [(&w.guest, "Night bus"), (&w.owner, "Not theirs")];
+    for (who, name) in lists {
+        let list = w.ok(who, "POST", "/api/playlists", Some(json!({"name": name}))).await;
+        let entries = format!("/api/playlists/{}/entries", id(&list["id"]));
+        w.ok(who, "POST", &entries, Some(json!({"recordings": [song["recording"]]}))).await;
+        let shared = json!({"user": if who == &w.owner { "friend" } else { "owner" }, "role": "viewer"});
+        w.ok(who, "PUT", &format!("/api/playlists/{}/members", id(&list["id"])), Some(shared)).await;
+    }
+    w.ok(&w.guest, "PUT", &format!("/api/likes/{}", id(&song["recording"])), Some(json!({"feeling": "love"}))).await;
+    chorus_auth::register_device(&w.store, w.guest_id, "pano", DeviceKind::Scrobbler).await.unwrap();
+    let client = w.store.devices().await.unwrap().into_iter().find(|d| d.name == "pano").unwrap().id;
+    let mut tx = w.store.write().await.unwrap();
+    for (at, title) in [(1_600_000_000_000, "Archangel"), (1_700_000_000_000, "Endorphin")] {
+        let text = ListenText::new("Burial", title, None).unwrap();
+        let origin = ListenOrigin::External { client };
+        let heard = NewListen { user: w.guest_id, at: UnixMs(at), text, origin, recording: None };
+        tx.insert_listen(&heard, None, None).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    let taken = w.file(&w.guest, "/api/data").await;
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&taken)).unwrap();
+    let mut holds = std::collections::BTreeMap::new();
+    for i in 0..zip.len() {
+        let mut file = zip.by_index(i).unwrap();
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut file, &mut text).unwrap();
+        holds.insert(file.name().unwrap().into_owned(), text);
+    }
+    let names: Vec<_> = holds.keys().map(String::as_str).collect();
+    let expected = [
+        "README.txt",
+        "listens/2020.jsonl",
+        "listens/2023.jsonl",
+        "loved-albums.csv",
+        "loved-artists.csv",
+        "loved-songs.csv",
+        "playlists/Night bus.csv",
+        "playlists/Night bus.xspf",
+    ];
+    assert_eq!(names, expected);
+    assert!(holds["loved-songs.csv"].contains("Karma Police,Radiohead"), "{}", holds["loved-songs.csv"]);
+    let heard = json_of(&holds["listens/2020.jsonl"]);
+    assert_eq!(
+        (&heard["listened_at"], &heard["track_metadata"]["track_name"]),
+        (&json!(1_600_000_000), &json!("Archangel"))
+    );
+
+    let found = w.upload(&w.owner, "/api/playlists/exports", &[("chorus-data.zip", &taken)]).await;
+    assert_eq!(found["history"], "listenbrainz", "{found}");
+    let mut names: Vec<_> = found["playlists"].as_array().unwrap().iter().map(|p| id(&p["name"])).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Night bus", "loved-songs"], "each once: {found}");
+}
+
 /// The refusals say why, and none asks for a sign-in that wouldn't help.
 #[tokio::test]
 async fn a_guest_is_told_why_nothing_is_saved_on_the_server() {

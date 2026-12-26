@@ -89,17 +89,26 @@ impl World {
     }
 
     /// Send `files` as a form, each in a part named `file`.
-    pub async fn upload(&self, who: &str, uri: &str, files: &[(&str, &str)]) -> Value {
-        let part = |(name, holds): &(&str, &str)| {
-            format!("--XyZ\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\r\n{holds}\r\n")
-        };
-        let form = files.iter().map(part).collect::<String>() + "--XyZ--\r\n";
+    pub async fn upload(&self, who: &str, uri: &str, files: &[(&str, impl AsRef<[u8]>)]) -> Value {
+        let mut form = Vec::new();
+        for (name, holds) in files {
+            let head = format!("--XyZ\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\r\n");
+            form.extend([head.as_bytes(), holds.as_ref(), b"\r\n"].concat());
+        }
+        form.extend(b"--XyZ--\r\n");
         let mut sent = req("POST", uri, who, None);
         sent.headers_mut().insert(header::CONTENT_TYPE, "multipart/form-data; boundary=XyZ".parse().unwrap());
         *sent.body_mut() = axum::body::Body::from(form);
         let (status, text) = common::call(&self.app, sent).await;
         assert!(status.is_success(), "POST {uri}: {status} {text}");
         common::json_of(&text)
+    }
+
+    /// An answer that is a file.
+    pub async fn file(&self, who: &str, uri: &str) -> Vec<u8> {
+        let (status, bytes) = common::call_bytes(&self.app, req("GET", uri, who, None)).await;
+        assert!(status.is_success(), "GET {uri}: {status}");
+        bytes
     }
 
     pub async fn ok(&self, who: &str, method: &str, uri: &str, body: Option<Value>) -> Value {

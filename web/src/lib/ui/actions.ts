@@ -23,6 +23,7 @@ import { offline, type PinKind } from "../offline.svelte";
 import { player, type Shuffler, type Source } from "../player";
 import { begun } from "../player/latest";
 import { add, create, createSmart, move, pin, remove } from "../playlists";
+import { saveFrom } from "../saveFrom";
 import { FIRST } from "../smart";
 import { href, router, type Route } from "../router.svelte";
 import { adding } from "./adding.svelte";
@@ -206,10 +207,7 @@ async function saveFiles(s: Subject): Promise<void> {
     notices.say(asked.response.status === 404 ? "None of its songs is a file on the server yet." : "The server can't send them now.");
     return;
   }
-  const link = document.createElement("a");
-  link.href = asked.response.url;
-  link.download = "";
-  link.click();
+  saveFrom(asked.response.url);
 }
 
 const ENDINGS: Partial<Record<Track["codec"], string>> = { vorbis: "ogg", aac: "m4a", alac: "m4a", wavpack: "wv", wma_lossless: "wma", other: "audio" };
@@ -224,10 +222,7 @@ async function saveFile(t: Track): Promise<void> {
   const asked = await fetch(from, { headers: { Range: "bytes=0-0" } });
   await asked.body?.cancel().catch(() => undefined);
   if (!asked.ok) { notices.say(asked.status === 404 ? none : "The server can't send it now."); return; }
-  const link = document.createElement("a");
-  link.href = from;
-  link.download = `${t.artist} - ${t.title}`.replace(/[\\/:*?"<>|]/gu, "_") + `.${ENDINGS[t.codec] ?? t.codec}`;
-  link.click();
+  saveFrom(from, `${t.artist} - ${t.title}`.replace(/[\\/:*?"<>|]/gu, "_") + `.${ENDINGS[t.codec] ?? t.codec}`);
 }
 
 async function copyLink(s: Subject): Promise<void> {

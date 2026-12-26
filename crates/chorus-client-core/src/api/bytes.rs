@@ -51,6 +51,11 @@ impl Api {
         Ok(RawAnswer { status, content_type, body })
     }
 
+    /// One's history, playlists and loves in one ZIP.
+    pub async fn own_data(&self) -> Result<Vec<u8>, Failure> {
+        self.checked(self.asking(Method::GET, self.at("api/data")?).timeout(LONG)).await
+    }
+
     /// The body behind a signed URL the server returned (`/cover/…`): no key is sent, the
     /// signature is the credential. A 404 is `Ok(None)`.
     pub async fn fetch_signed(&self, url: &str) -> Result<Option<Vec<u8>>, Failure> {

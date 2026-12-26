@@ -4643,6 +4643,51 @@
         ]
       }
     },
+    "/api/data": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "One's listening history, playlists and loves in one ZIP, made while it is sent (no `Range`, no length). A device's\nkey needs `playlists` besides `scrobble`: it holds both.",
+        "operationId": "own_data",
+        "responses": {
+          "200": {
+            "description": "the archive",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/device/sign-out": {
       "post": {
         "tags": [

@@ -136,6 +136,7 @@ mod sink;
 mod smart;
 mod sorts_as;
 mod spare;
+mod starred_names;
 mod stream_length;
 mod stream_says;
 mod suggestion;

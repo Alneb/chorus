@@ -5,6 +5,7 @@
   import { must, mustBeDone } from "../../data";
   import { ago, count } from "../../format";
   import { notices } from "../../notices.svelte";
+  import { saveFrom } from "../../saveFrom";
   import { ask } from "../ask.svelte";
   import Load from "../Load.svelte";
   import Bandcamp from "./Bandcamp.svelte";
@@ -55,6 +56,14 @@
   async function again(a: Account): Promise<void> {
     const { due } = must(await api.POST("/api/sinks/{account}/retry", at(a)));
     notices.say(due === 0 ? "Nothing was waiting." : `Sending ${count(due, "listen")} again.`);
+  }
+
+  async function takeAlong(): Promise<void> {
+    // Asked first: a download that fails says nothing of why.
+    const { response } = await api.GET("/api/data", { parseAs: "stream" });
+    await response.body?.cancel().catch(() => undefined);
+    if (response.ok) saveFrom(response.url);
+    else notices.say("The server can't send it now.");
   }
 
   async function sendAll(a: Account): Promise<void> {
@@ -207,6 +216,11 @@
     {#if imports.length > 0}
       <ul>{#each imports.slice(0, 5) as i (i.id)}<li><span class="what"><b>{FORMATS.find(([f]) => f === i.format)?.[1]}, {ago(i.started_at)}</b><small>{told(i)}</small></span></li>{/each}</ul>
     {/if}
+  </fieldset>
+  <fieldset>
+    <legend>Download your data</legend>
+    <p>Your listening history, your playlists and what you love, in one ZIP file that other music programs and another chorus can read. It holds no music.</p>
+    <button type="button" class="quiet" onclick={() => { notices.attempt(takeAlong(), "Putting your data together…"); }}>Download</button>
   </fieldset>
 </Load>
 

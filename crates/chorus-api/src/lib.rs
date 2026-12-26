@@ -49,6 +49,7 @@ mod mixes;
 pub mod mode;
 mod moves;
 pub mod openapi;
+mod own_data;
 pub mod pairing;
 pub mod per_user;
 pub mod playlists;
@@ -482,6 +483,7 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(sinks::set_lastfm_app))
         .routes(routes!(imports::start, imports::list))
         .routes(routes!(imports::get))
+        .routes(routes!(own_data::own_data))
         .routes(routes!(imports::playlist_dir))
         .routes(routes!(imports::sync_playlist_files))
 }

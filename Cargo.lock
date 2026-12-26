@@ -698,6 +698,7 @@ dependencies = [
  "utoipa-axum",
  "uuid",
  "walkdir",
+ "zip",
 ]
 
 [[package]]

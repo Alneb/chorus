@@ -122,8 +122,14 @@ fn time(said: &str) -> Option<String> {
         Some("am" | "pm") | None => {}
         Some(_) => return None,
     }
+    let at = day_of(date)?.and_hms_opt(hour, minute, second)?;
+    Some(zone_named(zone)?.from_local_datetime(&at).single()?.to_rfc3339())
+}
+
+/// The date in these words, its month by its name or between dots.
+fn day_of(words: &[&str]) -> Option<NaiveDate> {
     let (mut day, mut month, mut year) = (None, None, None);
-    for part in date {
+    for part in words {
         if let [d, m, y] = part.split('.').collect::<Vec<_>>()[..]
             && let (Ok(d), Ok(m), Ok(y)) = (d.parse(), m.parse(), y.parse())
         {
@@ -134,8 +140,7 @@ fn time(said: &str) -> Option<String> {
             month = month.or_else(|| month_named(part));
         }
     }
-    let at = NaiveDate::from_ymd_opt(year?, month?, day?)?.and_hms_opt(hour, minute, second)?;
-    Some(zone_named(zone)?.from_local_datetime(&at).single()?.to_rfc3339())
+    NaiveDate::from_ymd_opt(year?, month?, day?)
 }
 
 /// In English, Spanish, French, German, Italian, Portuguese and Dutch, whole or cut short.

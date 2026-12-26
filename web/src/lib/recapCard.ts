@@ -1,5 +1,6 @@
 // A year or a month of listening as one picture to keep or send [G-228]. Drawn here, in the colours
 // and type of the look one uses: nothing leaves the browser unless the person shares it.
+import { saveFrom } from "./saveFrom";
 import type { Schemas } from "./api/client";
 import { count, span } from "./format";
 
@@ -107,9 +108,6 @@ export async function shareCard(card: Blob, name: string): Promise<void> {
     }
   }
   const at = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = at;
-  link.download = file.name;
-  link.click();
+  saveFrom(at, file.name);
   setTimeout(() => { URL.revokeObjectURL(at); }, 10_000);
 }

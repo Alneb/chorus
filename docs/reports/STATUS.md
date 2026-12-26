@@ -5,7 +5,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md).
 
 ## Schema
 
-76 migrations, 133 tables, 131 in use.
+77 migrations, 133 tables, 131 in use.
 
 | Kept ready, not in use | Waits for |
 |---|---|
@@ -15,7 +15,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md).
 
 ## API
 
-318 operations.
+322 operations.
 
 | Area | Operations | The web calls | Needs no page | Not in the web yet | No test reaches |
 |---|---:|---:|---:|---:|---:|
@@ -25,12 +25,12 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md).
 | connect | 11 | 11 | 0 | 0 | 0 |
 | curation | 53 | 51 | 2 | 0 | 0 |
 | discover | 18 | 17 | 1 | 0 | 0 |
-| imports | 3 | 3 | 0 | 0 | 0 |
+| imports | 4 | 4 | 0 | 0 | 0 |
 | library | 57 | 50 | 7 | 0 | 0 |
 | likes | 3 | 3 | 0 | 0 | 0 |
 | media | 9 | 3 | 6 | 0 | 0 |
 | personal | 29 | 28 | 1 | 0 | 0 |
-| playlists | 28 | 28 | 0 | 0 | 0 |
+| playlists | 31 | 31 | 0 | 0 | 0 |
 | scrobbles | 18 | 18 | 0 | 0 | 0 |
 | sinks | 9 | 9 | 0 | 0 | 0 |
 | sync | 10 | 1 | 9 | 0 | 0 |

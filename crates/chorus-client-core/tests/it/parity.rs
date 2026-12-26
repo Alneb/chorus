@@ -170,6 +170,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("list_recording_playlists", "asked when a song is added to a playlist; only a hint, left out offline"),
     ("playlist_history", "who changed a shared playlist: read live, undo needs the server"),
     ("sink_list", "scrobble sinks: online-only"),
+    ("own_data", "a ZIP to keep elsewhere; the server makes it"),
     ("search", "server ranking; offline search is local and exempt (MIRROR.md question 3)"),
     ("albums", "another order than the mirror's lists; offline `flat` derives it"),
     ("album", "offline `flat` derives it (its loudness needs the server)"),

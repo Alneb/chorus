@@ -103,6 +103,14 @@ step how to get the files from it. Choose them and press **Import**. On Android:
 - An upload may be up to 1 GiB. Larger ones can be imported on the server with
   `chorusd import <service> <user> <files>`.
 
+## Download your data
+Open **Settings → Scrobbling & history** and press **Download** under **Download your data**. On Android: **Settings →
+Download your data**. Guests can do it too.
+
+You get one ZIP with your listening history (in ListenBrainz's format), your playlists (as `.xspf` and `.csv`) and tables
+of the songs, albums and artists you love. It holds no music, and nothing of anybody else. Another chorus takes the whole
+file: **Playlists → New playlist → Import playlists**.
+
 ## Let other apps send plays to chorus
 A phone's or browser's scrobbler can report to chorus what you hear in other apps, and chorus passes it on. First make a
 key: open **Settings → Apps & passwords**, go to **Connect another app**, enter a name, choose **Scrobbler**, and copy the

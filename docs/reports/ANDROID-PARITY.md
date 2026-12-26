@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 84 done, 0 partial, 0 missing, of 84; and 30 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 86 done, 0 partial, 0 missing, of 86; and 30 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (84)
+## Done (86)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -37,7 +37,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Search the stream providers (YouTube Music, YouTube) through the server — `search_streams`
 - Play, love or playlist a stream found by a search (the server gives it a track) — `play_listed`, `place_listed`
 - Upload music from a computer or phone into one's library, with covers and lyrics — `begin_upload`, `send_upload`, `add`
-- Bring what one bought on Bandcamp into one's library — `bandcamp`, `set_bandcamp`, `fetch_purchases`: The account is connected and disconnected on the web: the sign-in is copied from a browser on a computer
+- Bring what one bought on Bandcamp into one's library — `bandcamp`, `signed_in_at_bandcamp`, `connect_bandcamp`, `set_bandcamp`, `disconnect_bandcamp`, `fetch_purchase`
 - Discover home: new releases, artists for you, albums you don't have, albums magazines praise, songs to try, songs to rediscover; "not interested" — `discover`, `dismiss`: An article opens on the web only
 - Open an album or artist in full (every track, missing albums too), find a song's stream, save an album — `far_album`, `far_artist`, `whole_album`, `save_far`
 - Own a streamed song: its file comes into the library — `own`, `own_far`, `ownEvery`, `arriving`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches`
@@ -82,6 +82,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Share a playlist (members by user name) — `members`, `share`, `unshare`
 - Pin a playlist to the top of one's own lists — `pin_playlist`
 - Playlist folders — `folders`, `make_folder`, `rename_folder`, `delete_folder`, `put_in_folder`
+- Bring one's playlists from another service's export, chosen from a list — `playlist_sources`, `look_at_export`, `look_at_playlist_link`, `bring_playlist`
 - Bring back a deleted playlist — `deleted_playlists`, `restore_playlist`
 - Restore a deleted imported playlist — `deleted_playlists`, `restore_playlist`
 - Star an album or artist — `star`
@@ -92,6 +93,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - My scrobble accounts: see them — `scrobblers`
 - Alerts (an account needing credentials) — `alerts`
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`, `send_all_listens`
+- Download my data (history, playlists, what I love) as one ZIP — `own_data`
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 - Edit the library (artist, album, edition, song, copy; move a track) — `correct`
 - What genres a song or an album has, to correct them — `correcting`

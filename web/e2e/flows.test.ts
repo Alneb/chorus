@@ -730,6 +730,15 @@ void test("the mark of a download says each step, fills, and turns when the file
     assert.equal(await page.getByText("YouTube Music").count(), 0, "nor does anything say it streams");
   }));
 
+void test("one's own data is downloaded in one file", () =>
+  flow("own data", DESK, async (page) => {
+    await page.goto("/settings/history");
+    const button = page.locator("fieldset", { hasText: "Download your data" }).getByRole("button", { name: "Download" });
+    const [saved] = await Promise.all([page.waitForEvent("download"), button.click()]);
+    assert.equal(saved.suggestedFilename(), "chorus-data.zip");
+    assert.equal(await saved.failure(), null);
+  }));
+
 void test("the whole history is sent to a connected ListenBrainz, and it says how much and how long", () =>
   flow("send all listens", DESK, async (page) => {
     let waiting: { state: string; count: number }[] = [];
