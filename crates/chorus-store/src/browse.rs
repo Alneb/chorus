@@ -654,8 +654,13 @@ impl Store {
         user: Option<UserId>,
         network: Network,
     ) -> Result<Option<PlaySource>> {
-        let mut conn = self.reader().acquire().await?;
-        let Some(copy) = served_copy(&mut conn, id, user, network).await? else { return Ok(None) };
+        // Given back before the next is taken: when every connection is held by somebody who waits for a second one,
+        // the whole server stands still until they give up, 30 s later (2026-12-26).
+        let copy = {
+            let mut conn = self.reader().acquire().await?;
+            served_copy(&mut conn, id, user, network).await?
+        };
+        let Some(copy) = copy else { return Ok(None) };
         self.copy_source(Id::from_raw(copy)).await
     }
 

@@ -271,3 +271,25 @@ async fn a_file_says_who_streams_the_song_too() {
     tx.commit().await.unwrap();
     assert_eq!(told().await, (Some(ProviderId::YtMusic), Some(ProviderId::YtMusic)));
 }
+
+/// What takes a second connection while it holds one stands still, and everybody else with it, once the rest are taken.
+#[tokio::test]
+async fn one_free_connection_is_enough_to_find_what_plays() {
+    let (store, _dir) = store().await;
+    let (recording, track) = crate::testutil::add_file(&store, &file("Sync/a.opus", "Intro", 1, 128)).await;
+    let uuid: String = sqlx::query_scalar("SELECT uuid FROM recording WHERE id = ?")
+        .bind(recording.raw())
+        .fetch_one(store.reader())
+        .await
+        .unwrap();
+    let mut taken = Vec::new();
+    for _ in 1..crate::StoreOptions::default().readers {
+        taken.push(store.reader().acquire().await.unwrap());
+    }
+    let soon = std::time::Duration::from_secs(5);
+    let plays = tokio::time::timeout(soon, store.best_source(track, None, Network::Any)).await;
+    assert!(plays.expect("it waits for a second connection").unwrap().is_some());
+    let side = store.review_side(chorus_domain::curation::LibraryEntity::Recording, &uuid);
+    let side = tokio::time::timeout(soon, side).await;
+    assert!(side.expect("it waits for a second connection").unwrap().is_some());
+}

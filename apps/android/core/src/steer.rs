@@ -33,13 +33,11 @@ pub fn view(live: &Live) -> Player {
     let controls = now::controls(&snapshot, &connect, live.session.clock.as_ref(), "This phone");
     let away = controls.away;
     let queue = &snapshot.queue;
-    // The other device may be on a song whose queue edit is still on its way here.
-    let track = if away {
-        let on = connect.player.entry;
-        queue.entries().iter().find(|e| Some(e.id) == on).map(|e| e.track)
-    } else {
-        queue.current_track()
-    };
+    // The other device may be on a song whose queue edit is still on its way here: until it comes, the one this queue
+    // stands at. Without any the whole player would go, and with it every way to steer.
+    let there = connect.player.entry.filter(|_| away);
+    let there = there.and_then(|on| queue.entries().iter().find(|e| e.id == on).map(|e| e.track));
+    let track = there.or_else(|| queue.current_track());
     let known = now::sounds(&snapshot) || (away && track.is_some()) || connect.queue != Standing::Checking;
     let on = connect.devices.iter().find(|d| away && Some(d.id) == connect.player.active);
     Player {

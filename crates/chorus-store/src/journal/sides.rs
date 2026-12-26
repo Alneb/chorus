@@ -59,6 +59,8 @@ impl Store {
             // No review asks about genres.
             LibraryEntity::Genre => return Ok(None),
         };
+        // Each side takes a connection of its own.
+        drop(conn);
         let Some(id) = holder else { return Ok(None) };
         match entity {
             LibraryEntity::Recording => self.recording_side(id).await,
