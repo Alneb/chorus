@@ -13,6 +13,7 @@ use std::io::{self, Write};
 use chorus_domain::id::UserId;
 use chorus_domain::like::Feeling;
 use chorus_domain::playlist::EntryHints;
+use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
 use chorus_store::{EntryFacts, ListenRange, Store, StoreError, StoredListen};
 use chrono::{DateTime, Datelike, SecondsFormat};
@@ -148,7 +149,7 @@ fn named(said: &EntryHints, facts: Option<&EntryFacts>) -> EntryHints {
         h.duration_ms = f.duration_ms.or(h.duration_ms);
         h.recording_mbid = h.recording_mbid.or_else(|| f.mbid.clone());
         h.isrc = h.isrc.or_else(|| f.isrc.clone());
-        h.location = h.location.or_else(|| f.stream.as_ref().map(|s| s.location()));
+        h.location = h.location.or_else(|| f.stream.as_ref().map(StreamRef::location));
     }
     h
 }

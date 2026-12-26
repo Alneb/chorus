@@ -417,8 +417,8 @@ mod tests {
     #[test]
     fn playlist_files_come_too_and_other_files_do_not() {
         assert_eq!(names(&alone("Walk.m3u8", "#EXTM3U\n#EXTINF:61,A - One\none.mp3\n")), [("Walk", 1, 0)]);
-        assert!(alone("money.csv", "date,amount\n2024-01-01,3\n").is_empty());
-        assert!(alone("notes.txt", "hello").is_empty());
+        assert_eq!(alone("money.csv", "date,amount\n2024-01-01,3\n"), [] as [Found; 0]);
+        assert_eq!(alone("notes.txt", "hello"), [] as [Found; 0]);
         assert!(alone("broken.json", "{").is_empty());
     }
 

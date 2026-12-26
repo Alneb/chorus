@@ -199,7 +199,7 @@ impl Purchases {
         let owned = match BandcampItemUrl::parse(&sale.shown_at) {
             Ok(page) => {
                 let own = whole.own(&page, sale.user, now);
-                Services::new(&self.0.store).as_seen_by(sale.user, own).await.and_then(|r| r)
+                Box::pin(Services::new(&self.0.store).as_seen_by(sale.user, own)).await.and_then(|r| r)
             }
             Err(_) => Err(ServiceError::NotFound("page")),
         };
