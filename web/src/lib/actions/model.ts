@@ -72,10 +72,9 @@ export interface Can {
 
 /** The parts of a menu, the same everywhere and as in the Kotlin app (ui/Menus.kt `Group`): the usual ones as icons on
  *  top, then what is done often. What is done seldom waits behind one line each, and what can't be taken back is last. */
-type Section = "quick" | "main" | "less" | "more" | "last";
+type Section = "quick" | "main" | "never" | "more" | "last";
 /** The line that opens a part, and from how many actions on it is worth one. */
 export const FOLDED: Partial<Record<Section, { label: string; icon: IconName; from: number }>> = {
-  less: { label: "Less like this…", icon: "less", from: 2 },
   more: { label: "More…", icon: "more", from: 3 },
 };
 interface Spec {
@@ -113,11 +112,10 @@ export const ACTIONS = {
   sharePlaylist: { label: "Share…", icon: "artists", section: "main", asks: true },
   identify: { label: "Say which song it is…", icon: "songs", section: "main", asks: true },
   select: { label: "Pick several", icon: "check", section: "main" },
-  hide: { label: "Never play this unasked", icon: "minus", section: "less", note: "Out of shuffles and radios. It plays when you pick it." },
-  hate: { label: "Hate this song", icon: "hate", section: "less", note: "The same, and ListenBrainz is told." },
-  refuse: { label: "No more of this artist", icon: "noArtist", section: "less", note: "Never suggested, shuffled or in a radio." },
-  refuseArtist: { label: "No more of this artist", icon: "noArtist", section: "less", note: "None of their songs is suggested, shuffled or in a radio." },
+  hide: { label: "Never play this again", icon: "minus", section: "never", note: "Out of shuffles, radios and mixes. It still plays when you pick it." },
+  refuse: { label: "Never play this artist again", icon: "noArtist", section: "never", note: "Not suggested, shuffled or in a radio. They still play when you pick them." },
   goSong: { label: "About this song", icon: "songs", section: "more" },
+  hate: { label: "Hate this song", icon: "hate", section: "more", note: "The opposite of a heart: ListenBrainz is told, and smart playlists leave it out." },
   moveUp: { label: "Move up", icon: "up", section: "more" },
   moveDown: { label: "Move down", icon: "down", section: "more" },
   copySongs: { label: "Copy", icon: "copy", section: "more" },
@@ -149,7 +147,7 @@ export const specOf = (a: Action): Spec => ACTIONS[a];
 /** The menu's order: by section, then as listed in `ACTIONS`. */
 const isAction = (k: string): k is Action => k in ACTIONS;
 const ORDER = Object.keys(ACTIONS).filter(isAction);
-const SECTIONS: readonly Section[] = ["quick", "main", "less", "more", "last"];
+const SECTIONS: readonly Section[] = ["quick", "main", "never", "more", "last"];
 /** A song is loved and an album is played with one press: the first icon of their menus. */
 export const sectionOf = (a: Action, of: Subject["kind"]): Section =>
   (a === "love" && of === "songs") || (a === "play" && of !== "songs") ? "quick" : ACTIONS[a].section;
@@ -182,8 +180,7 @@ function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean):
   if (can.curate) out.push("editTags");
   if (one !== undefined) {
     out.push("mix", "hate", "rate", "hide", "goSong", "goAlbum");
-    if (one.artist_id !== null && one.artist_id !== undefined) out.push("refuseArtist");
-    if (one.artist_id !== null && one.artist_id !== undefined) out.push("goArtist");
+    if (one.artist_id !== null && one.artist_id !== undefined) out.push("refuse", "goArtist");
     if (can.link) out.push("copyLink", ...((one.streamed ?? null) === null ? files(can, "saveFile") : []));
     if (can.curate) out.push("correct");
   }
@@ -207,7 +204,7 @@ function album(a: AlbumRef, can: Can): Action[] {
 }
 
 function artist(can: Can): Action[] {
-  const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "refuse", "rate", "hide", ...files(can, "whichFiles"), "wantNew"];
+  const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "refuse", "rate", ...files(can, "whichFiles"), "wantNew"];
   if (can.ownable) out.push("downloadAll");
   if (can.link) out.push("copyLink");
   if (can.curate) out.push("correct");
@@ -242,6 +239,28 @@ export function subjectName(s: Subject): string {
     case "playlist":
       return s.playlist.name;
   }
+}
+
+/** An artist who can be turned away. A song goes with its main artist, not with a guest on it. */
+export interface Who extends ArtistRef {
+  main: boolean;
+}
+
+/** Whom a menu can turn away: the artist, or everybody on the song. */
+export function whoOf(s: Subject): Who[] {
+  if (s.kind === "artist") return [{ ...s.artist, main: true }];
+  const one = s.kind === "songs" && s.tracks.length === 1 ? s.tracks[0] : undefined;
+  if (one === undefined) return [];
+  if (one.artists !== undefined && one.artists.length > 0) return one.artists.map((a, i) => ({ ...a, main: i === 0 }));
+  return one.artist_id === null || one.artist_id === undefined ? [] : [{ id: one.artist_id, name: one.artist, main: true }];
+}
+
+/** The line that turns something away, or takes that back, and what it does. The same words as in the Kotlin app
+ *  (ui/Menus.kt `awayChoice`). `what`: "this song", an artist's name. */
+export function awayWords(what: string, by: "it" | "them" | "guest", away: boolean): { label: string; note: string } {
+  if (away) return { label: `Play ${what} again`, note: by === "it" ? "Back in shuffles, radios and mixes." : "Back in suggestions, shuffles and radios." };
+  const note = by === "it" ? ACTIONS.hide.note : by === "them" ? ACTIONS.refuse.note : "Goes for their own songs. One they are a guest on, like this, still plays.";
+  return { label: `Never play ${what} again`, note };
 }
 
 /** What can be done with it, in the menu's order. */

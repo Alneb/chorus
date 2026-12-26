@@ -49,6 +49,7 @@
 
   const targetOf = (m: Mark): Target => (m.mark === "like" ? { kind: "recording", id: m.recording } : m.target);
 
+  const [NEVER, AGAIN] = ["Never again:", "Playing again:"];
   function did(m: Mark): string {
     switch (m.mark) {
       case "like":
@@ -59,7 +60,7 @@
         return m.after === null || m.after === undefined ? "Took the rating off" : `Gave ${count(m.after, "star")} to`;
       case "exclusion":
         if (m.scope === "recommendations") return m.on ? "Never suggested again:" : "Suggested again:";
-        return m.on ? "Kept out of shuffle" : "Back in shuffle";
+        return m.on ? NEVER : AGAIN;
     }
   }
 </script>
@@ -73,7 +74,7 @@
         {#if m !== null && m !== undefined}
           <li class:undone={(e.undone_by ?? null) !== null}>
             <small>{day(e.at)}</small>
-            <span class="cut">{r.twin === undefined ? did(m) : m.mark === "exclusion" && m.on ? "No more of" : "Playing again:"}
+            <span class="cut">{r.twin === undefined ? did(m) : m.mark === "exclusion" && m.on ? NEVER : AGAIN}
               <Named it={targetOf(m)} />
             </span>
             {#if (e.undone_by ?? null) === null && (e.undoes ?? null) === null}

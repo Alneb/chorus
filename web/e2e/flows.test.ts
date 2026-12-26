@@ -660,21 +660,35 @@ void test("an artist turned away is on the page of what was learned, and comes b
     assert.ok(who !== undefined);
     await page.goto(`/artist/${who.id}`);
     await page.getByRole("button", { name: "More about The Testers" }).click();
-    await page.getByRole("menuitem", { name: "Less like this…" }).click();
-    // One step in, and out again with the keyboard.
-    await page.getByRole("menuitem", { name: "No more of this artist" }).waitFor();
-    await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("ArrowRight");
-    await page.getByRole("menuitem", { name: "No more of this artist" }).click();
+    await page.getByRole("menuitem", { name: "Never play The Testers again" }).click();
+    await page.getByText("The Testers won’t play again unless you pick them.").waitFor();
     await page.getByRole("link", { name: "History" }).first().click();
     await page.getByRole("link", { name: "What it learned" }).click();
-    await page.getByRole("heading", { name: "Never played unasked" }).waitFor();
-    await page.getByRole("button", { name: "Bring back" }).click();
-    await page.getByRole("heading", { name: "Never played unasked" }).waitFor({ state: "detached" });
+    await page.getByRole("heading", { name: "Never played again" }).waitFor();
+    await page.getByRole("button", { name: "Play again" }).click();
+    await page.getByRole("heading", { name: "Never played again" }).waitFor({ state: "detached" });
     await page.reload();
     await page.getByRole("link", { name: "What it learned" }).waitFor();
     await page.waitForLoadState("networkidle");
-    assert.equal(await page.getByRole("button", { name: "Bring back" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Play again" }).count(), 0);
+  }));
+
+void test("a song's own menu turns its artist away, says so there, and takes it back", () =>
+  flow("never again", DESK, async (page) => {
+    await openAlbum(page, "Lo fi");
+    const choose = async (name: string): Promise<void> => {
+      await page.locator(".song-row").getByRole("button", { name: "More about Tape" }).click();
+      await page.getByRole("menuitem", { name }).click();
+    };
+    await choose("Never play Ana Sample again");
+    await page.getByText("Ana Sample won’t play again unless you pick them.").waitFor();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await choose("Never play Ana Sample again");
+    await choose("Play Ana Sample again");
+    await page.getByText("Ana Sample can play again.").waitFor();
+    await choose("Never play this song again");
+    await page.getByText("Tape won’t play again unless you pick it.").waitFor();
+    await choose("Play this song again");
   }));
 
 /** The words and the filled part of the mark beside the song that plays. */

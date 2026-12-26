@@ -55,8 +55,8 @@
       {#if given !== undefined}
         <li><span>Your {given} of 5 stars</span><button type="button" class="quiet small" onclick={() => { marks.rate(into, given); marks.rate(from, undefined); }}>Move them here</button></li>
       {/if}
-      {#if marks.hidden(from)}
-        <li><span>Kept out of shuffles</span><button type="button" class="quiet small" onclick={() => { marks.hide(into, true); marks.hide(from, false); }}>Move it here</button></li>
+      {#if marks.away(from)}
+        <li><span>Never played again</span><button type="button" class="quiet small" onclick={() => { marks.turnAway(into, true); marks.turnAway(from, false); }}>Move it here</button></li>
       {/if}
       <Load on={changes.playlists} load={() => places(from.id)}>
         {#snippet children(all)}
