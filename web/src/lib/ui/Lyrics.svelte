@@ -18,7 +18,7 @@
   import { menu, type Item } from "./menu.svelte";
   import { onlyTaps } from "./tap";
   import { notices } from "../notices.svelte";
-  import { draft, hiddenTimes, moved, shownTimes, versionName, type Draft } from "../words";
+  import { draft, hiddenTimes, moved, ownLatin, shownTimes, versionName, type Draft } from "../words";
 
   const { track, big = false }: { track: Track; big?: boolean } = $props();
   type Version = Schemas["LyricsDto"];
@@ -151,15 +151,17 @@
         {:else if v.content.type === "instrumental"}
           <p class="none">Instrumental.</p>
         {:else if v.content.type === "plain"}
-          <div class="plain">{#each v.content.lines as line, i (i)}<p>{line}<Latin text={line} line /></p>{/each}</div>
+          {@const latin = ownLatin(all, v)}
+          <div class="plain">{#each v.content.lines as line, i (i)}<p>{line}<Latin text={line} line own={latin?.[i]} /></p>{/each}</div>
         {:else}
           {@const lines = v.content.lines}
+          {@const latin = ownLatin(all, v)}
           {@const starts = lines.map((l) => l.at_ms)}
           {@const on = lineAt(starts, v.offset_ms, player.position)}
           <div bind:this={box} class="timed" {@attach onlyTaps("[data-lyrics]")} {@attach () => { follow(on); }}>
             {#each lines as line, i (i)}
               <button type="button" class:on={i === on} class:past={i < on} aria-current={i === on} onclick={() => { player.seek(lineStart(line.at_ms, v.offset_ms)); }}>
-                {line.text === "" ? "♪" : line.text}<Latin text={line.text} line />
+                {line.text === "" ? "♪" : line.text}<Latin text={line.text} line own={latin?.[i]} />
               </button>
             {/each}
           </div>

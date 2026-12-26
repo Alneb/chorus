@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { draft, hiddenTimes, moved, shownTimes, timed, versionName } from "./words.ts";
+import { draft, hiddenTimes, moved, ownLatin, shownTimes, timed, versionName } from "./words.ts";
 
 void test("how far the lines were moved is said in words", () => {
   assert.deepEqual([0, 500, -1250].map(moved), ["As written", "0.5 s sooner", "1.25 s later"]);
@@ -14,6 +14,17 @@ void test("a version is named by what it is and where it comes from", () => {
 type Content = Parameters<typeof draft>[0] & object;
 const line = (at_ms: number, text: string, words?: { at_ms: number; text: string }[]) => ({ at_ms, text, ...(words === undefined ? {} : { words }) });
 const synced = (...lines: ReturnType<typeof line>[]): Content["content"] => ({ type: "synced", lines });
+
+void test("a song's own romanised version stands under its lines", () => {
+  const plain = (...lines: string[]): Content["content"] => ({ type: "plain", lines });
+  const shown = { kind: "original" as const, content: synced(line(10_000, "夜"), line(20_000, ""), line(30_000, "Oh"), line(40_000, "星")), offset_ms: 0 };
+  const own = (content: Content["content"]) => ownLatin([shown, { kind: "romanised", content, offset_ms: 0 }], shown);
+  const both = ["Yo", "", "", "Hoshi"];
+  assert.deepEqual(own(plain("Yo", "Oh", "Hoshi")), both, "without times, line for line");
+  assert.deepEqual(own(synced(line(5000, "Title"), line(10_200, "Yo"), line(30_000, "Oh"), line(40_000, "Hoshi"))), both, "by their times");
+  assert.equal(own(plain("One", "Two")), undefined, "other lines: no guess");
+  assert.equal(ownLatin([shown], shown), undefined);
+});
 
 void test("words are written without their times, which are kept", () => {
   const d = draft({ content: synced(line(1000, "One"), line(4000, "Too"), line(7000, ""), line(9000, "Three")), offset_ms: 0 });

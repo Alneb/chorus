@@ -692,14 +692,16 @@ fn read_text(abs: &Path) -> Result<String, String> {
     }))
 }
 
-/// A file's embedded lyrics as versions, best first: the original unless the tag names a
-/// language (then still the original: a tag holds the song's own words).
+/// A file's embedded lyrics as versions, best first: the song's own words whatever language
+/// the tag names, unless it says they are romanised (`ja-Latn`).
 fn embedded_versions(found: Vec<crate::rawtags::EmbeddedLyrics>) -> Vec<Version> {
     let mut out: Vec<Version> = found
         .into_iter()
         .filter_map(|e| {
             let language = e.language.as_deref().and_then(Language::parse);
-            Version::from_text(&e.text, LyricsKind::Original, language)
+            let latin = language.as_ref().is_some_and(Language::is_romanised);
+            let kind = if latin { LyricsKind::Romanised } else { LyricsKind::Original };
+            Version::from_text(&e.text, kind, language)
         })
         .collect();
     out.sort_by_key(|v| v.precedence(LyricsSource::Embedded));
