@@ -33,9 +33,9 @@ void test("one song has the full song menu: what is done often first, the rest b
   const got = partsOf(actionsFor(songs([song(1)]), anybody), "songs");
   assert.deepEqual(got.map((p) => [p.section, p.folded, p.actions]), [
     ["quick", false, ["love", "playNext", "enqueue", "addToPlaylist"]],
-    ["main", false, ["rate", "play", "mix", "goAlbum", "goArtist"]],
+    ["main", false, ["rate", "mix", "goSong", "goAlbum", "goArtist"]],
     ["never", false, ["hide", "refuse"]],
-    ["more", true, ["goSong", "copySongs", "copyLink", "saveFile"]],
+    ["more", true, ["play", "copySongs", "copyLink", "saveFile"]],
   ]);
   assert.ok(actionsFor(songs([song(1)]), { ...anybody, hated: true }).includes("hate"), "taken back where it is so");
 });

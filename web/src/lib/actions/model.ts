@@ -101,6 +101,7 @@ export const ACTIONS = {
   mix: { label: "Start radio", icon: "mix", section: "main" },
   pasteSongs: { label: "Paste songs", icon: "paste", section: "main" },
   moveIntoQueue: { label: "Move into your queue", icon: "queue", section: "main" },
+  goSong: { label: "About this song", icon: "songs", section: "main" },
   goAlbum: { label: "Go to the album", icon: "albums", section: "main" },
   goArtist: { label: "Go to the artist", icon: "artists", section: "main" },
   keepHere: { label: "Download to this device", icon: "keep", section: "main" },
@@ -116,7 +117,6 @@ export const ACTIONS = {
   select: { label: "Pick several", icon: "check", section: "more" },
   hide: { label: "Never play this again", icon: "minus", section: "never" },
   refuse: { label: "Never play this artist again", icon: "noArtist", section: "never" },
-  goSong: { label: "About this song", icon: "songs", section: "more" },
   // One star hates a song; here it is only taken back.
   hate: { label: "No longer hated", icon: "hate", section: "more" },
   moveUp: { label: "Move up", icon: "up", section: "more" },
@@ -278,8 +278,10 @@ export function actionsFor(s: Subject, can: Can): Action[] {
 
 /** The menu in its parts, the empty ones left out; `folded`: behind the line of that part (`FOLDED`). */
 export function partsOf(list: readonly Action[], of: Subject["kind"]): { section: Section; actions: Action[]; folded: boolean }[] {
+  // One song plays with a press on it.
+  const one = list.includes("goSong");
   return SECTIONS.flatMap((section) => {
-    const actions = list.filter((a) => sectionOf(a, of) === section);
+    const actions = list.filter((a) => (a === "play" && one ? "more" : sectionOf(a, of)) === section);
     const from = FOLDED[section]?.from;
     return actions.length === 0 ? [] : [{ section, actions, folded: from !== undefined && actions.length >= from }];
   });

@@ -266,6 +266,12 @@ function turnAway(t: Target, name: string, on: boolean): void {
 }
 const turnedAway = (t: Target, name: string) => (): void => { turnAway(t, name, !marks.away(t)); };
 
+/** To the artist of a song by one; of a song by several, the line that asks which one. */
+function artistItem(s: Subject): Item | undefined {
+  const lines = whoOf(s).map((who): Item => ({ label: who.name, icon: "artists", act: () => { router.go({ page: "artist", id: who.id }); } }));
+  return lines.length < 2 ? undefined : { label: "Go to one of its artists…", note: lines.map((l) => l.label).join(", "), icon: "artists", opens: lines, act: () => undefined };
+}
+
 /** An artist's line; of a song by several, the line that asks which one. */
 function refuseItem(s: Subject): Item {
   const lines = whoOf(s).map((who): Item => {
@@ -575,6 +581,8 @@ function noteOf(a: Action, s: Subject): string | undefined {
 export function itemsFor(s: Subject, e: MouseEvent, of: Target | undefined): Item[] {
   const item = (a: Action): Item => {
     if (a === "refuse") return refuseItem(s);
+    const several = a === "goArtist" ? artistItem(s) : undefined;
+    if (several !== undefined) return several;
     const spec = specOf(a);
     const on = checked(a, s, of);
     const { label: says, note } = a === "hide" ? awayWords(s.kind === "album" ? "this album" : "this song", "it", of !== undefined && marks.away(of)) : { label: label(a, s), note: noteOf(a, s) };

@@ -29,6 +29,8 @@ are missing from it stand in their places and play as streams.
 **A song's own page** opens with **About this song** in its menu. It lists the credits, the albums the song is on, other
 versions, and the files it can play from.
 
+**To see an artist's page**, choose **Go to the artist** there. A song by several artists asks which one.
+
 ## The menu of a song, album or artist
 Right-click it, or press the button with three dots. On a phone, use that button. The main actions are:
 

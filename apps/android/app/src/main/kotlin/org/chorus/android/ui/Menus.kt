@@ -105,15 +105,15 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { ask(Question.Which(song.title, place)) },
     starsChoice(song.stars.toInt()) { model.rate(place, it) },
     Choice(Glyph.MIX, "Start radio", group = Group.MAIN) { model.radio(place) },
+    Choice(Glyph.SONGS, "About this song", group = Group.MAIN) { nav.go(Screen.Aside(Side.DETAILS, song.id)) },
     song.albumId?.let { id -> Choice(Glyph.ALBUMS, "Go to the album", note = song.album, group = Group.MAIN) { nav.open(Place.Album(id)) } },
-    model.core.artistOf(song.id)?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", note = song.artist, group = Group.MAIN) { nav.open(Place.Artist(id)) } },
+    toArtist(song, model, nav, open),
     keepChoice(song, model),
     ownChoice(listOf(song)) { model.own(place) },
     Choice(Glyph.SHARE, "Share", group = Group.MORE) { model.tell(song.id) },
     Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(song) },
     awayChoice("this song", Away.IT, song.hidden) { model.turnAway(place, !song.hidden, song.title) },
     artistChoice(song, model, open),
-    Choice(Glyph.SONGS, "About this song", group = Group.MORE) { nav.go(Screen.Aside(Side.DETAILS, song.id)) },
     // One star hates a song; here it is only taken back.
     if (song.hated) Choice(Glyph.HATE, "No longer hated", fill = true, group = Group.MORE) { model.hate(song) } else null,
     linkChoice(To.Here(place), model),
@@ -137,6 +137,16 @@ fun awayChoice(what: String, of: Away, away: Boolean, act: () -> Unit) = Choice(
   group = Group.NEVER,
   act = act,
 )
+
+/** To the artist of a song by one; of a song by several, the line that asks which one. */
+private fun toArtist(song: Song, model: Model, nav: Nav, open: (List<Choice>) -> Unit): Choice? {
+  val all = model.core.credited(song.id)
+  if (all.size < 2) return model.core.artistOf(song.id)?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", note = song.artist, group = Group.MAIN) { nav.open(Place.Artist(id)) } }
+  // A guest on the song may have no page here: then the server's.
+  fun go(id: String, name: String) = if (model.core.page(Place.Artist(id)) != null) nav.open(Place.Artist(id)) else nav.go(Screen.Far(false, "name:$name"))
+  val lines = all.map { a -> Choice(Glyph.ARTISTS, a.name, group = Group.MAIN) { go(a.id, a.name) } }
+  return Choice(Glyph.ARTISTS, "Go to one of its artists…", note = all.joinToString(", ") { it.name }, group = Group.MAIN) { open(lines) }
+}
 
 /** The line of a song's artist; of a song by several, the line that asks which one. */
 private fun artistChoice(song: Song, model: Model, open: (List<Choice>) -> Unit): Choice? {
