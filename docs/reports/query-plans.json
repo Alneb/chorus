@@ -491,14 +491,6 @@
   ],
   "query": "SELECT seq AS \"seq!: i64\" FROM change WHERE entity IN ('artist', 'release', 'recording', 'assets') ORDER BY seq DESC LIMIT 1"
  },
- "74efb4b4f0a6": {
-  "plan": [
-   "scan track",
-   "scan track by an index",
-   "sort"
-  ],
-  "query": "SELECT tg.genre_id AS \"genre!: i64\", t.uuid AS \"uid!: String\" FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0 JOIN track t ON t.id = tg.track_id JOIN medium m ON m.id = t.medium_id JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1 JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1 WHERE EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) GROUP BY tg.genre_id, t.id ORDER BY tg.genre_id, t.release_id, m.position, t.position IS NULL, t.position, t.id"
- },
  "797086e13570": {
   "plan": [
    "scan copy"
@@ -725,14 +717,6 @@
    "sort"
   ],
   "query": "SELECT id AS \"id!: i64\", uuid, user_id, protocol, base_url FROM scrobble_account WHERE user_id = ? AND enabled = 1 ORDER BY id"
- },
- "b159f29714e4": {
-  "plan": [
-   "scan track",
-   "scan track by an index",
-   "sort"
-  ],
-  "query": "SELECT tg.genre_id AS \"genre!: i64\", r.uuid AS \"uid!: String\" FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0 JOIN track t ON t.id = tg.track_id JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1 JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 GROUP BY tg.genre_id, r.id ORDER BY tg.genre_id, ifnull(ra.sorts_as, ra.text) COLLATE NOCASE, r.id"
  },
  "b45a3319dc80": {
   "plan": [

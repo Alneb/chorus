@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use chorus_domain::entity::{Genre, Recording, ReleaseGroup};
 use chorus_domain::genre::{GenreKey, TagSource, genre_weight, split_genres, takes_any_word};
-use chorus_domain::id::{Id, ReleaseUid, TrackUid, Uid};
+use chorus_domain::id::{Id, Uid};
 use chorus_domain::time::UnixMs;
 use chorus_metadata::model::{EntityKind, FieldId, RecordKind, RecordRef, Share, Source};
 use sqlx::Row;
@@ -313,17 +313,8 @@ impl Store {
         Ok((names, false))
     }
 
-    /// Every genre some song here has, by name. Hidden genres and hidden songs are left out.
-    pub async fn genres(&self) -> Result<Vec<GenreRow>> {
-        self.genres_that(false).await
-    }
-
     /// The genres somebody hid, that some song here has.
     pub async fn hidden_genres(&self) -> Result<Vec<GenreRow>> {
-        self.genres_that(true).await
-    }
-
-    async fn genres_that(&self, hidden: bool) -> Result<Vec<GenreRow>> {
         let rows: Vec<(i64, String, String, i64, i64)> = sqlx::query_as(
             "SELECT g.id, g.uuid, g.name, COUNT(DISTINCT t.recording_id || ' ' || r.release_group_id), COUNT(DISTINCT t.release_id)
                FROM genre g
@@ -331,11 +322,10 @@ impl Store {
                JOIN track t ON t.id = tg.track_id
                JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1
                JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
-               WHERE g.hidden = ?
+               WHERE g.hidden = 1
                  AND EXISTS (SELECT 1 FROM track_copy p WHERE p.track_id = t.id AND p.playable = 1)
                GROUP BY g.id ORDER BY g.name COLLATE NOCASE, g.id",
         )
-        .bind(hidden)
         .fetch_all(self.reader())
         .await?;
         rows.into_iter()
@@ -344,42 +334,6 @@ impl Store {
                 Ok(GenreRow { id, uid, name, songs: u32_of(songs), albums: u32_of(albums) })
             })
             .collect()
-    }
-
-    /// Every genre's playable songs, in the order of [`Self::genre_tracks`].
-    pub async fn songs_by_genre(&self) -> Result<Vec<(Id<Genre>, TrackUid)>> {
-        let rows = sqlx::query!(
-            r#"SELECT tg.genre_id AS "genre!: i64", t.uuid AS "uid!: String"
-               FROM track_genre tg
-               JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
-               JOIN track t ON t.id = tg.track_id
-               JOIN medium m ON m.id = t.medium_id
-               JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1
-               JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
-               WHERE EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1)
-               GROUP BY tg.genre_id, t.id
-               ORDER BY tg.genre_id, t.release_id, m.position, t.position IS NULL, t.position, t.id"#
-        )
-        .fetch_all(self.reader())
-        .await?;
-        rows.into_iter().map(|r| Ok((Id::from_raw(r.genre), uid_of("track", r.uid)?))).collect()
-    }
-
-    /// Every genre's albums, in the order of [`Self::genre_albums`].
-    pub async fn albums_by_genre(&self) -> Result<Vec<(Id<Genre>, ReleaseUid)>> {
-        let rows = sqlx::query!(
-            r#"SELECT tg.genre_id AS "genre!: i64", r.uuid AS "uid!: String"
-               FROM track_genre tg
-               JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
-               JOIN track t ON t.id = tg.track_id
-               JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
-               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
-               GROUP BY tg.genre_id, r.id
-               ORDER BY tg.genre_id, ifnull(ra.sorts_as, ra.text) COLLATE NOCASE, r.id"#
-        )
-        .fetch_all(self.reader())
-        .await?;
-        rows.into_iter().map(|r| Ok((Id::from_raw(r.genre), uid_of("release", r.uid)?))).collect()
     }
 
     /// The genre a person means by `name`, in any spelling of it.
