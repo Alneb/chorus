@@ -81,7 +81,7 @@ fun SettingsScreen() {
         Goes("Your devices", "This one is ${account.device}. Opens in the browser.") { model.webPage(pages, "settings/apps") }
         Goes("Server access", "Login page and custom headers") { nav.go(Screen.Aside(Side.GATE)) }
         Does("Sign out") {
-          menus.ask(Question.Sure("Sign out?", "The server forgets this phone. Music you downloaded stays in the app, and is there again when you sign in as ${account.user}.", "Sign out") { model.signOut() })
+          menus.ask(Question.Sure("Sign out?", "The server forgets this phone. ${if (downloadsFolder() == null) "Music you downloaded stays in the app" else "Music you downloaded stays in the phone’s music folder"}, and is here again when you sign in as ${account.user}.", "Sign out") { model.signOut() })
         }
       }
     }

@@ -43,7 +43,7 @@ files: `Cargo.lock`, `apps/*/Cargo.lock`, `web/package-lock.json` and `extract/u
 | [tempfile](https://github.com/Stebalien/tempfile) | MIT OR Apache-2.0 | Temporary upload folders |
 | [zip](https://github.com/zip-rs/zip2) | MIT | Reading export archives |
 | [httpdate](https://github.com/pyfisch/httpdate), [chrono](https://github.com/chronotope/chrono) | MIT OR Apache-2.0 | Dates of outside services |
-| [lofty](https://github.com/Serial-ATA/lofty-rs) | MIT OR Apache-2.0 | Reading and writing tags, lyrics and embedded pictures |
+| [lofty](https://github.com/Serial-ATA/lofty-rs) | MIT OR Apache-2.0 | Reading and writing tags, lyrics and embedded pictures, on the server and in the apps |
 | [image](https://github.com/image-rs/image) | MIT OR Apache-2.0 | Covers and thumbnails |
 | [notify](https://github.com/notify-rs/notify) | CC0-1.0 | Watching the library folders |
 | [xspf](https://crates.io/crates/xspf) | MIT | XSPF playlists |
@@ -61,6 +61,7 @@ files: `Cargo.lock`, `apps/*/Cargo.lock`, `web/package-lock.json` and `extract/u
 
 | Project | Licence | Used for |
 |---|---|---|
+| [ogg](https://github.com/RustAudio/ogg) | BSD-3-Clause | Putting the Opus of a stream into a plain `.opus` file |
 | [symphonia](https://github.com/pdeljanov/Symphonia), unmodified | MPL-2.0 | Demuxing and decoding |
 | [symphonia-adapter-libopus](https://github.com/aschey/symphonia-adapters) | MIT OR Apache-2.0 | Opus in symphonia |
 | [libopus](https://opus-codec.org/), built through [opusic-sys](https://github.com/DoumanAsh/opusic-sys) | BSD-3-Clause | Opus decoding |

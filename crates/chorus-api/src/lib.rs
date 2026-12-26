@@ -51,6 +51,7 @@ pub mod mode;
 mod moves;
 pub mod openapi;
 mod own_data;
+mod own_songs;
 pub mod pairing;
 pub mod per_user;
 pub mod playlists;
@@ -448,6 +449,7 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(discs::discs))
         .routes(routes!(discs::copy_disc_again))
         .routes(routes!(discs::look))
+        .routes(routes!(own_songs::own_songs))
         .routes(routes!(discs::copy))
         .routes(routes!(discs::copy_song))
         .routes(routes!(uploads::begin))

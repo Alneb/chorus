@@ -28,7 +28,7 @@ async fn search_pages_covers_and_settings() {
             gate: None,
         },
     };
-    let opts = Options { audio: Audio::None, connect: false, data_dir: data.path().to_owned() };
+    let opts = Options { audio: Audio::None, connect: false, data_dir: data.path().to_owned(), music_dir: None };
     let (session, streams) = session::start(&account, &opts).await.unwrap();
     let mut sync = streams.sync.clone();
     tokio::time::timeout(Duration::from_secs(10), sync.wait_for(SyncView::synced)).await.unwrap().unwrap();

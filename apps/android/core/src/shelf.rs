@@ -424,7 +424,15 @@ impl Shelf {
     }
 
     pub fn songs(&self, how: &Sorting, at: Where) -> Vec<Song> {
-        let all: Vec<_> = self.songs_at(at).iter().filter_map(|t| self.library.track(*t)).collect();
+        // Files of the phone the library has no song of: no album of it leads to them.
+        let strange: Vec<_> = if at == Where::Phone {
+            let here = self.strangers.values().filter(|t| self.here.contains(&t.id));
+            here.filter(|t| self.library.track(t.id).is_none()).map(|t| self.library.outsider(t)).collect()
+        } else {
+            Vec::new()
+        };
+        let ours = self.songs_at(at);
+        let all: Vec<_> = ours.iter().filter_map(|t| self.library.track(*t)).chain(&strange).collect();
         let keys = |t: &&library::Track| {
             let stars = self.marks.ratings.get(&TargetRef::Recording(t.recording));
             Keys { rating: stars.map(|s| i64::from(s.get())), ..Keys::of_track(t, &self.library) }

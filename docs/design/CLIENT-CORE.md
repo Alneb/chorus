@@ -323,6 +323,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `admin_overview` | `GET /api/admin/overview` | online | `admin_overview` (SERVER-PAGE.md) |
 | `admin_storage` | `GET /api/admin/storage` | online | `admin_storage` |
 | `look_at_disc` | `POST /api/discs/look` | online | `look_at_disc` |
+| `own_songs` | `POST /api/own-songs` | online | `own_songs` |
 | `copy_disc` | `POST /api/discs/copies` | online | `copy_disc` (`disc_copy` reads and sends) |
 | `copy_disc_song` | `POST /api/discs/copies/{id}/songs/{number}` | online | `copy_disc_song` |
 | `begin_upload` | `POST /api/uploads` | online | `begin_upload` |

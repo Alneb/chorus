@@ -6,7 +6,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::change::Change;
 use chorus_domain::credit::AliasSource;
 use chorus_domain::entity::Track;
-use chorus_domain::id::Id;
+use chorus_domain::id::{Id, RecordingUid, TrackUid};
 use chorus_domain::time::DurationMs;
 
 use crate::library::{TagFacts, public_id, release_key};
@@ -79,6 +79,67 @@ impl WriteTx {
             self.record(Change::Assets { recording });
         }
         Ok(())
+    }
+
+    /// The song placed at `disc_id` is known by these ids too, which a device gave it before the server heard of it.
+    /// As for a merged row's: whatever names them finds the song.
+    pub async fn also_known(&mut self, disc_id: &str, track: TrackUid, recording: RecordingUid) -> Result<()> {
+        let placed: Option<(i64, i64)> = sqlx::query_as(
+            "SELECT t.id, t.recording_id FROM copy c JOIN track t ON t.id = c.track_id
+             WHERE c.kind = 'cd' AND c.provider = 'cd' AND c.provider_ref = ?",
+        )
+        .bind(at(disc_id, 1))
+        .fetch_optional(self.conn())
+        .await?;
+        let Some((to_track, to_recording)) = placed else { return Ok(()) };
+        for (entity, uid, to) in
+            [("track", track.to_string(), to_track), ("recording", recording.to_string(), to_recording)]
+        {
+            let leads: Option<i64> = sqlx::query_scalar("SELECT new_id FROM redirect WHERE old_uuid = ?")
+                .bind(&uid)
+                .fetch_optional(self.conn())
+                .await?;
+            if leads == Some(to) {
+                continue;
+            }
+            let event = self.own_songs_event().await?;
+            // No row was ever merged here, so its number is one no row can have (`WriteTx::clear_redirects_of`).
+            sqlx::query(
+                "INSERT INTO redirect (entity, old_id, new_id, old_uuid, event_id)
+                 VALUES (?, min(0, (SELECT coalesce(min(old_id), 0) FROM redirect)) - 1, ?, ?, ?)
+                 ON CONFLICT (old_uuid) DO UPDATE SET new_id = excluded.new_id",
+            )
+            .bind(entity)
+            .bind(to)
+            .bind(uid)
+            .bind(event)
+            .execute(self.conn())
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// The one event all of [`Self::also_known`]'s redirects belong to; no journal shows it.
+    async fn own_songs_event(&mut self) -> Result<i64> {
+        const WHAT: &str = r#"{"own_songs":true}"#;
+        let known: Option<i64> = sqlx::query_scalar(
+            "SELECT id FROM event WHERE actor = 'auto' AND kind = 'copy_add' AND payload = ? LIMIT 1",
+        )
+        .bind(WHAT)
+        .fetch_optional(self.conn())
+        .await?;
+        if let Some(id) = known {
+            return Ok(id);
+        }
+        let now = self.now().0;
+        Ok(sqlx::query_scalar(
+            "INSERT INTO event (uuid, at, actor, kind, payload) VALUES (?, ?, 'auto', 'copy_add', ?) RETURNING id",
+        )
+        .bind(public_id())
+        .bind(now)
+        .bind(WHAT)
+        .fetch_one(self.conn())
+        .await?)
     }
 }
 

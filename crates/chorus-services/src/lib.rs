@@ -45,6 +45,7 @@ pub mod metadata;
 pub mod model;
 pub mod official;
 pub mod own_data;
+pub mod own_songs;
 pub mod per_user;
 pub mod playback;
 pub mod playlist_files;

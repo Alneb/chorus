@@ -55,6 +55,7 @@ mod marks;
 mod mine;
 mod news;
 mod orders;
+mod own_music;
 mod page_link;
 mod past;
 mod playlists;

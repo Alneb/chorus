@@ -22,6 +22,7 @@ pub(super) async fn call_what_is_sent(api: &Api, seen: &mut Seen) {
     let songs = json!([{"start": 0, "audio": true}, {"start": 9000, "audio": true}]);
     let disc = de(json!({"first": 1, "tracks": songs, "end": 20_000}));
     seen.note(&api.look_at_disc(&disc).await);
+    seen.note(&api.own_songs(Vec::new()).await);
     let copy = api.copy_disc(&chorus_wire::discs::DiscCopyIn { disc, drive: String::new() }).await;
     seen.note(&copy);
     seen.note(&api.copy_disc_song(copy.unwrap().id, 1, 0, 0, vec![0; chorus_wire::discs::SECTOR]).await);

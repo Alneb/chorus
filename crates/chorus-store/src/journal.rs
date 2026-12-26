@@ -244,6 +244,8 @@ WITH ev AS (
     FROM event e
     -- A user's own marks are their private journal (mark.rs), never the library's.
     WHERE e.kind NOT IN ('mark', 'setting', 'playlist')
+      -- What the names of people's own songs hang on (`WriteTx::also_known`): nothing that happened.
+      AND json_extract(e.payload, '$.own_songs') IS NULL
 )
 SELECT ev.id, ev.uuid, ev.at, ev.actor, ev.kind, ev.ent, ev.evidence, ev.confidence, ev.scorer,
        ev.undo IS NOT NULL AND ev.undone_by IS NULL AS undoable,

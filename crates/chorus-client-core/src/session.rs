@@ -41,6 +41,8 @@ use crate::mirror::moved::take_over;
 use crate::mirror::{Mirror, MirrorError};
 use crate::offline::{self, LocalFirst, Offline};
 use crate::outbox::Outbox;
+use crate::own_files::strangers::Introducing;
+use crate::own_files::{self, OwnFiles, OwnSongs};
 use crate::player::{self, Command, PlayerError, PlayerHandle, PlayerParts, ServerSource, Snapshot};
 use crate::playing::new_seed;
 use crate::reads::Reads as _;
@@ -92,6 +94,8 @@ pub struct Options {
     pub connect: bool,
     /// The user's data dir (`~/.local/share`); the mirror goes below it ([`mirror_path`]).
     pub data_dir: PathBuf,
+    /// Where songs somebody chose to keep go as plain files with tags; `None`: they stay beside the mirror.
+    pub music_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Error)]
@@ -134,6 +138,8 @@ pub struct Session {
     look_ups: LookUps,
     /// Music kept on this device (`<mirror dir>/files`).
     pub offline: Offline,
+    /// The person's own files in a folder of this device.
+    pub own_files: OwnFiles,
     pushes: broadcast::Sender<Push>,
     /// Finds out whether the server can be reached, as long as the session lives.
     _watch: Arc<Watch>,
@@ -178,6 +184,12 @@ fn offline_mark(mirror: &Path) -> PathBuf {
     mirror.with_file_name("offline-mode")
 }
 
+async fn open_mirror(path: &Path, api: &Api, account: &Account) -> Result<Mirror, SessionError> {
+    take_over(path, api, &account.server).await;
+    let opened = Mirror::open(path, &account.server, account.stored.user.as_str()).await;
+    opened.map_err(|source| SessionError::Mirror { path: path.to_owned(), source })
+}
+
 /// Start everything for `account`.
 pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Streams), SessionError> {
     let user = account.stored.user.as_str();
@@ -186,12 +198,9 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     if offline_mark(&path).exists() {
         api.line().rest(true);
     }
-    take_over(&path, &api, &account.server).await;
-    let mirror = Mirror::open(&path, &account.server, user)
-        .await
-        .map_err(|source| SessionError::Mirror { path: path.clone(), source })?;
+    let mirror = open_mirror(&path, &api, account).await?;
     let client = Client::new(api.clone(), mirror.clone());
-    let kept = kept_beside(&path, &api, &mirror);
+    let kept = kept_beside(&path, &api, &mirror, opts.music_dir.clone());
     let (covers, lyrics) = (kept.covers.clone(), kept.lyrics.clone());
     let outbox = Outbox::new(mirror.clone());
     outbox.spawn_flusher(api.clone());
@@ -200,7 +209,8 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     let (backend, backend_events, audio, sound) = open_audio(opts.audio, &clock);
     let copy_choice = player::CopyChoice::default();
     let server_source = ServerSource::with_choice(api.clone(), copy_choice.clone()).looking_up(kept.look_ups.clone());
-    let source = LocalFirst::new(mirror.clone(), kept.files.clone(), copy_choice.clone(), server_source);
+    let source =
+        LocalFirst::new(mirror.clone(), kept.files.clone(), copy_choice.clone(), kept.own.clone(), server_source);
     let in_drive = source.in_drive.clone();
     info!(%audio, server = %account.server, %user, "session starting");
     let (player, snapshots, _actor) = player::spawn(PlayerParts {
@@ -209,7 +219,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         source: Arc::new(source),
         sink: Arc::new(outbox),
         clock: clock.clone(),
-        queue_remote: Some(Arc::new(api.clone())),
+        queue_remote: Some(Arc::new(Introducing { api: api.clone(), mirror: mirror.clone() })),
         pending: Some(Arc::new(mirror.clone())),
     });
     // Before anybody can press play: on an empty queue nothing would come of it.
@@ -231,7 +241,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     let (sync_tx, sync) = watch::channel(SyncView::default());
     tokio::spawn(sync_loop(client.clone(), player.clone(), snapshots.clone(), restored, sync_wake.clone(), sync_tx));
     let feeds = offline::Feeds { snapshots: snapshots.clone(), sync: sync.clone() };
-    let offline = offline::spawn(kept, feeds);
+    let (offline, own_files) = files_here(kept, feeds, &path, opts.music_dir.clone());
     let (problems_tx, problems) = unbounded_channel();
     let commands = command_port(player.clone(), problems_tx);
     let session = Session {
@@ -254,22 +264,38 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         in_drive,
         look_ups,
         offline,
+        own_files,
         pushes,
         _watch: Arc::new(watch),
     };
     Ok((session, Streams { snapshots, connect: connect_rx, sync, problems, _connect_off: connect_off }))
 }
 
+/// What keeps songs on this device, and what plays those that were on it before. `not`: the folder downloads go to.
+fn files_here(kept: offline::Parts, feeds: offline::Feeds, mirror: &Path, not: Option<PathBuf>) -> (Offline, OwnFiles) {
+    let (api, songs, sync) = (kept.api.clone(), kept.own.clone(), feeds.sync.clone());
+    let (dir, own_mirror) = (mirror.parent().unwrap_or(mirror).to_owned(), kept.mirror.clone());
+    let offline = offline::spawn(kept, feeds);
+    let own = own_files::Parts { api, mirror: own_mirror, dir, not, songs, sync, offline: offline.clone() };
+    (offline, own_files::spawn(own))
+}
+
+/// `chorus` in the person's own music folder (`~/Music`), where this system has one.
+pub fn music_dir() -> Option<PathBuf> {
+    dirs::audio_dir().map(|music| music.join("chorus"))
+}
+
 /// What is kept on this device beside the mirror at `path`, each in a folder of its own.
-fn kept_beside(path: &Path, api: &Api, mirror: &Mirror) -> offline::Parts {
+fn kept_beside(path: &Path, api: &Api, mirror: &Mirror, music: Option<PathBuf>) -> offline::Parts {
     let folder = |name: &str| path.parent().unwrap_or(path).join(name);
     offline::Parts {
         api: api.clone(),
         mirror: mirror.clone(),
-        files: offline::Files::new(folder("files")),
+        files: offline::Files::new(folder("files")).shelved_in(music),
         covers: Covers::new(api.clone(), folder("covers")),
         lyrics: LyricsStore::new(api.clone(), folder("lyrics")),
         look_ups: LookUps::new(),
+        own: OwnSongs::default(),
     }
 }
 

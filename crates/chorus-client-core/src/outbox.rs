@@ -21,6 +21,7 @@ use tracing::{info, warn};
 
 use crate::api::{Admission, Api, Failure};
 use crate::mirror::{Mirror, MirrorError};
+use crate::own_files::strangers::introduce;
 
 /// Events per request (the server takes up to 10,000, and 1,000 per play).
 pub const BATCH: u32 = 500;
@@ -232,6 +233,10 @@ impl Outbox {
                 read => read?,
             };
             if batch.is_empty() {
+                return Ok(done.ended());
+            }
+            if let Err(f) = introduce(api, &self.mirror, batch.iter().map(|e| e.track)).await {
+                done.failure = Some(f);
                 return Ok(done.ended());
             }
             match api.post_plays(&batch).await {

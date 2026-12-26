@@ -7,7 +7,7 @@ use chorus_wire::sync::KeptIn;
 use sqlx::Row;
 
 use super::{Mirror, MirrorError, Result, uid};
-use crate::offline::{OfflineFile, OfflineSettings, Pin, PinKind, as_opus};
+use crate::offline::{OfflineFile, OfflineSettings, Pin, PinKind, Shelved, as_opus};
 
 fn size(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
@@ -87,16 +87,17 @@ impl Mirror {
     }
 
     pub async fn offline_files(&self) -> Result<Vec<OfflineFile>> {
-        let rows =
-            sqlx::query("SELECT track, bytes, quality, pinned, duration_ms, skips, sound, used_at FROM offline_file")
-                .fetch_all(&self.pool)
-                .await?;
+        let rows = sqlx::query(
+            "SELECT track, bytes, quality, pinned, duration_ms, skips, sound, used_at, shelf, told FROM offline_file",
+        )
+        .fetch_all(&self.pool)
+        .await?;
         rows.iter().map(file_of).collect()
     }
 
     pub async fn offline_file(&self, track: TrackUid) -> Result<Option<OfflineFile>> {
         sqlx::query(
-            "SELECT track, bytes, quality, pinned, duration_ms, skips, sound, used_at FROM offline_file WHERE track = ?",
+            "SELECT track, bytes, quality, pinned, duration_ms, skips, sound, used_at, shelf, told FROM offline_file WHERE track = ?",
         )
         .bind(track.to_string())
         .fetch_optional(&self.pool)
@@ -111,9 +112,10 @@ impl Mirror {
         let json = |e: serde_json::Error| MirrorError::Corrupt(e.to_string());
         let skips = serde_json::to_string(&f.skips).map_err(json)?;
         let sound = serde_json::to_string(&f.sound).map_err(json)?;
+        let (lies_at, told) = f.shelved.as_ref().map(shelf_row).transpose()?.unzip();
         sqlx::query(
-            "INSERT OR REPLACE INTO offline_file (track, bytes, quality, pinned, duration_ms, skips, sound, used_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO offline_file (track, bytes, quality, pinned, duration_ms, skips, sound, used_at, shelf, told)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(f.track.to_string())
         .bind(size(f.bytes))
@@ -123,8 +125,23 @@ impl Mirror {
         .bind(skips)
         .bind(sound)
         .bind(now())
+        .bind(lies_at)
+        .bind(told)
         .execute(&*self.writing().await)
         .await?;
+        Ok(())
+    }
+
+    /// The file lies in the person's folder now, or says something else there.
+    pub async fn shelve_offline_file(&self, track: TrackUid, bytes: u64, s: &Shelved) -> Result<()> {
+        let (lies_at, told) = shelf_row(s)?;
+        sqlx::query("UPDATE offline_file SET bytes = ?, shelf = ?, told = ? WHERE track = ?")
+            .bind(size(bytes))
+            .bind(lies_at)
+            .bind(told)
+            .bind(track.to_string())
+            .execute(&*self.writing().await)
+            .await?;
         Ok(())
     }
 
@@ -182,10 +199,21 @@ fn quality(s: &str) -> Result<Quality> {
     Quality::parse(s).ok_or_else(|| MirrorError::Corrupt(format!("offline quality {s:?}")))
 }
 
+/// The two columns of a file in the person's folder.
+fn shelf_row(s: &Shelved) -> Result<(String, String)> {
+    let at = s.at.to_str().ok_or_else(|| MirrorError::Corrupt(format!("not a name in Unicode: {}", s.at.display())))?;
+    let told = serde_json::to_string(&s.told).map_err(|e| MirrorError::Corrupt(e.to_string()))?;
+    Ok((at.to_owned(), told))
+}
+
 fn file_of(r: &sqlx::sqlite::SqliteRow) -> Result<OfflineFile> {
     let corrupt = |e: serde_json::Error| MirrorError::Corrupt(format!("offline_file: {e}"));
     let skips: Vec<SkipDto> = serde_json::from_str(r.try_get(5)?).map_err(corrupt)?;
     let sound = serde_json::from_str(r.try_get(6)?).map_err(corrupt)?;
+    let shelved = match (r.try_get::<Option<String>, _>(8)?, r.try_get::<Option<&str>, _>(9)?) {
+        (Some(at), Some(told)) => Some(Shelved { at: at.into(), told: serde_json::from_str(told).map_err(corrupt)? }),
+        _ => None,
+    };
     Ok(OfflineFile {
         track: uid(r.try_get(0)?)?,
         bytes: u64::try_from(r.try_get::<i64, _>(1)?).unwrap_or(0),
@@ -195,5 +223,6 @@ fn file_of(r: &sqlx::sqlite::SqliteRow) -> Result<OfflineFile> {
         skips,
         sound,
         used_at: r.try_get(7)?,
+        shelved,
     })
 }

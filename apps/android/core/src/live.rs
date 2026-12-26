@@ -88,16 +88,22 @@ pub struct Live {
 }
 
 impl Live {
+    /// Tell the app that something changed.
+    pub(crate) fn news(&self, news: News) {
+        self.listener.news(news);
+    }
+
     pub async fn start(
         account: &Account,
         files: PathBuf,
+        music: Option<PathBuf>,
         audio: Audio,
         listener: Arc<dyn Listener>,
     ) -> anyhow::Result<Self> {
         let began = Instant::now();
-        let options = Options { audio, connect: true, data_dir: files.clone() };
+        let options = Options { audio, connect: true, data_dir: files.clone(), music_dir: music };
         let (session, streams) = session::start(account, &options).await?;
-        let Streams { snapshots, connect, sync, mut problems, .. } = streams;
+        let Streams { snapshots, connect, sync, problems, .. } = streams;
         let (asks, mut asked) = mpsc::unbounded_channel();
         let live = Self {
             session,
@@ -123,13 +129,7 @@ impl Live {
         tracing::info!(?opened, ?read, albums = live.shelf().library.albums.len(), "the library is here");
         live.put_heard(Heard::kept(&live.session.mirror_path));
         live.change(|s| s.sorts = Arc::new(orders::kept(&live.files)));
-        let told = live.listener.clone();
-        live.follow(async move {
-            while let Some(says) = problems.recv().await {
-                tracing::warn!(problem = %says, "the player refused a command");
-                told.news(News::Said { says });
-            }
-        });
+        live.follow(refusals(live.listener.clone(), problems));
         let (here, mut pushes) = (live.clone(), live.session.pushes());
         let (fetched, fetches) = watch::channel(());
         live.follow(owning(live.clone(), fetches));
@@ -162,6 +162,7 @@ impl Live {
         live.follow(player(live.clone()));
         live.follow(copying(live.clone(), sync));
         live.follow(kept(live.clone()));
+        live.follow(crate::own_music::follow(live.clone()));
         live.follow(rest::watch(live.clone()));
         let told = live.listener.clone();
         live.follow(now::follow(live.stage(), move |now| told.now(now.into())));
@@ -547,6 +548,14 @@ async fn owning(live: Live, mut fetches: watch::Receiver<()>) {
     }
 }
 
+/// Say what the player refused.
+async fn refusals(told: Arc<dyn Listener>, mut problems: mpsc::UnboundedReceiver<String>) {
+    while let Some(says) = problems.recv().await {
+        tracing::warn!(problem = %says, "the player refused a command");
+        told.news(News::Said { says });
+    }
+}
+
 /// What is on this phone.
 async fn kept(live: Live) {
     let mut view = live.session.offline.view();
@@ -559,6 +568,8 @@ async fn kept(live: Live) {
         // The song, whichever of its albums the file was asked for with.
         let missed: HashSet<_> =
             failed.iter().filter_map(|(t, _)| before.library.track(*t).map(|t| t.recording)).collect();
+        // One's own songs that are in no library have their names from the server, kept with the folder.
+        live.know(live.session.own_files.names());
         if before.here != here || *before.pins != pins || *before.missed != missed {
             live.mark(|s| {
                 s.missed = Arc::new(missed);

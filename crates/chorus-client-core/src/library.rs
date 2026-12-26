@@ -249,10 +249,14 @@ impl Library {
 
     /// Remember a track the server answered that the mirror doesn't have.
     pub fn note(&mut self, t: &TrackDto) {
-        if self.tracks.contains_key(&t.id) {
-            return;
+        if !self.tracks.contains_key(&t.id) {
+            self.outside.insert(t.id, self.outsider(t));
         }
-        let track = Track {
+    }
+
+    /// A track the server answered, as the library's own are.
+    pub fn outsider(&self, t: &TrackDto) -> Track {
+        Track {
             id: t.id,
             recording: t.recording,
             title: t.title.clone(),
@@ -267,8 +271,7 @@ impl Library {
             also_streams: t.also_streams,
             explicit: t.explicit,
             edition: Some(t.album_id),
-        };
-        self.outside.insert(t.id, track);
+        }
     }
 
     pub fn album(&self, id: ReleaseGroupUid) -> Option<&Album> {

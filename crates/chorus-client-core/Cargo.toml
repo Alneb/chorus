@@ -37,6 +37,9 @@ tracing.workspace = true
 # the same symphonia `Decoder` seam so a pure-Rust decoder can replace it.
 symphonia = { version = "0.6", default-features = false, features = ["all", "opt-simd"] }
 symphonia-adapter-libopus = "0.3"
+# Downloads as plain files (`offline::shelf`): their tags (MIT/Apache-2.0), and Ogg for Opus that came as WebM (BSD-3).
+lofty.workspace = true
+ogg = "0.9"
 # Lock-free SPSC ring between the decode thread and the output callback.
 rtrb = "0.4"
 # Resampling when the file's rate differs from the device's (Opus is always 48 kHz).

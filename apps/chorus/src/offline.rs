@@ -3,6 +3,7 @@
 //! budget. The page shows the view and a "Keep on this device" switch on each album, artist and
 //! playlist.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use chorus_client_core::flat;
@@ -142,7 +143,12 @@ pub async fn offline_views(channel: Channel<View>, shared: State<'_, Arc<Shared>
 #[tauri::command]
 pub async fn offline_songs(ids: Vec<TrackUid>, shared: State<'_, Arc<Shared>>) -> Result<Vec<TrackDto>, String> {
     let core = shared.core().await.ok_or("This app isn't signed in.")?;
-    flat::tracks(core.session.client.reads(), &ids).await.map_err(|e| e.to_string())
+    let mut songs = flat::tracks(core.session.client.reads(), &ids).await.map_err(|e| e.to_string())?;
+    let named: HashSet<TrackUid> = songs.iter().map(|t| t.id).collect();
+    // One's own songs that are in no library.
+    let others = core.session.own_files.names();
+    songs.extend(others.into_iter().filter(|t| ids.contains(&t.id) && !named.contains(&t.id)));
+    Ok(songs)
 }
 
 #[tauri::command]

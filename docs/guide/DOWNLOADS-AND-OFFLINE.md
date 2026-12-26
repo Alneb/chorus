@@ -70,10 +70,35 @@ Downloads to the phone run on any network, including mobile data.
 
 **To free space**, choose **Remove from this phone**. The music stays in your library.
 
+On Android 11 and later, what you download are plain files with their tags and cover, in the folder `Music/chorus`. Other apps
+can play them, and they stay when you sign out. On older versions they stay inside the app.
+
+### Play music that is already on your phone
+Open **Downloads → This phone** and go to **Music already on this phone**. Press **Pick a folder…**, allow chorus to read your
+music, and choose the folder. Songs in it that are in your library too then play from there instead of being streamed, also
+without a connection. The others are listed under **On this device** and play too, only from this phone. You need no
+connection for that, not even the first time: what you heard is counted when there is one again. No file is changed or sent
+anywhere. **Read again** finds new files at once.
+
 ## Keep music on a computer
 The desktop app does the same. A browser can't. In the menu of an album, artist or playlist, choose **To this device…**.
 Under **Settings → Playing**, **Music on this device** has **Download every song I love**, **Keep recent songs**,
 **Room for recent songs**, **Empty the cache** and **Quality of new downloads**.
+
+What you download are plain files with their tags and cover, in the folder `chorus` of your music folder:
+`Artist/Album (Year)/1-02 Title.opus`. **Open the folder** in the settings shows them. Any player can play them, and they
+stay when you sign out. What chorus keeps by itself stays inside the app.
+
+### Play music that is already on your computer
+1. In the desktop app, open **Settings → Playing** and go to **Music already on this computer**.
+2. Press **Pick a folder…** and choose the folder with your music.
+
+chorus reads the tags of the files and says how many of them are songs of your library. Those play from your computer
+instead of being streamed, also without a connection, and count as listens as always. No file is changed or sent anywhere.
+The others are under **On this device** in **Downloads**: they play like any song, only from this computer. A file with
+no artist in its tags or its name isn't played.
+
+New files are found within the hour, or at once with **Read it again**. **Don’t use it any more** leaves the files as they are.
 
 ## Offline mode on an Android phone
 **Settings → This phone → Offline mode** stops chorus from using any network, also on Wi-Fi. What you downloaded and what is in the

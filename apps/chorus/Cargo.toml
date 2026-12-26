@@ -37,6 +37,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 [target.'cfg(not(target_os = "android"))'.dependencies]
 authelia-login = { path = "../../crates/authelia-login", features = ["usb"] }
 chorus-client-core = { path = "../../crates/chorus-client-core", default-features = false, features = ["media-keys"] }
+tauri-plugin-dialog = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Exactly this one: it speaks to the drive itself, and a new version is to be looked at first.

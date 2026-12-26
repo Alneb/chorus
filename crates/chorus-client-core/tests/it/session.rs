@@ -35,7 +35,7 @@ fn setting(server: &support::Server, data: &std::path::Path) -> (Account, Option
             gate: None,
         },
     };
-    (account, Options { audio: Audio::None, connect: false, data_dir: data.to_owned() })
+    (account, Options { audio: Audio::None, connect: false, data_dir: data.to_owned(), music_dir: None })
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -69,6 +69,74 @@ async fn what_is_kept_plays_with_no_network() {
     session.rest(false).unwrap();
     // Nothing changed at the server, so only the pass itself tells.
     until(&streams.sync, "a sync once it is over", |v| matches!(v.status, SyncStatus::Done { .. })).await;
+    session.shutdown().await;
+}
+
+/// A song of one's own folder that no library has: the server names it, and it plays here, also without a network.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_song_of_ones_own_folder_plays_without_the_library() {
+    let server = support::start().await;
+    let (data, music) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    crate::audio::write_tracks(&server, 48_000, 96_000);
+    let sound = server.dir.path().join("lib/Sync/Burial/Untrue/01.opus");
+    std::fs::copy(sound, music.path().join("Ana - Harbour.opus")).unwrap();
+    let (account, opts) = setting(&server, data.path());
+    let (session, streams) = session::start(&account, &opts).await.unwrap();
+    until(&streams.sync, "the first sync", SyncView::synced).await;
+    session.own_files.pick(Some(music.path().to_owned())).unwrap();
+    until(&session.own_files.view(), "its name", |v| v.others == 1).await;
+    let song = session.own_files.others().remove(0);
+    assert_eq!((song.title.as_str(), song.artist.as_str()), ("Harbour", "Ana"));
+    until(&session.offline.view(), "it is on this device", |v| v.here.contains(&song.id)).await;
+    let lib = Library::load(session.client.reads()).await.unwrap();
+    assert!(lib.track(song.id).is_none(), "no list of the library has it");
+
+    session.network(false);
+    session.player(Command::Edit(QueueOp::Replace { tracks: vec![song.id], start: 0 }));
+    until(&streams.snapshots, "it plays", |s| s.transport == Transport::Playing).await;
+    session.shutdown().await;
+}
+
+/// The first time with no server: it plays by its own tags at once, and what was heard is counted when the server is back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_song_of_ones_own_folder_needs_no_server_even_the_first_time() {
+    let server = support::start().await;
+    let (data, music) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    crate::audio::write_tracks(&server, 48_000, 96_000);
+    let sound = server.dir.path().join("lib/Sync/Burial/Untrue/01.opus");
+    std::fs::copy(sound, music.path().join("Ana - Harbour.opus")).unwrap();
+    let (account, opts) = setting(&server, data.path());
+    let (session, streams) = session::start(&account, &opts).await.unwrap();
+    until(&streams.sync, "the first sync", SyncView::synced).await;
+    session.rest(true).unwrap();
+    session.own_files.pick(Some(music.path().to_owned())).unwrap();
+    until(&session.own_files.view(), "its name", |v| v.others == 1).await;
+    let song = session.own_files.others().remove(0);
+    assert_eq!((song.title.as_str(), song.artist.as_str()), ("Harbour", "Ana"));
+    assert_eq!(server.store.resolve_uid(song.id).await.unwrap().id(), None, "the server never heard of it");
+    until(&session.offline.view(), "it is on this device", |v| v.here.contains(&song.id)).await;
+    session.player(Command::Edit(QueueOp::Replace { tracks: vec![song.id], start: 0 }));
+    until(&streams.snapshots, "it plays", |s| s.transport == Transport::Playing).await;
+    let love = Op::Like { recording: song.recording, feeling: Some(Feeling::Love) };
+    session.client.write(love).await.unwrap();
+
+    session.rest(false).unwrap();
+    let mut told = false;
+    for _ in 0..100 {
+        let track = server.store.resolve_uid(song.id).await.unwrap().id();
+        let queued = session.client.api().queue().await.is_ok_and(|q| q.entries.iter().any(|e| e.track == song.id));
+        let counts = session.client.writes().counts().await.unwrap();
+        if track.is_some() && queued && counts == (0, 0) {
+            told = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(told, "the queue and the love reached the server: {:?}", session.client.writes().counts().await);
+    let outbox = chorus_client_core::outbox::Outbox::new(session.client.reads().clone());
+    assert_eq!(outbox.refused().await.unwrap(), []);
+    assert_eq!(session.own_files.others()[0].id, song.id, "it stays the song it was");
+    until(&streams.snapshots, "it still stands in the queue", |s| s.queue.current_track() == Some(song.id)).await;
     session.shutdown().await;
 }
 

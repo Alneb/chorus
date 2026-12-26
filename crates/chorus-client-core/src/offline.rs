@@ -38,13 +38,17 @@ use crate::library::Library;
 use crate::lookup::LookUps;
 use crate::lyrics::LyricsStore;
 use crate::mirror::{Mirror, MirrorError};
+use crate::own_files::OwnSongs;
 use crate::player::{BoxFuture, CopyChoice, InDrive, Playable, TrackSource};
 use crate::taste::{self, Known};
 
 mod covers;
 mod fetch;
+mod ogg;
+mod shelf;
 mod worker;
 
+pub use shelf::Told;
 pub(crate) use worker::{Feeds, spawn};
 
 /// Queued songs the smart cache fetches ahead.
@@ -145,6 +149,16 @@ pub struct OfflineFile {
     /// So ReplayGain and gapless album joins work offline.
     pub sound: TrackSound,
     pub used_at: i64,
+    /// Where it lies in the person's music folder, once it was put there.
+    pub shelved: Option<Shelved>,
+}
+
+/// A kept song as a plain file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shelved {
+    pub at: PathBuf,
+    /// What its tags and its name say.
+    pub told: Told,
 }
 
 /// How this device keeps music (the device's own choice, not the account's).
@@ -285,38 +299,65 @@ impl Songs {
 
 /// Where the files are.
 #[derive(Debug, Clone)]
-pub struct Files(PathBuf, Arc<RwLock<Songs>>);
+pub struct Files {
+    dir: PathBuf,
+    songs: Arc<RwLock<Songs>>,
+    /// Where chosen songs go as plain files; `None`: they stay in `dir`.
+    shelf: Option<PathBuf>,
+}
 
 impl Files {
     pub fn new(dir: PathBuf) -> Self {
-        Self(dir, Arc::default())
+        Self { dir, songs: Arc::default(), shelf: None }
+    }
+
+    /// Chosen songs go to `folder`, for any app to play.
+    #[must_use]
+    pub fn shelved_in(self, folder: Option<PathBuf>) -> Self {
+        Self { shelf: folder, ..self }
+    }
+
+    pub fn shelf(&self) -> Option<&Path> {
+        self.shelf.as_deref()
     }
 
     pub fn dir(&self) -> &Path {
-        &self.0
+        &self.dir
     }
 
     /// The track whose file plays `track` ([`Songs::file_of`]).
     fn file_of(&self, track: TrackUid) -> TrackUid {
-        self.1.read().unwrap_or_else(PoisonError::into_inner).file_of(track)
+        self.songs.read().unwrap_or_else(PoisonError::into_inner).file_of(track)
     }
 
     fn songs<T>(&self, change: impl FnOnce(&mut Songs) -> T) -> T {
-        change(&mut self.1.write().unwrap_or_else(PoisonError::into_inner))
+        change(&mut self.songs.write().unwrap_or_else(PoisonError::into_inner))
     }
 
-    pub fn path(&self, track: TrackUid) -> PathBuf {
-        self.0.join(format!("{track}.audio"))
+    /// Where a song lies that is in no folder of the person's.
+    pub fn private(&self, track: TrackUid) -> PathBuf {
+        self.dir.join(format!("{track}.audio"))
+    }
+
+    /// Where the kept file is.
+    pub fn at(&self, file: &OfflineFile) -> PathBuf {
+        file.shelved.as_ref().map_or_else(|| self.private(file.track), |s| s.at.clone())
+    }
+
+    /// Its size, where it is here whole. One in the person's folder is theirs: another app may have changed its tags.
+    fn whole(&self, file: &OfflineFile) -> Option<u64> {
+        let long = std::fs::metadata(self.at(file)).ok().filter(std::fs::Metadata::is_file)?.len();
+        (long == file.bytes || (file.shelved.is_some() && long > 0)).then_some(long)
     }
 
     /// What is here of a song still being downloaded.
     fn part(&self, track: TrackUid) -> PathBuf {
-        self.0.join(format!("{track}.part"))
+        self.dir.join(format!("{track}.part"))
     }
 
     /// Which bytes [`Self::part`] is the beginning of.
     fn of_part(&self, track: TrackUid) -> PathBuf {
-        self.0.join(format!("{track}.of"))
+        self.dir.join(format!("{track}.of"))
     }
 }
 
@@ -369,12 +410,14 @@ pub struct LocalFirst<S> {
     choice: CopyChoice,
     /// Songs of the CD in the drive.
     pub(crate) in_drive: InDrive,
+    /// Songs that are among the person's own files.
+    own: OwnSongs,
     server: Arc<S>,
 }
 
 impl<S: TrackSource + 'static> LocalFirst<S> {
-    pub fn new(mirror: Mirror, files: Files, choice: CopyChoice, server: S) -> Self {
-        Self { mirror, files, choice, in_drive: InDrive::default(), server: Arc::new(server) }
+    pub fn new(mirror: Mirror, files: Files, choice: CopyChoice, own: OwnSongs, server: S) -> Self {
+        Self { mirror, files, choice, in_drive: InDrive::default(), own, server: Arc::new(server) }
     }
 }
 
@@ -384,7 +427,7 @@ async fn kept(mirror: &Mirror, files: &Files, track: TrackUid) -> Option<Offline
         warn!(error = %e, "offline: can't read what is kept here; streaming");
         None
     })?;
-    let whole = std::fs::metadata(files.path(track)).is_ok_and(|m| m.len() == file.bytes);
+    let whole = files.whole(&file).is_some();
     if !whole {
         warn!(%track, "offline: the kept file is gone or cut short; streaming");
     }
@@ -396,6 +439,7 @@ impl<S: TrackSource + 'static> TrackSource for LocalFirst<S> {
         let (mirror, files, server) = (self.mirror.clone(), self.files.clone(), self.server.clone());
         let asked_for_a_copy = self.choice.is_set(track);
         let on_disc = self.in_drive.song(track).filter(|_| !asked_for_a_copy);
+        let own = self.own.file(track).filter(|_| !asked_for_a_copy);
         let from = files.file_of(track);
         Box::pin(async move {
             if !asked_for_a_copy && let Some(f) = kept(&mirror, &files, from).await {
@@ -403,10 +447,18 @@ impl<S: TrackSource + 'static> TrackSource for LocalFirst<S> {
                     warn!(error = %e, "offline: couldn't note the play");
                 }
                 return Ok(Playable {
-                    source: Source::File(files.path(from)),
+                    source: Source::File(files.at(&f)),
                     streamed: !f.skips.is_empty(),
                     duration: f.duration_ms.map(DurationMs),
                     sound: f.sound,
+                });
+            }
+            if let Some(at) = own {
+                return Ok(Playable {
+                    source: Source::File(at),
+                    streamed: false,
+                    duration: None,
+                    sound: TrackSound::default(),
                 });
             }
             match on_disc {
@@ -428,14 +480,14 @@ impl<S: TrackSource + 'static> TrackSource for LocalFirst<S> {
 
     fn kept_while_away(&self) -> BoxFuture<'static, Option<HashSet<TrackUid>>> {
         let (mirror, server) = (self.mirror.clone(), self.server.clone());
-        let on_disc = self.in_drive.tracks();
+        let (on_disc, own) = (self.in_drive.tracks(), self.own.tracks());
         Box::pin(async move {
             server.kept_while_away().await?;
             let files = mirror.offline_files().await.unwrap_or_else(|e| {
                 warn!(error = %e, "offline: can't read what is kept here");
                 Vec::new()
             });
-            Some(files.into_iter().map(|f| f.track).chain(on_disc).collect())
+            Some(files.into_iter().map(|f| f.track).chain(on_disc).chain(own).collect())
         })
     }
 
@@ -459,11 +511,28 @@ pub(crate) struct Parts {
     pub covers: Covers,
     pub lyrics: LyricsStore,
     pub look_ups: LookUps,
+    pub own: OwnSongs,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    impl Parts {
+        /// All of it in `dir`, for the server at `url`.
+        pub(super) async fn of_test(dir: &Path, url: &str) -> Self {
+            let api = Api::new(url, "chk_x".into()).unwrap();
+            Self {
+                mirror: Mirror::open(&dir.join("m.db"), url, "owner").await.unwrap(),
+                files: Files::new(dir.join("songs")),
+                covers: Covers::new(api.clone(), dir.join("covers")),
+                lyrics: LyricsStore::new(api.clone(), dir.join("lyrics")),
+                look_ups: LookUps::new(),
+                own: OwnSongs::default(),
+                api,
+            }
+        }
+    }
 
     #[test]
     fn what_is_kept_is_opus_whatever_was_chosen_before() {

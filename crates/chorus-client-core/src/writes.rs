@@ -36,6 +36,7 @@ pub(crate) use sent::{Act, Mark, Sent};
 
 use crate::api::{Admission, Api, Failure, MarkOn, StarOn};
 use crate::mirror::{Doc, DocKey, Mirror, MirrorError, MirrorTx};
+use crate::own_files::strangers::introduce;
 use crate::sync::SyncError;
 
 /// What a star can be on, by public id (songs are liked, not starred).
@@ -174,6 +175,19 @@ impl Op {
             | Self::RenamePlaylist { playlist, .. }
             | Self::PinPlaylist { playlist, .. }
             | Self::MoveEntries { playlist, .. } => Subject::Playlist(*playlist),
+        }
+    }
+
+    /// The songs it names.
+    fn recordings(&self) -> Vec<RecordingUid> {
+        match self {
+            Self::Like { recording, .. } => vec![*recording],
+            Self::Rate { target: TargetRef::Recording(r), .. }
+            | Self::Exclude { target: TargetRef::Recording(r), .. } => {
+                vec![*r]
+            }
+            Self::AddEntries { recordings, .. } => recordings.clone(),
+            _ => Vec::new(),
         }
     }
 
@@ -486,7 +500,11 @@ impl Writes {
             if matches!(op, Op::CreatePlaylist { .. }) {
                 self.tries(seq).await?;
             }
-            let failed = match op.send(&api.for_write(next.uid)).await {
+            let sent = match introduce(api, &self.mirror, op.recordings()).await {
+                Ok(()) => op.send(&api.for_write(next.uid)).await,
+                Err(e) => Err(e),
+            };
+            let failed = match sent {
                 // Taken, by a server that says more about it than this version understands.
                 Ok(()) | Err(Failure::Unknown(_)) => {
                     self.taken(seq, op, UnixMs(at)).await?;
