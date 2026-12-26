@@ -96,33 +96,48 @@ fn as_they_meet(words: &mut [Word<'_>]) {
 fn between(before: &[Word<'_>], now: &Word<'_>) -> Between {
     let (Some(last), Some(said)) = (before.last(), now.said.as_deref()) else { return Between::Space };
     let Some(last_said) = last.said.as_deref() else { return Between::Space };
+    // ねぇ, きゃ: a small kana is no word.
+    if said.starts_with(|c| "ァィゥェォャュョー".contains(c)) {
+        return Between::Nothing;
+    }
+    if now.join == Join::Person {
+        return Between::Hyphen;
+    }
     let joined = match now.join {
-        // ねぇ, きゃ: a small kana is no word.
-        _ if said.starts_with(|c| "ァィゥェォャュョー".contains(c)) => true,
-        Join::Person => return Between::Hyphen,
         _ if last.join == Join::Prefix => true,
+        Join::Helper => helps(last, now, said),
+        Join::Copula => ends_a_verb(last, last_said, said),
+        _ => belongs(last, now),
+    };
+    if joined { Between::Nothing } else { Between::Space }
+}
+
+/// 追い続ける and 飛んでった, but 笑って くれる.
+fn helps(last: &Word<'_>, now: &Word<'_>, said: &str) -> bool {
+    said.starts_with('ッ')
+        || matches!(last.join, Join::Stem | Join::Verb | Join::Ending)
+        || last.join == Join::Word && !now.written.starts_with('合')
+}
+
+/// なんだ; and 刻み込んだ, whose だ is a た.
+fn ends_a_verb(last: &Word<'_>, last_said: &str, said: &str) -> bool {
+    last.join == Join::NounN
+        || said.starts_with('ダ') && last_said.ends_with('ン') && matches!(last.join, Join::Verb | Join::Helper)
+}
+
+/// Whether `now` is written as one with the word before it, by what the two are.
+fn belongs(last: &Word<'_>, now: &Word<'_>) -> bool {
+    match now.join {
         Join::Ending | Join::Te | Join::NounN => last.join != Join::Particle,
         Join::Not => matches!(last.join, Join::Verb | Join::Stem | Join::Ending | Join::Helper | Join::Iru | Join::Te),
         Join::Iru => !matches!(last.join, Join::Particle | Join::Copula),
-        // 追い続ける and 飛んでった, but 笑って くれる.
-        Join::Helper => {
-            said.starts_with('ッ')
-                || matches!(last.join, Join::Stem | Join::Verb | Join::Ending)
-                || last.join == Join::Word && !now.written.starts_with('合')
-        }
         Join::Verb | Join::Stem => {
             last.join == Join::Stem && last.written.starts_with(is_han) && now.written.starts_with(is_han)
-        }
-        // なんだ; and 刻み込んだ, whose だ is a た.
-        Join::Copula => {
-            last.join == Join::NounN
-                || said.starts_with('ダ') && last_said.ends_with('ン') && matches!(last.join, Join::Verb | Join::Helper)
         }
         Join::Particle => {
             last.join == Join::Question && now.written == "か" || last.join == Join::Not && now.written == "で"
         }
         Join::Number => last.join == Join::Number,
-        Join::Word | Join::Prefix | Join::Question => false,
-    };
-    if joined { Between::Nothing } else { Between::Space }
+        _ => false,
+    }
 }

@@ -13,22 +13,20 @@ pub fn meet(number: &str, counted: &str) -> Option<(String, String)> {
     if breathed && matches!(number, "サン" | "ナン") {
         return Some((number.to_owned(), harder(if first == 'フ' { 2 } else { 1 })?));
     }
-    let row = match first {
-        'カ'..='コ' if !"ガギグゲゴ".contains(first) => 'カ',
-        'サ' | 'シ' | 'ス' | 'セ' | 'ソ' => 'サ',
-        'タ' | 'チ' | 'ツ' | 'テ' | 'ト' => 'タ',
-        _ if breathed => 'ハ',
-        _ => return None,
-    };
-    let shortens = match number {
-        "イチ" | "ハチ" | "ジュウ" => true,
-        "ロク" | "ヒャク" => matches!(row, 'カ' | 'ハ'),
-        _ => false,
-    };
-    if !shortens {
+    if !shortens(number, first) {
         return None;
     }
     let last = number.chars().next_back()?;
     let short = format!("{}ッ", &number[..number.len() - last.len_utf8()]);
     Some((short, if breathed { harder(2)? } else { counted.to_owned() }))
+}
+
+/// Whether the number loses its last sound before what is counted: いち and こ are "ikko", ろく and さい "rokusai".
+fn shortens(number: &str, first: char) -> bool {
+    let hard = "カキクケコハヒフヘホ".contains(first);
+    match number {
+        "イチ" | "ハチ" | "ジュウ" => hard || "サシスセソタチツテト".contains(first),
+        "ロク" | "ヒャク" => hard,
+        _ => false,
+    }
 }

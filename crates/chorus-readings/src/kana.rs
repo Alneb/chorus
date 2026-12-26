@@ -46,26 +46,26 @@ pub fn latin(kana: &str) -> String {
 
 /// A kana with the small one behind it.
 fn blended(c: char, small: char) -> Option<String> {
-    let own = single(c);
-    let (row, vowel) = match small {
-        'ャ' => ('y', 'a'),
-        'ュ' => ('y', 'u'),
-        'ョ' => ('y', 'o'),
-        'ァ' => ('a', 'a'),
-        'ィ' => ('a', 'i'),
-        'ゥ' => ('a', 'u'),
-        'ェ' => ('a', 'e'),
-        'ォ' => ('a', 'o'),
-        _ => return None,
-    };
-    if row == 'y' {
-        if matches!(c, 'テ' | 'デ' | 'フ' | 'ヴ') {
-            return Some(format!("{}y{vowel}", &own[..1]));
-        }
-        let start = own.strip_suffix('i').filter(|s| !s.is_empty())?;
-        let y = if matches!(start, "sh" | "ch" | "j") { "" } else { "y" };
-        return Some(format!("{start}{y}{vowel}"));
+    match small {
+        'ャ' | 'ュ' | 'ョ' => with_y(c, single(small)),
+        'ァ' | 'ィ' | 'ゥ' | 'ェ' | 'ォ' => with_vowel(c, small),
+        _ => None,
     }
+}
+
+/// `said` is "ya", "yu" or "yo".
+fn with_y(c: char, said: &str) -> Option<String> {
+    let own = single(c);
+    if matches!(c, 'テ' | 'デ' | 'フ' | 'ヴ') {
+        return Some(format!("{}{said}", &own[..1]));
+    }
+    let start = own.strip_suffix('i').filter(|s| !s.is_empty())?;
+    let said = if matches!(start, "sh" | "ch" | "j") { &said[1..] } else { said };
+    Some(format!("{start}{said}"))
+}
+
+fn with_vowel(c: char, small: char) -> Option<String> {
+    let (own, vowel) = (single(c), single(small));
     // The same vowel again only makes it longer: ねぇ, ふぅ.
     if own.ends_with(vowel) {
         return None;

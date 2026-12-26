@@ -68,7 +68,6 @@ pub fn word(word: &[char]) -> String {
 /// How the end of one syllable and the start of the next sound together.
 fn meet(last: usize, first: usize, vowel: usize) -> (&'static str, &'static str) {
     let (closed, taken) = LAST[last];
-    let opens = FIRST[first];
     if first == VOWEL_FOLLOWS {
         return match (last, vowel) {
             (7, YI) => ("", "j"),
@@ -76,23 +75,30 @@ fn meet(last: usize, first: usize, vowel: usize) -> (&'static str, &'static str)
             _ => (taken, ""),
         };
     }
-    // ㅎ at the end only makes the next consonant a breathed one.
+    let opens = FIRST[first];
+    breathed(last, opens).unwrap_or_else(|| touching(closed, opens))
+}
+
+/// ㅎ at the end only makes the next consonant a breathed one.
+fn breathed(last: usize, opens: &str) -> Option<(&'static str, &'static str)> {
     let rest = match last {
-        6 => Some("n"),
-        15 => Some("l"),
-        27 => Some(""),
-        _ => None,
+        6 => "n",
+        15 => "l",
+        27 => "",
+        _ => return None,
     };
-    if let Some(rest) = rest {
-        match opens {
-            "g" => return (rest, "k"),
-            "d" => return (rest, "t"),
-            "j" => return (rest, "ch"),
-            "s" => return (rest, "s"),
-            "n" if last == 27 => return ("n", "n"),
-            _ => {}
-        }
-    }
+    Some(match opens {
+        "g" => (rest, "k"),
+        "d" => (rest, "t"),
+        "j" => (rest, "ch"),
+        "s" => (rest, "s"),
+        "n" if last == 27 => ("n", "n"),
+        _ => return None,
+    })
+}
+
+/// Two consonants that change each other.
+fn touching(closed: &'static str, opens: &'static str) -> (&'static str, &'static str) {
     match (closed, opens) {
         ("k", "n" | "m") => ("ng", opens),
         ("t", "n" | "m") => ("n", opens),

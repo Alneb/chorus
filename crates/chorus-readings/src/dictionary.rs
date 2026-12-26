@@ -124,7 +124,7 @@ impl Dictionary {
         let starts = starts(shared.iter().zip(own).map(|(s, o)| usize::from(*s) + usize::from(*o)))?;
 
         let mut written: Vec<u8> = Vec::with_capacity(*starts.last()? as usize);
-        let mut before = 0;
+        let mut before = 0_usize;
         for (s, o) in shared.iter().zip(own) {
             let at = written.len();
             written.extend_from_within(before..before.checked_add(usize::from(*s)).filter(|end| *end <= at)?);

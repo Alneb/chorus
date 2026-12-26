@@ -49,7 +49,7 @@ pub enum Thing {
 
 impl Thing {
     /// What the artist's own release of a song never is.
-    pub(crate) const fn is_never_the_artists(&self) -> bool {
+    pub(crate) const fn is_never_the_artists(self) -> bool {
         matches!(self, Self::Cover | Self::Tribute | Self::Karaoke | Self::Lesson | Self::Reaction | Self::Arranged)
     }
 }

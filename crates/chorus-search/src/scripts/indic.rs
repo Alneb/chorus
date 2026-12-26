@@ -64,13 +64,18 @@ pub fn word(word: &[char]) -> String {
     if north {
         silent(&mut units);
     }
+    nasals(&mut units, north);
+    units.iter().map(said).collect()
+}
+
+/// A nasal is "m" before a sound of the lips, and in the south at a word's end.
+fn nasals(units: &mut [Unit], north: bool) {
     for at in 0..units.len() {
         let lips = units.get(at + 1).map_or(!north, |next| next.lips);
         if lips && units[at].ends == "n" {
             "m".clone_into(&mut units[at].ends);
         }
     }
-    units.iter().map(said).collect()
 }
 
 fn said(unit: &Unit) -> String {

@@ -42,6 +42,24 @@ fn script(c: char) -> Script {
     }
 }
 
+/// The wide marks of East Asia, each with the western one it stands for.
+const OPENING: [(&str, char); 3] = [("「『〝", '"'), ("（", '('), ("【〔［〈《", '[')];
+const CLOSING: [(&str, char); 9] = [
+    ("」』〟", '"'),
+    ("）", ')'),
+    ("】〕］〉》", ']'),
+    ("、，", ','),
+    ("。．", '.'),
+    ("！", '!'),
+    ("？", '?'),
+    ("：", ':'),
+    ("；", ';'),
+];
+
+fn western(marks: &[(&str, char)], c: char) -> Option<char> {
+    marks.iter().find(|(wide, _)| wide.contains(c)).map(|(_, mark)| *mark)
+}
+
 /// The text built so far, with the marks of East Asia as those of the West.
 struct Out {
     text: String,
@@ -61,22 +79,9 @@ impl Out {
 
     /// A mark that stands wide among wide letters gets its space.
     fn mark(&mut self, c: char) -> bool {
-        let (opens, mark) = match c {
-            '「' | '『' | '〝' => (true, '"'),
-            '（' => (true, '('),
-            '【' | '〔' | '［' | '〈' | '《' => (true, '['),
-            '」' | '』' | '〟' => (false, '"'),
-            '）' => (false, ')'),
-            '】' | '〕' | '］' | '〉' | '》' => (false, ']'),
-            '、' | '，' => (false, ','),
-            '。' | '．' => (false, '.'),
-            '！' => (false, '!'),
-            '？' => (false, '?'),
-            '：' => (false, ':'),
-            '；' => (false, ';'),
-            _ => return false,
-        };
-        if opens {
+        let opening = western(&OPENING, c);
+        let Some(mark) = opening.or_else(|| western(&CLOSING, c)) else { return false };
+        if opening.is_some() {
             if self.text.ends_with(|b: char| !b.is_whitespace() && !"\"([".contains(b)) {
                 self.text.push(' ');
             }
@@ -107,21 +112,26 @@ pub fn latin(text: &str) -> String {
             }
             own => {
                 for word in run.chunk_by(|a, b| sign(*a) == sign(*b)) {
-                    out.push(&match own {
-                        _ if sign(word[0]) => word.iter().map(|c| any_ascii_char(*c)).collect::<String>(),
-                        Script::Cyrillic => cased(word, &cyrillic(word, ukrainian)),
-                        Script::Greek => greek::word(word),
-                        Script::Korean => korean::word(word),
-                        Script::Indic => indic::word(word),
-                        Script::Thai => thai::word(word),
-                        Script::Arabic => semitic::arabic(word),
-                        _ => semitic::hebrew(word),
-                    });
+                    out.push(&spoken(own, word, ukrainian));
                 }
             }
         }
     }
     out.text
+}
+
+/// A word, or a run of signs, of one script.
+fn spoken(own: Script, word: &[char], ukrainian: bool) -> String {
+    match own {
+        _ if sign(word[0]) => word.iter().map(|c| any_ascii_char(*c)).collect(),
+        Script::Cyrillic => cased(word, &cyrillic(word, ukrainian)),
+        Script::Greek => greek::word(word),
+        Script::Korean => korean::word(word),
+        Script::Indic => indic::word(word),
+        Script::Thai => thai::word(word),
+        Script::Arabic => semitic::arabic(word),
+        _ => semitic::hebrew(word),
+    }
 }
 
 /// A digit or a mark of a script's own, no part of a word.

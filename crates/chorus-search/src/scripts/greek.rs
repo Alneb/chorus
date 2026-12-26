@@ -37,41 +37,22 @@ pub fn word(word: &[char]) -> String {
     cased(word, &said)
 }
 
+/// A vowel with υ behind it: before a vowel or a voiced consonant, and anywhere else.
+const WITH_UPSILON: [(char, &str, &str); 4] =
+    [('ο', "ou", "ou"), ('α', "av", "af"), ('ε', "ev", "ef"), ('η', "iv", "if")];
+const TOGETHER: [(char, char, &str); 3] = [('γ', 'γ', "ng"), ('γ', 'ξ', "nx"), ('γ', 'χ', "nch")];
+/// With one sound only where a word starts.
+const AT_THE_START: [(char, char, &str); 3] = [('γ', 'κ', "g"), ('μ', 'π', "b"), ('ν', 'τ', "d")];
+
 /// Two letters with one sound.
 fn pair(a: char, b: char, starts: bool, after: Option<char>) -> Option<&'static str> {
-    // Before a vowel or a voiced consonant.
-    let voiced = after.is_some_and(|c| "αεηιουωβγδζλμνρ".contains(c));
-    Some(match (a, b) {
-        ('ο', 'υ') => "ou",
-        ('α', 'υ') => {
-            if voiced {
-                "av"
-            } else {
-                "af"
-            }
-        }
-        ('ε', 'υ') => {
-            if voiced {
-                "ev"
-            } else {
-                "ef"
-            }
-        }
-        ('η', 'υ') => {
-            if voiced {
-                "iv"
-            } else {
-                "if"
-            }
-        }
-        ('γ', 'γ') => "ng",
-        ('γ', 'ξ') => "nx",
-        ('γ', 'χ') => "nch",
-        ('γ', 'κ') if starts => "g",
-        ('μ', 'π') if starts => "b",
-        ('ν', 'τ') if starts => "d",
-        _ => return None,
-    })
+    if b == 'υ' {
+        let voiced = after.is_some_and(|c| "αεηιουωβγδζλμνρ".contains(c));
+        let (_, soft, hard) = WITH_UPSILON.iter().find(|(vowel, ..)| *vowel == a)?;
+        return Some(if voiced { *soft } else { *hard });
+    }
+    let of = |pairs: &[(char, char, &'static str)]| pairs.iter().find(|p| (p.0, p.1) == (a, b)).map(|p| p.2);
+    of(&TOGETHER).or_else(|| of(&AT_THE_START).filter(|_| starts))
 }
 
 fn single(c: char) -> &'static str {

@@ -48,7 +48,7 @@ fn squeezed(text: &str) -> String {
 
 /// Whether `channel` is called as the artist and nothing else. "Kite Covers" and "Kite Tribute Band" aren't Kite's.
 fn is_channel_of(channel: &str, artist: &str, names: &dyn NameEvidence) -> bool {
-    let named = |name: &str| {
+    let called = |name: &str| {
         let key = text_key(name);
         let kept: Vec<&str> =
             key.split_whitespace().filter(|w| !BESIDE_A_NAME.contains(w) && !is_official_word(w)).collect();
@@ -57,7 +57,7 @@ fn is_channel_of(channel: &str, artist: &str, names: &dyn NameEvidence) -> bool 
     };
     let theirs: BTreeSet<String> = std::iter::once(channel)
         .chain(channel.split(['/', '|']))
-        .map(|part| named(of_topic(part).unwrap_or(part)))
+        .map(|part| called(of_topic(part).unwrap_or(part)))
         .filter(|n| !n.is_empty())
         .collect();
     credit_parts(artist).iter().any(|part| {
@@ -88,7 +88,7 @@ pub fn says_it_is_other(w: &Wanted<'_>, title: &str, by: &[String], kind: OfferK
     let strange = |t: &Thing| kind != OfferKind::Song || t.is_never_the_artists();
     let by_whom = Text::of(&by.join(" | ")).things();
     let said = Text::of(title).things().into_iter().filter(strange);
-    said.chain(by_whom.into_iter().filter(Thing::is_never_the_artists)).find(|t| !known.contains(t))
+    said.chain(by_whom.into_iter().filter(|t| t.is_never_the_artists())).find(|t| !known.contains(t))
 }
 
 /// Whether a row nobody is sure of may play for the song until a person says, shown as a guess. An upload of somebody
