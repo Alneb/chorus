@@ -102,13 +102,14 @@ void test("an album plays whole from a song in its middle, and goes on", () =>
     const panel = page.getByRole("complementary").last();
     // What came before lies over the queue, once it is asked for.
     assert.equal(await panel.getByText("Evening").count(), 0);
-    await panel.getByRole("button", { name: "Show 1 previous song" }).click();
+    await panel.getByRole("button", { name: "Show 3 previous songs" }).click();
     await panel.getByText("Evening").waitFor();
     if (process.env["CHORUS_E2E_PICTURES"] !== undefined) await page.screenshot({ path: `${SHOTS}/queue-before.png` });
     // Pressed, it goes back to that song, and what followed it comes again.
     await panel.getByText("Evening").click();
     await queueIs(page, ["Morning", "Noon", "> Evening", "Midnight"]);
-    await panel.getByRole("button", { name: /previous song/ }).waitFor({ state: "detached" });
+    // The two above it stay its previous songs, though the album began at this one.
+    await panel.getByText("Noon").waitFor();
     await page.getByRole("button", { name: "Next", exact: true }).first().click();
     await queueIs(page, ["Morning", "Noon", "Evening", "> Midnight"]);
     await page.getByRole("button", { name: "Previous", exact: true }).first().click();

@@ -112,6 +112,9 @@ pub async fn had(live: &Live, play: &str) -> Result<TrackUid, Trouble> {
     How::read(play)?.track(live, false).await
 }
 
+/// Songs whose place here is being asked for, by their number in the list.
+type Asked = JoinSet<(usize, Result<TrackUid, Trouble>)>;
+
 /// A list on its way to the player.
 struct Playlisting {
     live: Live,
@@ -174,27 +177,35 @@ impl Playlisting {
         let wanted = shuffle.then_some(shelf.shuffler);
         let at = begun.at.or_else(|| steer::opens(&self.live, &queue, &tracks, wanted));
         self.live.ask(Ask::Edit(steer::start(&queue, source, tracks, at, wanted)));
-        while let Some(Ok((i, answer))) = asked.join_next().await {
-            self.put(i, answer);
-            if !self.start.is_last() || !self.join(i).await {
-                return Ok(begun.says);
-            }
-        }
-        for i in slow {
-            self.find(i).await;
-            if !self.start.is_last() || !self.join(i).await {
-                return Ok(begun.says);
-            }
+        if !self.others(asked, slow).await {
+            return Ok(begun.says);
         }
         let left = self.got.iter().filter(|t| t.is_none()).count();
         let lost = self.trouble.map_or_else(|| ".".to_owned(), |why| format!(": {why}"));
         Ok(begun.says.or_else(|| (left > 0).then(|| format!("{} couldn’t be found{lost}", plural(left, "song")))))
     }
 
+    /// The rest join the list that plays, as they are found; `false` when that list is gone.
+    async fn others(&mut self, mut asked: Asked, slow: Vec<usize>) -> bool {
+        while let Some(Ok((i, answer))) = asked.join_next().await {
+            self.put(i, answer);
+            if !self.start.is_last() || !self.join(i).await {
+                return false;
+            }
+        }
+        for i in slow {
+            self.find(i).await;
+            if !self.start.is_last() || !self.join(i).await {
+                return false;
+            }
+        }
+        true
+    }
+
     /// The songs that have a place here, and song `first`, which begins. The others whose stream is known are asked
     /// for at once, and nobody waits for them: a song kept on the phone began only once the server had answered for
     /// every other one of its album (the owner, 2026-12-26).
-    async fn known(&mut self, first: usize) -> JoinSet<(usize, Result<TrackUid, Trouble>)> {
+    async fn known(&mut self, first: usize) -> Asked {
         let mut asked = JoinSet::new();
         for (i, song) in self.songs.iter().enumerate() {
             match song {

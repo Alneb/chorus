@@ -882,8 +882,9 @@ mod tests {
     fn what_came_of_a_download_is_said() {
         let said = |songs, left, nothing| asked_says(&Asked { songs, left, nothing });
         assert_eq!(said(9, 0, false), "The server is downloading 9 songs.");
-        assert_eq!(said(1, 2, false), "The server is downloading 1 song. It still looks for 2 songs of it.");
-        assert_eq!(said(0, 0, false), "There is nothing to download now.");
-        assert_eq!(said(0, 0, true), "None of its songs has a stream yet.");
+        assert_eq!(said(1, 2, false), "The server is downloading 1 song. It looks for 2 more and downloads those too.");
+        assert_eq!(said(0, 2, false), "The server looks for 2 songs and downloads each one it finds.");
+        assert_eq!(said(0, 0, false), "All of it is there or on its way.");
+        assert_eq!(said(0, 0, true), "None of its songs was found.");
     }
 }

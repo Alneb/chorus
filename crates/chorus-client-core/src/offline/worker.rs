@@ -926,13 +926,21 @@ mod tests {
         assert_eq!(w.here.len(), 3);
         assert!(super::super::kept(&w.parts.mirror, &w.parts.files, theirs).await.is_some());
 
-        // One is let go by its person, the other by its playlist.
+        // One that was only cached is chosen now: the file that is here becomes the plain one, nothing is fetched.
+        assert_eq!(w.loose_songs(), [cached]);
+        w.wanted.push(cached);
+        w.settle(true).await.unwrap();
+        assert!(w.is_here(cached) && w.loose_songs().is_empty(), "it needs no download");
+        shelve(&mut w).await;
+        assert!(at("Cached").exists() && !w.parts.files.private(cached).exists());
+
+        // Two are let go by their person, the other by its playlist.
         w.wanted.clear();
-        w.let_go = [mine].into();
+        w.let_go = [mine, cached].into();
         w.settle(true).await.unwrap();
         w.evict(0, None).await.unwrap();
-        assert!(!at("Mine").exists() && at("Named").exists(), "never by a sync");
-        assert_eq!(w.here.keys().copied().collect::<Vec<_>>(), [theirs], "the cache went");
+        assert!(!at("Mine").exists() && !at("Cached").exists() && at("Named").exists(), "never by a sync");
+        assert_eq!(w.here.keys().copied().collect::<Vec<_>>(), [theirs]);
     }
 
     /// The song nobody played for longest goes first, by plays since this began too: not the one that

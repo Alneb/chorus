@@ -401,23 +401,8 @@ impl Room {
             }
             self.claim(who, now);
         }
-        if self.loading.is_some()
-            && let Some(Seat { who: to, .. }) = self.session.moving_to()
-        {
-            if self.heard.playing && !said.playing {
-                // Paused where it still sounds: it doesn't begin elsewhere a moment later.
-                self.settle();
-                self.heard.position_ms = said.position_ms;
-                self.order(to, who, Command::Remote(Remote::Pause));
-                return Some(SavePosition { ms: said.position_ms, entry: said.entry });
-            }
-            if said.playing && said.entry != self.heard.entry {
-                // The next song began meanwhile: that is what the new device is to play.
-                let position_ms = said.position_ms;
-                self.heard = Heard { volume: said.volume.or(self.heard.volume), ..said };
-                self.hand(who, to, Asked { position_ms, play: true }, now);
-                return Some(SavePosition { ms: position_ms, entry: said.entry });
-            }
+        if let Some(save) = self.changed_meanwhile(who, said, now) {
+            return Some(save);
         }
         // Silent again (paused there while it loaded), it isn't waited for either.
         self.starting = None;
@@ -436,6 +421,25 @@ impl Room {
         for other in self.session.claim(who, now) {
             self.stop(other, who);
         }
+    }
+
+    /// `who`, which plays on while its music loads elsewhere, was paused or is on another song: that counts there too.
+    fn changed_meanwhile(&mut self, who: EndpointId, said: Heard, now: UnixMs) -> Option<SavePosition> {
+        self.loading?;
+        let to = self.session.moving_to()?.who;
+        let Heard { position_ms, entry, .. } = said;
+        if self.heard.playing && !said.playing {
+            // It doesn't begin there a moment later.
+            self.settle();
+            self.heard.position_ms = position_ms;
+            self.order(to, who, Command::Remote(Remote::Pause));
+        } else if said.playing && entry != self.heard.entry {
+            self.heard = Heard { volume: said.volume.or(self.heard.volume), ..said };
+            self.hand(who, to, Asked { position_ms, play: true }, now);
+        } else {
+            return None;
+        }
+        Some(SavePosition { ms: position_ms, entry })
     }
 
     /// `who` took its `start` in turn `epoch`. Music that plays goes on where it is until it sounds there.

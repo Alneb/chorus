@@ -168,7 +168,11 @@ fn a_song_to_come_again_is_gone_on_to() {
     }
     assert_eq!(now(&q), Some(1), "the second round");
     q.apply(QueueOp::Jump { entry: third }).unwrap();
-    assert_eq!((now(&q), q.history().count()), (Some(3), 4));
+    assert_eq!(
+        (now(&q), q.history().count()),
+        (Some(3), 5),
+        "the round before, this one's first, and the one passed over"
+    );
 }
 
 #[test]

@@ -513,6 +513,7 @@ fn clients_from_before_epochs_still_work() {
     old.pick(&hub, &desk, 2);
     let epoch = desk.started();
     desk.say(&hub, ClientMsg::Ack { epoch }, 3);
+    desk.report(&hub, epoch, true, 0, 3);
     assert!(old.stopped());
     desk.pick(&hub, &old, 4);
     old.started();

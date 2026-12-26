@@ -34863,7 +34863,7 @@
           },
           {
             "type": "object",
-            "description": "Make an entry current: a context entry moves the context there; a user entry plays now and\nthe user entries before it are dropped (Spotify); one that played before takes the whole\nqueue back to when it did, and what followed it comes again (owner, 2026-12-26).",
+            "description": "Make an entry current: a context entry moves the context there; a user entry plays now. The\nentries passed over go to the history as if they had played (owner, 2026-12-26). One of the\nhistory takes the whole queue back to it, and what followed it comes again.",
             "required": [
               "entry",
               "op"

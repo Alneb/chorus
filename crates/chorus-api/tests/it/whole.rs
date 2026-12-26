@@ -220,6 +220,11 @@ async fn a_song_only_a_source_lists_is_looked_for_and_never_chosen() {
 #[tokio::test]
 async fn an_album_asked_for_once_is_downloaded_with_what_is_found_later() {
     let w = World::new(true).await;
+    let alice = w.state.store.user_by_name("alice").await.unwrap().unwrap().id;
+    let mut tx = w.state.store.write().await.unwrap();
+    // Who may download.
+    assert!(tx.set_curator(alice, true).await.unwrap());
+    tx.commit().await.unwrap();
     let at = format!("musicbrainz:{MBID}");
     let waiting = async || w.call("GET", "/api/downloads", None).await["items"].as_array().unwrap().len();
     let saved = w.call("POST", "/api/discover/save", Some(json!({ "at": at, "own": true }))).await;
