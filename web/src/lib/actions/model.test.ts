@@ -33,11 +33,14 @@ void test("one song has the full song menu: what is done often first, the rest b
   const got = partsOf(actionsFor(songs([song(1)]), anybody), "songs");
   assert.deepEqual(got.map((p) => [p.section, p.folded, p.actions]), [
     ["quick", false, ["love", "playNext", "enqueue", "addToPlaylist"]],
-    ["main", false, ["rate", "mix", "goSong", "goAlbum", "goArtist"]],
+    ["main", false, ["rate", "mix", "goSong", "goAlbum", "goArtist", "saveFile"]],
     ["never", false, ["hide", "refuse"]],
-    ["more", true, ["play", "copySongs", "copyLink", "saveFile"]],
+    ["more", true, ["play", "copySongs", "copyLink"]],
   ]);
   assert.ok(actionsFor(songs([song(1)]), { ...anybody, hated: true }).includes("hate"), "taken back where it is so");
+  const inApp = partsOf(actionsFor(songs([song(1)]), { ...anybody, kept: false }), "songs");
+  assert.ok(inApp.find((p) => p.section === "main")?.actions.includes("keepHere") === true);
+  assert.ok(inApp.find((p) => p.section === "more")?.actions.includes("saveFile") === true, "one line of the two is enough");
 });
 
 void test("one or two seldom ones aren't hidden behind a line, and no menu is long", () => {
