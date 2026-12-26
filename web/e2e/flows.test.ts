@@ -227,6 +227,16 @@ void test("a radio around a song starts with it", () =>
     await bar.waitFor({ state: "detached" });
   }));
 
+void test("a radio nothing is near says so", () =>
+  flow("radio-none", DESK, async (page) => {
+    await page.route("**/api/radio", (route) =>
+      route.request().method() === "POST" ? route.fulfill({ status: 404, json: { error: "not_found", message: "nothing near" } }) : route.continue());
+    await openAlbum(page, "Lo fi");
+    await row(page, "Tape").click({ button: "right", position: { x: 400, y: 8 } });
+    await page.getByRole("menuitem", { name: "Start radio" }).click();
+    await page.getByText("No radio: no other music like it was found.").waitFor();
+  }));
+
 void test("a song put on a playlist is taken back", () =>
   flow("undo", DESK, async (page) => {
     const made = await page.context().request.post("/api/playlists", { data: { name: "Undone" }, headers: { Origin: URL } });

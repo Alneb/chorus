@@ -120,7 +120,7 @@ exhaustive `match`.
 | `Recording`, `Assets` | the song, its copies, and every document that shows it |
 | `Playlist` | the playlist and the list of playlists |
 | `Like`, `AlbumStar`, `ArtistStar`, `Rating`, `Exclusion` | that list |
-| `Queue`, `Settings` | that document; changing whether hidden songs show starts a new snapshot |
+| `Queue`, `Settings` | that document; changing whether hidden songs show compares the whole copy ([below](#looking-itself-over)) |
 | `CopyPin` | the copies of that song |
 | `CopyRules` | the rules and every list of copies |
 | `Alerts` | nothing; the client is told, and asks |
@@ -139,6 +139,11 @@ only those that differ, are missing, or are gone. The person's own lists are fet
   replaces a newer one.
 - A kind is compared only when the server and the app know the same fields. After an upgrade of one side it waits for
   the other.
+- **Far behind** (more than 2,000 changes) the client compares at once instead of reading the changes one by one: a
+  busy server writes tens of thousands a day, most of them about the same few pages. It copies the library anew only
+  when the server can't compare. The library stays readable meanwhile.
+- A kind whose fields are new, or of which more than 2,000 documents differ, is copied in bulk in place; the others
+  aren't touched.
 - 10,000 songs are about 1 MB of sums in all. `sync/sums.rs` has the code.
 
 ## Reads
