@@ -100,8 +100,12 @@ void test("a guest is shown what a member with an empty library is", { timeout: 
     album = albums.items.find((a) => a.name === "Fence")?.id ?? "";
     const songs = await send<{ items: { recording: string; title: string }[] }>(page, "get", "/api/library/tracks?limit=50");
     song = songs.items.find((t) => t.title === "Gate")?.recording ?? "";
+    assert.ok(album !== "" && song !== "", "the library is as run.sh made it");
+    // Nobody is told of another library's songs before one is shared with them.
+    const shared = await send<{ id: string }>(page, "post", "/api/playlists", { name: "Shared with both" });
+    await send(page, "post", `/api/playlists/${shared.id}/entries`, { recordings: [song] });
+    for (const user of ["mia", "gus"]) await send(page, "put", `/api/playlists/${shared.id}/members`, { user, role: "viewer" });
   });
-  assert.ok(album !== "" && song !== "", "the library is as run.sh made it");
   const seen = new Map<string, Map<string, Set<string>>>();
   for (const who of ["mia", "gus"]) {
     await as(who, async (page) => {
