@@ -32,7 +32,7 @@ pub async fn recording_lyrics(
     Found { id, uid }: Found<Recording>,
 ) -> Result<Json<LyricsList>, ApiError> {
     let shown = shown(&state, &auth.principal, id).await?;
-    Ok(Json(LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() }))
+    Ok(listed(uid, &shown))
 }
 
 /// Look the recording's lyrics up now (LRCLIB), unless it already has a synced version, its
@@ -65,7 +65,7 @@ pub async fn fetch_recording_lyrics(
         },
     };
     let shown = shown(&state, &auth.principal, id).await?;
-    let lyrics = LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() };
+    let Json(lyrics) = listed(uid, &shown);
     Ok(Json(LyricsFetchResult { outcome, lyrics }))
 }
 
@@ -84,15 +84,13 @@ pub async fn say_recording_lyrics(
     Found { id, uid }: Found<Recording>,
     Json(say): Json<LyricsSayIn>,
 ) -> Result<Json<LyricsList>, ApiError> {
-    let view = View::of(&state, &auth.principal).await?;
-    let user = auth.principal.user().id;
-    let shown = state
-        .svc()
-        .lyrics()
-        .say(user, id, view.hidden, &say.version, say.offset_ms, say.first)
+    let hidden = View::of(&state, &auth.principal).await?.hidden;
+    let lyrics = state.svc().lyrics();
+    let shown = lyrics
+        .say(auth.principal.user().id, id, hidden, &say.version, say.offset_ms, say.first)
         .await
         .map_err(service_err)?;
-    Ok(Json(LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() }))
+    Ok(listed(uid, &shown))
 }
 
 /// Keep the caller's own words for a song, plain or LRC (`[mm:ss.xx] line`); without `text`, take theirs
@@ -114,7 +112,11 @@ pub async fn write_own_lyrics(
     let user = auth.principal.user().id;
     let shown =
         state.svc().lyrics().write_own(user, id, view.hidden, own.text.as_deref()).await.map_err(service_err)?;
-    Ok(Json(LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() }))
+    Ok(listed(uid, &shown))
+}
+
+fn listed(recording: RecordingUid, shown: &[ShownLyrics]) -> Json<LyricsList> {
+    Json(LyricsList { recording, versions: shown.iter().map(lyrics_dto).collect() })
 }
 
 /// The versions `caller` is shown.
