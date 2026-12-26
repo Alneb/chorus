@@ -299,7 +299,7 @@ missing, or "web only" with the reason.
 | Hidden genres | web only: curating the library stays on the web |  |
 | Say which song it is… (a listen no song is linked to) | “Choose the song…” in the listen's menu; one with a song has “It was another song…” |  |
 | Tidy folders (playlists) | — | One question and the web's `tidying` in Rust: a few hours |
-| “Nothing is written so, this comes close” over a search | — | The server says it already; a word through `chorus-client-core`: an hour |
+| “Nothing is written so, this comes close” over a search | the same |  |
 
 ## Limitations
 

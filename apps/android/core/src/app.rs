@@ -239,6 +239,7 @@ impl Chorus {
             let mut found = shelf.found(answer.hits, away);
             let sung = answer.sung.into_iter().filter_map(|(t, line)| Some(InLyrics { song: shelf.song(t)?, line }));
             found.sung = sung.collect();
+            found.close = answer.close;
             Ok(found)
         })
         .await

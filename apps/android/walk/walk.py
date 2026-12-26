@@ -844,6 +844,13 @@ def search(p: Phone) -> None:
     p.see("No albums in your library.")
     p.tap("All")
     look(p, "search")
+    # Mistyped: what comes close is said to be only that.
+    look_for(p, "Lantren")
+    p.see("This comes close.", 20)
+    p.see("Marrow")
+    look(p, "search-close")
+    look_for(p, "Lantern")
+    p.see("Marrow", 20)
     # What a search led to makes it worth offering again.
     # Moving the list by hand sends the keyboard away.
     p.shell("input swipe 540 1200 540 1000 300")
