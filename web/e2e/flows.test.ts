@@ -228,6 +228,45 @@ void test("a radio around a song starts with it", () =>
     await bar.waitFor({ state: "detached" });
   }));
 
+/** The owner's brother, 2026-12-26: the list changed under the hand, and the move was lost. */
+void test("a song moved in a radio stays where it was put, whatever is skipped", () =>
+  flow("radio-move", DESK, async (page) => {
+    await openAlbum(page, "Lo fi");
+    await row(page, "Tape").click({ button: "right", position: { x: 400, y: 8 } });
+    await page.getByRole("menuitem", { name: "Start radio" }).click();
+    await sounds(page);
+    const toCome = async (): Promise<string[]> => {
+      const q = await ask<Queue>(page, "/api/queue");
+      return q.entries.slice(q.entries.findIndex((e) => e.id === q.current) + 1).map((e) => e.track);
+    };
+    const were = await toCome();
+    assert.ok(were.length >= 4, `the radio has some songs to come: ${were.length}`);
+    const to = Math.min(were.length, 6) - 1;
+    const [moved = "", ...others] = were;
+    const { title } = await ask<Track>(page, `/api/library/tracks/${moved}`);
+    const grip = page.getByRole("grid", { name: "Next songs" }).getByRole("button", { name: `Move ${title}`, exact: true });
+    await grip.hover();
+    const at = await grip.boundingBox();
+    assert.ok(at !== null);
+    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 56 * to, { steps: 12 });
+    await page.mouse.up();
+    const wanted = [...others.slice(0, to), moved, ...others.slice(to)];
+    // The move's own way to the server, and the radio's look at it.
+    await page.waitForTimeout(1500);
+    assert.deepEqual((await toCome()).slice(0, to + 1), wanted.slice(0, to + 1));
+    // A skip is a reason to choose others, but only behind the moved one.
+    for (const left of [1, 2]) {
+      await page.getByRole("button", { name: "Next", exact: true }).first().click();
+      await page.waitForTimeout(1500);
+      assert.deepEqual((await toCome()).slice(0, to + 1 - left), wanted.slice(left, to + 1), `after ${left} skipped`);
+    }
+    await page.screenshot({ path: `${SHOTS}/radio-moved.png` });
+    await page.getByRole("region", { name: "Radio" }).getByRole("button", { name: "Stop the radio" }).click();
+  }));
+
 void test("a radio nothing is near says so", () =>
   flow("radio-none", DESK, async (page) => {
     await page.route("**/api/radio", (route) =>

@@ -265,9 +265,9 @@ def what_came_before_lies_over_the_queue(p: Phone) -> None:
 
 
 def to_come(p: Phone) -> list[tuple[str, int]]:
-    """The songs under the queue's "Next from", each with how high it stands."""
+    """The songs under the queue's "Next from", or a radio's bar, each with how high it stands."""
     seen = p.settled()
-    under = next((n.y for n in seen if n.says.startswith("Next from")), None)
+    under = next((n.y for n in seen if n.says.startswith(("Next from", "Radio · "))), None)
     if under is None:
         raise Missing("no heading over what comes next")
     more = "More about "
@@ -1245,6 +1245,16 @@ def a_songs_radio_begins_with_it(p: Phone) -> None:
     # Its controls are over what comes next, and so is its end.
     p.tap("Queue")
     p.see("Radio · Drift")
+    before = to_come(p)
+    if len(before) < 2:
+        raise Missing(f"two songs of the radio to come: {before}")
+    (first, y0), (second, y1) = before[:2]
+    p.swipe(1006, y0, 1006, y1 + (y1 - y0) // 4, 900)
+    # Longer than the server takes to look at the radio after a move.
+    time.sleep(5)
+    after = [title for title, _ in to_come(p)]
+    if after[:2] != [second, first]:
+        raise Missing(f"“{first}” was dragged under “{second}” in a radio, and the queue is {after}")
     p.tap("Radio controls")
     p.see("Stays close")
     look(p, "radio-controls")
