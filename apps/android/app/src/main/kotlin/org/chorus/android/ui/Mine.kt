@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 import org.chorus.android.Model
 import org.chorus.android.said
 import uniffi.chorus.Change
+import uniffi.chorus.PastListens
 import uniffi.chorus.Place
 import uniffi.chorus.Scrobbler
 import uniffi.chorus.Scrobblers
@@ -109,15 +110,34 @@ private fun Account(a: Scrobbler, change: (suspend () -> Scrobblers?) -> Unit) {
   Toggle(a.name, a.note, a.on) { on -> change { core.switchScrobbler(a.id, on) } }
   FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     if (a.note != "") Quiet("Send now") { change { core.retryScrobbler(a.id) } }
-    if (a.takesPast) Quiet("Send all my listens") {
-      menus.ask(Question.Sure("Send all your listens?", "Every listen in your history is sent to ${a.name}, the newest first. What you play meanwhile still goes at once. ListenBrainz keeps only one of two listens that are the same.", "Send them") {
-        change { core.sendAllListens(a.id).also { model.said.value = it.says }.scrobblers }
-      })
-    }
-    Quiet("Remove") {
-      menus.ask(Question.Sure("Remove ${a.name}?", "What still waits for it is not sent. What it has stays there.", "Remove") { change { core.removeScrobbler(a.id) } })
+    // What is seldom done is away from what is pressed often.
+    Quiet("More…") {
+      model.attempt {
+        val past = if (a.takesPast) runCatching { core.pastListens(a.id) }.getOrNull() else null
+        withContext(Dispatchers.Main) { menus.open(a.name, "", null, seldom(a, past, model, menus, change)) }
+      }
     }
   }
+}
+
+/** Past listens are offered only when there are some to send, and only after the number was read. */
+private fun seldom(a: Scrobbler, past: PastListens?, model: Model, menus: MenuHost, change: (suspend () -> Scrobblers?) -> Unit): List<Choice> = buildList {
+  val core = model.core
+  fun send(says: String, n: ULong, back: Boolean, why: String) {
+    val listens = "%,d ${if (n == 1uL) "listen" else "listens"}".format(n.toLong())
+    add(Choice(Glyph.UP, "$says…", note = listens) {
+      menus.ask(Question.Sure("Send $listens?", why, "Send them") {
+        change { core.sendPastListens(a.id, back).also { model.said.value = it.says }.scrobblers }
+      })
+    })
+  }
+  if (past != null && past.others > 0uL)
+    send("Send past listens", past.others, false, "They go to ${a.name}, the newest first. What you play meanwhile still goes at once. What came from there stays out: it is there already.")
+  if (past != null && past.fromThere > 0uL)
+    send("Fill the empty account", past.others + past.fromThere, true, "${a.name} has no listens. Those that were imported from there once go back now, with all others.")
+  add(Choice(Glyph.CLOSE, "Remove…") {
+    menus.ask(Question.Sure("Remove ${a.name}?", "What still waits for it is not sent. What it has stays there.", "Remove") { change { core.removeScrobbler(a.id) } })
+  })
 }
 
 /** Hearts, ratings, stars and hides as they were given, each with a way back. */

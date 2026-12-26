@@ -100,8 +100,9 @@ step how to get the files from it. Choose them and press **Import**. On Android:
 
 - Importing the same file twice, or files that overlap, adds nothing twice.
 - Spotify plays under 15 seconds, podcasts and audiobooks are left out.
-- What you import stays in chorus. To have it at ListenBrainz too, press **Send all my listens** at your account there when
-  the import is done: it sends only what ListenBrainz didn't get from chorus before.
+- What you import stays in chorus. To have it at ListenBrainz too, choose **Send past listens…** in the ⋯ menu of
+  your account there when the import is done. It says how many would go, and isn't there when nothing would. What came
+  from ListenBrainz stays out; only an account that is empty is offered those too.
 - An upload may be up to 1 GiB. Larger ones can be imported on the server with
   `chorusd import <service> <user> <files>`.
 

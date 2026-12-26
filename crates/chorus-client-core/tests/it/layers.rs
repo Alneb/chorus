@@ -31,7 +31,7 @@ use chorus_store::testutil::{add_file, artist, file, newest_album_in_series};
 use chorus_store::{NewEntry, Place};
 use chorus_wire::curation::LibraryRef;
 use chorus_wire::lyrics::{LyricsOwnIn, LyricsSayIn};
-use chorus_wire::sinks::AccountTarget;
+use chorus_wire::sinks::{AccountTarget, PastWanted};
 use chorus_wire::sync::KeptIn;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -321,7 +321,8 @@ async fn call_services(api: &chorus_client_core::api::Api, seen: &mut Seen) {
     seen.note(&api.set_sink_enabled(fake.cast(), true).await);
     seen.note(&api.set_sink_enabled(fake.cast(), false).await);
     seen.note(&api.retry_sink(fake.cast()).await);
-    seen.note(&api.send_past(fake.cast()).await);
+    seen.note(&api.past(fake.cast()).await);
+    seen.note(&api.send_past(fake.cast(), PastWanted::default()).await);
     seen.note(&api.remove_sink(fake.cast()).await);
     let started = api.start_import(de(json!("listenbrainz")), vec![("x.json".into(), b"[]".to_vec())]).await;
     seen.note(&started);
@@ -864,7 +865,8 @@ async fn call_with_a_question_and_an_account(server: &support::Server) {
     api.set_sink_enabled(account, false).await.unwrap();
     api.set_sink_enabled(account, true).await.unwrap();
     api.retry_sink(account).await.unwrap();
-    api.send_past(account).await.unwrap();
+    api.past(account).await.unwrap();
+    api.send_past(account, PastWanted::default()).await.unwrap();
     assert!(api.own_data().await.unwrap().starts_with(b"PK"));
 
     api.set_listenbrainz_token("good", AccountTarget::default()).await.unwrap();

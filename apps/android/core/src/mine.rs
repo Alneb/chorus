@@ -14,7 +14,7 @@ use chorus_domain::review::Reviewer;
 use chorus_domain::settings::WhoseSongs;
 use chorus_domain::shuffle::Algorithm;
 use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
-use chorus_wire::sinks::{PastSent, SinkDto};
+use chorus_wire::sinks::{PastSent, PastWanted, SinkDto};
 
 use crate::app::Chorus;
 use crate::lists::Change;
@@ -100,11 +100,19 @@ pub struct Scrobbler {
     /// What waits, and what went wrong.
     pub note: String,
     pub on: bool,
-    /// It takes the whole history ([`Chorus::send_all_listens`]).
+    /// It takes past listens ([`Chorus::past_listens`]).
     pub takes_past: bool,
 }
 
-/// The whole history, on its way to an account.
+/// The past listens an account wasn't sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct PastListens {
+    pub others: u64,
+    /// More, that came from its own service: only when the account is empty.
+    pub from_there: u64,
+}
+
+/// Past listens, on their way to an account.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct PastOnItsWay {
     pub says: String,
@@ -194,12 +202,27 @@ impl Chorus {
         .await
     }
 
-    /// Send every listen of one's history to an account, the newest first.
-    pub async fn send_all_listens(self: Arc<Self>, account: String) -> Result<PastOnItsWay, Trouble> {
+    /// How many past listens an account wasn't sent, to say before they are.
+    pub async fn past_listens(self: Arc<Self>, account: String) -> Result<PastListens, Trouble> {
         let live = self.signed_in()?;
         let id = account.parse().map_err(Trouble::of)?;
         self.on_core(async move {
-            let sent = live.session.client.api().send_past(id).await.map_err(Trouble::of)?;
+            let left = live.session.client.api().past(id).await.map_err(Trouble::of)?;
+            Ok(PastListens { others: left.listens, from_there: left.from_there })
+        })
+        .await
+    }
+
+    /// Send them, the newest first. `from_there`: also those that came from its own service.
+    pub async fn send_past_listens(
+        self: Arc<Self>,
+        account: String,
+        from_there: bool,
+    ) -> Result<PastOnItsWay, Trouble> {
+        let live = self.signed_in()?;
+        let id = account.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let sent = live.session.client.api().send_past(id, PastWanted { from_there }).await.map_err(Trouble::of)?;
             Ok(PastOnItsWay { says: on_its_way(sent), scrobblers: scrobblers(&live).await? })
         })
         .await

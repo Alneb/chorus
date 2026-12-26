@@ -4493,11 +4493,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** What [`send_past`] would send, to ask the person with. */
+        get: operations["sink_past"];
         put?: never;
         /**
-         * Send the caller's whole history to this account, a thousand listens at a time; what is played now still goes
-         *     first. Not to Last.fm, which refuses listens older than two weeks.
+         * Send the caller's history to this account, a thousand listens at a time; what is played now still goes first. What
+         *     was imported from the account's own service stays out, except when the account is empty and it is asked for. Not to
+         *     Last.fm, which refuses listens older than two weeks.
          */
         post: operations["sink_send_past"];
         delete?: never;
@@ -8579,7 +8581,7 @@ export interface components {
             /** @description In the order they played. */
             tracks: components["schemas"]["TrackUid"][];
         };
-        /** @description The whole past, on its way to an account that was connected before. */
+        /** @description The past, on its way to an account that was connected before. */
         PastSent: {
             /**
              * Format: int64
@@ -8591,6 +8593,19 @@ export interface components {
              * @description Listens that wait to be sent now and didn't before. 0: all of them wait or are there.
              */
             queued: number;
+        };
+        /** @description The past listens an account wasn't sent, to say before they are. */
+        PastWaiting: {
+            /**
+             * Format: int64
+             * @description More, that were imported from this very service. Only when the account has no listens; 0 otherwise.
+             */
+            from_there: number;
+            /**
+             * Format: int64
+             * @description Those that would go.
+             */
+            listens: number;
         };
         /** @description Rules kept under a name, to be taken up again. The ones in force are the setting `path_rules`. */
         PathRuleSet: {
@@ -11930,6 +11945,7 @@ export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
 export type SchemaPastQueueDto = components['schemas']['PastQueueDto'];
 export type SchemaPastQueueSongs = components['schemas']['PastQueueSongs'];
 export type SchemaPastSent = components['schemas']['PastSent'];
+export type SchemaPastWaiting = components['schemas']['PastWaiting'];
 export type SchemaPathRuleSet = components['schemas']['PathRuleSet'];
 export type SchemaPatternPreview = components['schemas']['PatternPreview'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
@@ -24134,9 +24150,66 @@ export interface operations {
             };
         };
     };
-    sink_send_past: {
+    sink_past: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                account: components["schemas"]["ScrobbleAccountUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastWaiting"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such account of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sink_send_past: {
+        parameters: {
+            query?: {
+                /** @description Also those imported from this very service, for an account that has none. */
+                from_there?: boolean;
+            };
             header?: never;
             path: {
                 account: components["schemas"]["ScrobbleAccountUid"];
@@ -24179,6 +24252,15 @@ export interface operations {
             };
             /** @description no such account of yours */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `from_there`, and the account isn't empty */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

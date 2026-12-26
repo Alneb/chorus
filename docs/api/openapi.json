@@ -18468,11 +18468,86 @@
       }
     },
     "/api/sinks/{account}/past": {
+      "get": {
+        "tags": [
+          "sinks"
+        ],
+        "summary": "What [`send_past`] would send, to ask the person with.",
+        "operationId": "sink_past",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ScrobbleAccountUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PastWaiting"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such account of yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "sinks"
         ],
-        "summary": "Send the caller's whole history to this account, a thousand listens at a time; what is played now still goes\nfirst. Not to Last.fm, which refuses listens older than two weeks.",
+        "summary": "Send the caller's history to this account, a thousand listens at a time; what is played now still goes first. What\nwas imported from the account's own service stays out, except when the account is empty and it is asked for. Not to\nLast.fm, which refuses listens older than two weeks.",
         "operationId": "sink_send_past",
         "parameters": [
           {
@@ -18481,6 +18556,15 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/ScrobbleAccountUid"
+            }
+          },
+          {
+            "name": "from_there",
+            "in": "query",
+            "description": "Also those imported from this very service, for an account that has none.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -18523,6 +18607,16 @@
           },
           "404": {
             "description": "no such account of yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`from_there`, and the account isn't empty",
             "content": {
               "application/json": {
                 "schema": {
@@ -32292,7 +32386,7 @@
       },
       "PastSent": {
         "type": "object",
-        "description": "The whole past, on its way to an account that was connected before.",
+        "description": "The past, on its way to an account that was connected before.",
         "required": [
           "queued",
           "minutes"
@@ -32308,6 +32402,28 @@
             "type": "integer",
             "format": "int64",
             "description": "Listens that wait to be sent now and didn't before. 0: all of them wait or are there.",
+            "minimum": 0
+          }
+        }
+      },
+      "PastWaiting": {
+        "type": "object",
+        "description": "The past listens an account wasn't sent, to say before they are.",
+        "required": [
+          "listens",
+          "from_there"
+        ],
+        "properties": {
+          "from_there": {
+            "type": "integer",
+            "format": "int64",
+            "description": "More, that were imported from this very service. Only when the account has no listens; 0 otherwise.",
+            "minimum": 0
+          },
+          "listens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those that would go.",
             "minimum": 0
           }
         }

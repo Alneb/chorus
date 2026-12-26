@@ -10,7 +10,9 @@ use chorus_domain::id::ScrobbleAccountUid;
 use chorus_domain::listen::ImportFormat;
 use chorus_wire::imports::{BringPlaylist, ExportFound, ImportId, ImportStatus, PlaylistLink};
 use chorus_wire::playlists::PlaylistDto;
-use chorus_wire::sinks::{AccountTarget, LastFmFinish, LastFmStarted, LbToken, PastSent, Retried, SinkDto, SinkList};
+use chorus_wire::sinks::{
+    AccountTarget, LastFmFinish, LastFmStarted, LbToken, PastSent, PastWaiting, PastWanted, Retried, SinkDto, SinkList,
+};
 use reqwest::Method;
 
 use super::{Api, Failure, decode};
@@ -57,9 +59,16 @@ impl Api {
         self.json_at::<(), _>(Method::POST, &["api", "sinks", &account.to_string(), "retry"], None).await
     }
 
-    /// Send one's whole history to a `ListenBrainz` account that is connected already.
-    pub async fn send_past(&self, account: ScrobbleAccountUid) -> Result<PastSent, Failure> {
-        self.json_at::<(), _>(Method::POST, &["api", "sinks", &account.to_string(), "past"], None).await
+    /// How much of one's history a `ListenBrainz` account that is connected already wasn't sent.
+    pub async fn past(&self, account: ScrobbleAccountUid) -> Result<PastWaiting, Failure> {
+        self.json_at::<(), _>(Method::GET, &["api", "sinks", &account.to_string(), "past"], None).await
+    }
+
+    /// Send it there.
+    pub async fn send_past(&self, account: ScrobbleAccountUid, wanted: PastWanted) -> Result<PastSent, Failure> {
+        let mut url = self.at_segments(&["api", "sinks", &account.to_string(), "past"])?;
+        url.query_pairs_mut().append_pair("from_there", if wanted.from_there { "true" } else { "false" });
+        decode("api/sinks/past", &self.checked(self.asking(Method::POST, url)).await?)
     }
 
     /// Upload export files (`(file name, bytes)`) as one listen import of `format`; it runs on

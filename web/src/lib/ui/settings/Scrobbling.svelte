@@ -7,7 +7,9 @@
   import { notices } from "../../notices.svelte";
   import { saveFrom } from "../../saveFrom";
   import { ask } from "../ask.svelte";
+  import Icon from "../Icon.svelte";
   import Load from "../Load.svelte";
+  import { menu } from "../menu.svelte";
   import Bandcamp from "./Bandcamp.svelte";
   import ExportSteps from "./ExportSteps.svelte";
   type Account = Schemas["SinkDto"];
@@ -65,12 +67,28 @@
     else notices.say("The server can't send it now.");
   }
 
-  async function sendAll(a: Account): Promise<void> {
-    const text = `Every listen in your history here is sent to ${a.account_name}, the newest first. What you play meanwhile still goes at once. ${NAMES[a.protocol]} keeps only one of two listens that are the same.`;
-    if (!(await ask.sure({ title: "Send all your listens?", text, action: "Send them" }))) return;
-    const { queued, minutes } = must(await api.POST("/api/sinks/{account}/past", at(a)));
+  /** Send the past there: `n` listens, those that came from that very service among them only when asked for. */
+  async function sendPast(a: Account, n: number, back: boolean): Promise<void> {
+    const service = NAMES[a.protocol];
+    const text = back
+      ? `${a.account_name} has no listens at ${service}. These were imported from there once, and go back now.`
+      : `They go to ${a.account_name}, the newest first. What you play meanwhile still goes at once. What came from ${service} stays out: it is there already.`;
+    if (!(await ask.sure({ title: `Send ${count(n, "listen")} to ${service}?`, text, action: "Send them" }))) return;
+    const { queued, minutes } = must(await api.POST("/api/sinks/{account}/past", { params: { ...at(a).params, query: { from_there: back } } }));
     notices.say(queued === 0 ? "All of them are there already, or on their way." : `${count(queued, "listen")} on the way. It takes about ${count(minutes, "minute")}.`);
     await load();
+  }
+
+  /** What is seldom done, away from what is pressed often. The past is offered only when there is some to send. */
+  async function more(e: MouseEvent, a: Account): Promise<void> {
+    const place = menu.place(e);
+    const past = a.protocol === "listenbrainz" ? (await api.GET("/api/sinks/{account}/past", at(a))).data : undefined;
+    const { listens, from_there: back } = past ?? { listens: 0, from_there: 0 };
+    menu.show(place, [
+      ...(listens > 0 ? [{ label: "Send past listens…", note: `${count(listens, "listen")} it doesn’t have from here`, act: () => { notices.attempt(sendPast(a, listens, false)); } }] : []),
+      ...(back > 0 ? [{ label: "Fill the empty account…", note: `${count(listens + back, "listen")}, also those that came from there`, act: () => { notices.attempt(sendPast(a, listens + back, true)); } }] : []),
+      { label: "Disconnect…", split: listens + back > 0, act: () => { notices.attempt(remove(a)); } },
+    ], a.account_name);
   }
 
   async function remove(a: Account): Promise<void> {
@@ -151,8 +169,7 @@
           <span class="what"><b class="cut">{a.account_name}</b><small>{waiting(a)}</small>{#if a.last_error !== null && a.last_error !== undefined}<small class="cut">{a.last_error.text}</small>{/if}</span>
           <button type="button" class="quiet small" onclick={() => { notices.attempt(turn(a)); }}>{a.enabled ? "Pause" : "Turn on"}</button>
           <button type="button" class="quiet small" onclick={() => { notices.attempt(again(a)); }}>Send again</button>
-          {#if a.protocol === "listenbrainz"}<button type="button" class="quiet small" onclick={() => { notices.attempt(sendAll(a)); }}>Send all my listens</button>{/if}
-          <button type="button" class="quiet small" onclick={() => { notices.attempt(remove(a)); }}>Disconnect</button>
+          <button type="button" class="quiet small" aria-label="More about {a.account_name}" title="More" aria-haspopup="menu" onclick={(e) => { notices.attempt(more(e, a)); }}><Icon name="more" size={17} /></button>
         </li>
       {/each}
     </ul>
@@ -210,7 +227,7 @@
       <input class="field file" type="file" multiple aria-label="Export files" bind:files />
       <button type="submit" class="quiet" disabled={sending || files === undefined || files.length === 0}>{sending ? "Reading…" : "Import"}</button>
     </form>
-    {#if all?.accounts.some((x) => x.protocol === "listenbrainz") === true}<p><small>They stay in chorus. To have them at ListenBrainz too, press “Send all my listens” at your account above when the import is done.</small></p>{/if}
+    {#if all?.accounts.some((x) => x.protocol === "listenbrainz") === true}<p><small>They stay in chorus. To have them at ListenBrainz too, choose “Send past listens…” in the ⋯ menu of your account above when the import is done.</small></p>{/if}
     {#if imports.length > 0}
       <ul>{#each imports.slice(0, 5) as i (i.id)}<li><span class="what"><b>{FORMATS.find(([f]) => f === i.format)?.[1]}, {ago(i.started_at)}</b><small>{told(i)}</small></span></li>{/each}</ul>
     {/if}

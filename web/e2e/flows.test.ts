@@ -797,29 +797,42 @@ void test("one's own data is downloaded in one file", () =>
     assert.equal(await saved.failure(), null);
   }));
 
-void test("the whole history is sent to a connected ListenBrainz, and it says how much and how long", () =>
+void test("past listens are sent to a connected ListenBrainz only on purpose, and it says how many", () =>
   flow("send all listens", DESK, async (page) => {
     let waiting: { state: string; count: number }[] = [];
     const account = { id: "01a2b261-1786-74d2-9b4f-f6fd8608d5c2", protocol: "listenbrainz", base_url: "https://api.listenbrainz.org", user: "owner", account_name: "somebody", enabled: true, state: "active", last_error: null, last_ok_at: null, listens: waiting, jobs: [] };
     const lastfm = { ...account, id: "01a2b261-1786-74d2-9b4f-f6fd8608d5c3", protocol: "lastfm", base_url: "https://ws.audioscrobbler.com/2.0", account_name: "other" };
     let asked = 0;
+    let left = { listens: 1240, from_there: 0 };
     await page.route(/\/api\/batch$/, (route) => route.fulfill({ status: 405 }));
     await page.route(/\/api\/sinks$/, (route) => route.fulfill({ json: { accounts: [{ ...account, listens: waiting }, lastfm], lastfm_available: true } }));
-    await page.route(/\/api\/sinks\/[^/]+\/past$/, (route) => {
+    await page.route(/\/api\/sinks\/[^/]+\/past(\?.*)?$/, (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ json: left });
       asked += 1;
-      waiting = [{ state: "pending", count: 106361 }];
-      return route.fulfill({ json: { queued: 106361, minutes: 36 } });
+      assert.match(route.request().url(), /from_there=false/);
+      waiting = [{ state: "pending", count: 1240 }];
+      left = { listens: 0, from_there: 0 };
+      return route.fulfill({ json: { queued: 1240, minutes: 1 } });
     });
     await page.goto("/settings/history");
     // Last.fm takes nothing older than two weeks: only one of the two accounts offers it.
-    const send = page.getByRole("button", { name: "Send all my listens" });
+    const send = page.getByRole("menuitem", { name: "Send past listens…" });
+    await page.getByRole("button", { name: "More about other" }).click();
+    await page.getByRole("menuitem", { name: "Disconnect…" }).waitFor();
+    assert.equal(await send.count(), 0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "More about somebody" }).click();
     await send.click();
-    assert.equal(await send.count(), 1);
+    await page.getByText("Send 1,240 listens to ListenBrainz?").waitFor();
     assert.equal(asked, 0, "it asks first");
     await page.getByRole("button", { name: "Send them" }).click();
-    await page.getByText("106,361 listens on the way. It takes about 36 minutes.").waitFor();
-    await page.getByText("106,361 listens waiting").waitFor();
+    await page.getByText("1,240 listens on the way. It takes about 1 minute.").waitFor();
+    await page.getByText("1,240 listens waiting").waitFor();
     assert.equal(asked, 1);
+    // With nothing left to send it isn't offered.
+    await page.getByRole("button", { name: "More about somebody" }).click();
+    await page.getByRole("menuitem", { name: "Disconnect…" }).waitFor();
+    assert.equal(await send.count(), 0);
   }));
 
 void test("what was bought at Bandcamp is marked in the library, and the account is in the settings", () =>
