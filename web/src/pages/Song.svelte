@@ -53,6 +53,10 @@
     const where = menu.place(e);
     menuAt(where, { kind: "songs", tracks: [await track(at)], place: { in: "list" } });
   }
+
+  /** Each album once: its editions with the same name and place look the same here (owner, 2026-12-26). */
+  const places = (all: readonly Schemas["AppearanceDto"][]): Schemas["AppearanceDto"][] =>
+    all.filter((a, i) => i === all.findIndex((b) => b.group === a.group && b.edition_title === a.edition_title && b.disc === a.disc && b.number === a.number));
 </script>
 
 <Load on={changes.library} {load} {last}>
@@ -126,7 +130,7 @@
       <section>
         <h2>On these albums</h2>
         <ul>
-          {#each r.appearances as a (a.track)}
+          {#each places(r.appearances) as a (a.track)}
             <li><a href={href({ page: "album", id: a.edition })}>{a.edition_title}</a>{#if a.number !== null && a.number !== undefined}<small>song {a.number}{a.disc > 1 ? `, disc ${String(a.disc)}` : ""}</small>{/if}</li>
           {/each}
         </ul>

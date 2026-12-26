@@ -325,7 +325,7 @@ impl Store {
 
     async fn genres_that(&self, hidden: bool) -> Result<Vec<GenreRow>> {
         let rows: Vec<(i64, String, String, i64, i64)> = sqlx::query_as(
-            "SELECT g.id, g.uuid, g.name, COUNT(DISTINCT t.id), COUNT(DISTINCT t.release_id)
+            "SELECT g.id, g.uuid, g.name, COUNT(DISTINCT t.recording_id || ' ' || r.release_group_id), COUNT(DISTINCT t.release_id)
                FROM genre g
                JOIN track_genre tg ON tg.genre_id = g.id
                JOIN track t ON t.id = tg.track_id
@@ -406,21 +406,26 @@ impl Store {
         self.owned_in_order(&songs, limit, offset).await
     }
 
-    /// One page of those of `tracks` that are owned, shown and play, album by album in track order.
+    /// One page of those of `tracks` that are owned, shown and play, album by album in track order. A song of several
+    /// editions of an album stands there once, on the one with a file of its own.
     pub(crate) async fn owned_in_order(&self, tracks: &[i64], limit: u32, offset: u32) -> Result<Vec<TrackRow>> {
-        let (tracks, limit, offset) = (crate::browse::id_list(tracks)?, i64::from(limit), i64::from(offset));
-        let ids = sqlx::query_scalar!(
-            r#"SELECT t.id AS "id!: i64" FROM track t
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM (
+               SELECT t.id, t.release_id, m.position AS disc, t.position,
+                      row_number() OVER (PARTITION BY t.recording_id, r.release_group_id ORDER BY
+                        EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind = 'local') DESC, t.id) AS place
+               FROM track t
                JOIN medium m ON m.id = t.medium_id
                JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1
                JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
                WHERE t.id IN (SELECT value FROM json_each(?1))
-                 AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1)
-               ORDER BY t.release_id, m.position, t.position IS NULL, t.position, t.id LIMIT ?2 OFFSET ?3"#,
-            tracks,
-            limit,
-            offset
+                 AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1))
+             WHERE place = 1
+             ORDER BY release_id, disc, position IS NULL, position, id LIMIT ?2 OFFSET ?3",
         )
+        .bind(crate::browse::id_list(tracks)?)
+        .bind(i64::from(limit))
+        .bind(i64::from(offset))
         .fetch_all(self.reader())
         .await?;
         self.track_rows(&ids).await
