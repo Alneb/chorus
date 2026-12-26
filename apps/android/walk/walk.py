@@ -472,6 +472,33 @@ def an_album_is_corrected_and_put_back(p: Phone) -> None:
 
 
 @step
+def a_cover_is_chosen_and_put_back(p: Phone) -> None:
+    """A photo of the phone's own becomes an album's cover, through Android's picker, and goes again."""
+    p.shell("mkdir -p /sdcard/Pictures; screencap -p /sdcard/Pictures/cover.png")
+    p.shell("content call --uri content://media --method scan_volume --arg external_primary")
+    album(p, "Bone Dry")
+    p.tap("More about Bone Dry")
+    p.scroll_tap("More…")
+    p.scroll_tap("Correct it")
+    p.see("Choose a cover", 30)
+    p.gone("Take it back")
+    p.tap("Choose a cover")
+    # The picker's own words for a picture, whatever it is of.
+    p.see("taken on", 30)
+    look(p, "pick-cover")
+    p.tap("taken on")
+    p.see("The cover is changed", 30)
+    p.see("chose this cover")
+    look(p, "cover-chosen")
+    p.tap("Undo")
+    p.see("The cover is as it was", 30)
+    p.gone("Take it back", 30)
+    p.back()
+    p.see("More about Bone Dry", 30)
+    p.shell("rm /sdcard/Pictures/cover.png")
+
+
+@step
 def one_download_button(p: Phone) -> None:
     album(p, "Long Road")
     p.button("Download")
