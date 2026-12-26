@@ -99,7 +99,7 @@ async fn run_core(files: &Path, shelf: &Shelf) -> anyhow::Result<()> {
         &std::fs::read(files.join("config.json")).context("no config.json: start the app with run.sh")?,
     )?;
     let account = Account { server: config.server, stored: config.stored };
-    let options = Options { audio: Audio::Device, connect: true, data_dir: files.to_owned() };
+    let options = Options { audio: Audio::Device, connect: true, data_dir: files.to_owned(), music_dir: None };
     let (session, mut streams) = session::start(&account, &options).await?;
     with(shelf, |s| s.report.audio.clone_from(&session.audio));
     // Not `synced()`: on a second start nothing changed, and the mirror is already whole.
