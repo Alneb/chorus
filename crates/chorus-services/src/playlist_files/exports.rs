@@ -419,7 +419,7 @@ mod tests {
         assert_eq!(names(&alone("Walk.m3u8", "#EXTM3U\n#EXTINF:61,A - One\none.mp3\n")), [("Walk", 1, 0)]);
         assert_eq!(alone("money.csv", "date,amount\n2024-01-01,3\n"), [] as [Found; 0]);
         assert_eq!(alone("notes.txt", "hello"), [] as [Found; 0]);
-        assert!(alone("broken.json", "{").is_empty());
+        assert_eq!(alone("broken.json", "{"), [] as [Found; 0]);
     }
 
     /// Somebody's real export at `CHORUS_EXPORT_SAMPLE` (skipped when unset): how much is read, and no names.
@@ -438,6 +438,6 @@ mod tests {
             songs(|e| e.hints.artist.is_none()),
             start.elapsed()
         );
-        assert!(!all.is_empty());
+        assert_ne!(all, [] as [Found; 0]);
     }
 }

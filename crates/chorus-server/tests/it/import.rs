@@ -127,7 +127,8 @@ async fn a_history_from_two_places_counts_once() {
         if i < 2 {
             let row = serde_json::json!({"listened_at": at + 4,
                 "track_metadata": {"artist_name": "A Band", "track_name": format!("Song {i}")}});
-            brainz.push_str(&format!("{row}\n"));
+            brainz.push_str(&row.to_string());
+            brainz.push('\n');
         }
     }
     let theirs = dir.path().join("11.jsonl");
