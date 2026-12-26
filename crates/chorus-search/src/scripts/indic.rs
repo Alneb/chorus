@@ -53,9 +53,8 @@ pub fn word(word: &[char]) -> String {
             (0x4d, Some(last)) => last.vowel = Vowel::None,
             // The dot under a letter, and marks nobody says.
             (0x3c | 0x3d, _) => {}
-            // Punjabi's own nasal and doubling signs.
-            (0x70, Some(last)) => last.ends.push('n'),
-            (0x01 | 0x02, Some(last)) => last.ends.push('n'),
+            // The last is Punjabi's.
+            (0x01 | 0x02 | 0x70, Some(last)) => last.ends.push('n'),
             (0x05..=0x14, _) => units.push(unit(String::new(), Vowel::Sign, any_ascii_char(*c))),
             (_, Some(last)) if !c.is_alphabetic() || place == 0x03 => last.ends.push_str(&table(*c)),
             _ => units.push(unit(table(*c), Vowel::None, "")),

@@ -31,7 +31,7 @@ pub const fn is_kana(c: char) -> bool {
 
 /// A Han character, or a sign that stands for one.
 pub const fn is_han(c: char) -> bool {
-    matches!(c, '\u{3005}'..='\u{3007}' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}')
+    matches!(c, '\u{3005}'..='\u{3007}' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{323af}')
 }
 
 /// `text` in Latin letters; `None` when it is written in them already, or nothing readable comes out.
@@ -51,11 +51,13 @@ pub fn romanise_by(text: &str, chinese: bool, japanese: Japanese) -> Option<Stri
         return None;
     }
     let kana = text.chars().any(is_kana);
-    let read = match text.chars().any(is_han) {
-        true if chinese && !kana => chinese::pinyin(text),
-        true => japanese(text),
-        false if kana => japanese(text),
-        false => text.to_owned(),
+    let han = text.chars().any(is_han);
+    let read = if chinese && han && !kana {
+        chinese::pinyin(text)
+    } else if han || kana {
+        japanese(text)
+    } else {
+        text.to_owned()
     };
     let latin = scripts::latin(&read);
     let words = latin.split_whitespace().collect::<Vec<_>>().join(" ");

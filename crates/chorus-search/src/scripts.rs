@@ -108,7 +108,7 @@ pub fn latin(text: &str) -> String {
             own => {
                 for word in run.chunk_by(|a, b| sign(*a) == sign(*b)) {
                     out.push(&match own {
-                        _ if sign(word[0]) => word.iter().map(|c| any_ascii_char(*c)).collect(),
+                        _ if sign(word[0]) => word.iter().map(|c| any_ascii_char(*c)).collect::<String>(),
                         Script::Cyrillic => cased(word, &cyrillic(word, ukrainian)),
                         Script::Greek => greek::word(word),
                         Script::Korean => korean::word(word),
