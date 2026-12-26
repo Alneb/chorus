@@ -6,10 +6,10 @@ not edit by hand._
 ```mermaid
 xychart-beta
     title "Gaps: open (missing + partial) and done, per version of GAPS.md"
-    x-axis ["12-10 d06a", "12-10 7dae", "12-10 f85d", "12-10 43ab", "12-10 4dcd", "12-10 3f9c", "12-10 a536", "12-10 5484", "12-11 a567", "12-11 7fb2", "12-11 18b5", "12-11 d6bb", "12-11 534c", "12-11 c450", "12-11 c2e7", "12-11 347c", "12-11 1350", "12-11 5b2e", "12-11 5782", "12-11 afd7", "12-11 30c8", "12-11 7818", "12-11 cda8", "12-11 c63a", "12-11 a6bd", "12-11 5c54", "12-11 f925", "12-11 f6c7", "12-11 d6e6", "12-11 b020", "12-11 1587", "12-11 709b", "12-11 ffbc", "12-11 dab2", "12-11 b7dd", "12-11 6ab6", "12-11 3f33", "12-11 88bd", "12-11 f490", "12-11 9674", "12-11 a6d0", "12-11 61fc", "12-11 e832", "12-11 46eb", "12-11 7521", "12-11 7831", "12-11 4b4b", "12-11 8317", "12-11 043b", "12-11 121b", "12-11 d1cb", "12-11 f4a9", "12-11 ce03", "12-11 4230", "12-11 2bd1", "12-11 7e01", "12-11 6f50", "12-12 e419", "12-12 ce7f", "12-12 87a8", "12-12 3765", "12-12 34f8", "12-12 9427", "12-12 e1da", "12-12 ccf9", "12-12 78dd", "12-12 9d60", "12-12 d141", "12-12 f70c", "12-12 b286", "12-12 1382", "12-12 036b", "12-12 b100", "12-12 d855", "12-12 931e", "12-12 c5be", "12-12 0f60", "12-12 d9e0", "12-12 895f", "12-12 b0f4", "12-12 2e4e", "12-12 fb24", "12-12 a9b4", "12-12 2ed4", "12-12 de7c", "12-12 446a", "12-12 d9cb", "12-12 3dbc", "12-13 71a3", "12-13 4aaf", "12-13 4b42", "12-13 f715", "12-13 3fa7", "12-13 1d0b", "12-13 2456", "12-13 13ad", "12-13 2f63", "12-13 00e7", "12-13 9a35", "12-13 8169", "12-13 64c6", "12-14 4e1b", "12-14 7b13", "12-14 ff10", "12-14 80e4", "12-14 6c92", "12-14 27e5", "12-14 bd27", "12-15 8bcb", "12-15 085b", "12-15 4236", "12-15 f538", "12-15 d3bd", "12-15 c2f5", "12-15 b868", "12-15 8cad", "12-15 5d0b", "12-16 9cc4"]
-    y-axis "gaps" 0 --> 232
-    line [83, 83, 81, 79, 84, 77, 81, 82, 111, 78, 116, 126, 145, 154, 158, 158, 157, 159, 174, 171, 170, 169, 169, 169, 169, 170, 177, 183, 184, 182, 181, 182, 181, 181, 181, 181, 181, 181, 181, 181, 195, 181, 193, 194, 195, 195, 181, 195, 181, 194, 193, 193, 202, 190, 202, 191, 201, 191, 191, 182, 189, 189, 189, 189, 189, 188, 187, 186, 186, 186, 186, 186, 186, 186, 185, 184, 181, 180, 180, 179, 178, 177, 176, 176, 178, 180, 179, 188, 187, 187, 187, 185, 183, 184, 182, 181, 179, 178, 177, 176, 176, 178, 179, 185, 184, 202, 201, 201, 214, 202, 205, 205, 220, 222, 221, 222, 218, 218]
-    line [8, 9, 11, 13, 13, 15, 13, 15, 17, 15, 19, 19, 20, 21, 22, 22, 23, 23, 24, 27, 28, 29, 29, 29, 29, 29, 29, 31, 31, 33, 34, 32, 33, 33, 35, 36, 37, 38, 39, 40, 40, 33, 42, 42, 42, 42, 33, 43, 33, 44, 45, 46, 46, 49, 46, 48, 47, 48, 52, 57, 59, 59, 59, 59, 59, 60, 61, 62, 62, 62, 62, 62, 62, 62, 63, 64, 71, 72, 72, 73, 74, 75, 76, 76, 77, 78, 80, 80, 88, 88, 88, 90, 96, 96, 98, 99, 101, 102, 103, 104, 104, 104, 104, 107, 104, 107, 107, 107, 107, 108, 108, 107, 109, 108, 109, 109, 113, 115]
+    x-axis ["12-10 d06a", "12-10 7dae", "12-10 f85d", "12-10 43ab", "12-10 4dcd", "12-10 3f9c", "12-10 325a", "12-10 6455", "12-11 c812", "12-11 7fb2", "12-11 4883", "12-11 a1f4", "12-11 dae3", "12-11 ea5f", "12-11 4320", "12-11 f9c5", "12-11 d565", "12-11 9c59", "12-11 d821", "12-11 6ebd", "12-11 3de9", "12-11 56a5", "12-11 11e0", "12-11 4e84", "12-11 288e", "12-11 339c", "12-11 e332", "12-11 1fbb", "12-11 38f4", "12-11 9aa3", "12-11 6cea", "12-11 6466", "12-11 1adc", "12-11 129f", "12-11 8884", "12-11 f318", "12-11 1144", "12-11 dd1c", "12-11 85a8", "12-11 c867", "12-11 b51f", "12-11 3e3f", "12-11 b229", "12-11 2b4f", "12-11 145e", "12-11 df04", "12-11 300c", "12-11 f8ad", "12-11 da35", "12-11 36c9", "12-11 cdd2", "12-11 2eff", "12-11 e150", "12-11 4082", "12-11 bbda", "12-11 2d75", "12-11 d894", "12-12 fd0f", "12-12 4574", "12-12 01bf", "12-12 d2f1", "12-12 041f", "12-12 6e50", "12-12 af38", "12-12 df2d", "12-12 9655", "12-12 2774", "12-12 534e", "12-12 cc76", "12-12 4525", "12-12 34e9", "12-12 eb34", "12-12 15b0", "12-12 d1f5", "12-12 da67", "12-12 5534", "12-12 cfbd", "12-12 376b", "12-12 41fb", "12-12 8ea4", "12-12 1c42", "12-12 29ff", "12-12 3829", "12-12 f96c", "12-12 6b8b", "12-12 d3c0", "12-12 8664", "12-12 5493", "12-13 8a9b", "12-13 b3c7", "12-13 b094", "12-13 4d05", "12-13 b175", "12-13 35fc", "12-13 8e83", "12-13 690a", "12-13 c82b", "12-13 ae32", "12-13 a4dc", "12-13 5081", "12-13 2bd4", "12-14 c83b", "12-14 01bd", "12-14 6011", "12-14 e481", "12-14 a8b0", "12-14 4097", "12-14 15e3", "12-15 4a41", "12-15 7883", "12-15 1463", "12-15 c104", "12-15 07ef", "12-15 bccf", "12-15 4213", "12-15 6d10", "12-15 1ac2", "12-16 d1b9", "12-16 73ce", "12-16 f60d", "12-16 9ec9", "12-16 9fd9", "12-16 5309", "12-16 6b07", "12-16 3360", "12-16 9c34", "12-16 1839", "12-16 86c4", "12-16 a05d", "12-17 ce5f", "12-17 5e24", "12-17 0b6e", "12-17 99f8", "12-22 d025", "12-22 80e5", "12-22 7ab1", "12-22 41b9", "12-22 3bf1", "12-22 0db8", "12-22 624b", "12-22 20c3", "12-22 aa21", "12-22 0797", "12-22 c045", "12-22 b008", "12-22 540a", "12-22 fb89", "12-22 0131", "12-22 02c1", "12-22 a63d", "12-22 029c", "12-22 3921", "12-22 5126", "12-22 219d", "12-22 07d4", "12-22 07af", "12-22 7cb6", "12-22 c3aa", "12-22 8e8c", "12-22 c68c", "12-22 7afc", "12-22 0d01", "12-22 6db9", "12-22 9a0f", "12-22 f962", "12-22 43e7", "12-22 8238", "12-22 2a15", "12-22 4085", "12-22 49c3", "12-22 5dc7", "12-22 5448", "12-22 d70b", "12-22 b720", "12-22 7c2e", "12-22 8cf4", "12-22 f3c3", "12-22 3014", "12-22 dee7", "12-22 f399", "12-22 9c7e", "12-22 1d91", "12-22 dbd6", "12-22 9700", "12-22 4290", "12-22 d66d", "12-22 33f2", "12-22 e491", "12-22 e52f", "12-22 4cd5", "12-22 e9c7", "12-22 7209", "12-22 f106", "12-22 f1bc", "12-22 301d", "12-22 f4bf", "12-23 c85a", "12-23 d5d0", "12-23 1f8d", "12-23 9dac", "12-23 117b", "12-23 6627", "12-23 5253", "12-23 92cc", "12-23 7783", "12-23 eb56", "12-23 986e", "12-23 6175", "12-23 b9ed", "12-23 21b2", "12-23 3068", "12-23 ea77", "12-23 b959", "12-23 729f", "12-23 105f", "12-23 a17b", "12-23 1766", "12-23 02d2", "12-23 f1dd", "12-23 c3bf", "12-23 ad34", "12-23 80aa", "12-23 5b1b", "12-23 36ac", "12-23 98cc", "12-23 af59", "12-23 5acf", "12-23 ff0e", "12-23 9541", "12-23 d6e8", "12-23 963f", "12-23 e973", "12-23 2609", "12-23 0b13", "12-23 30ae", "12-23 7090", "12-23 0cf8", "12-23 13ca", "12-23 11a3", "12-23 02be", "12-23 3e82", "12-23 e7eb", "12-23 5cf3", "12-23 6eec", "12-23 49ab", "12-23 cb1c", "12-23 e13a", "12-23 a6af", "12-23 1c41", "12-23 fdef", "12-23 b393", "12-23 3cb4", "12-23 3337", "12-23 89dc", "12-23 7f58", "12-23 0a5f", "12-23 cde5", "12-23 5080", "12-23 3451", "12-23 962e", "12-23 f53c", "12-23 c029", "12-23 f62d", "12-23 e551", "12-23 91fc", "12-23 9aca", "12-23 a293", "12-23 7d95", "12-23 1886", "12-23 55ed", "12-23 088d", "12-24 0241", "12-24 fb7b", "12-24 2633", "12-24 92f4", "12-24 78e5", "12-24 42e9", "12-24 ab28", "12-24 0ca7", "12-24 428e", "12-24 651c", "12-24 5aff", "12-24 ff02", "12-24 10e6", "12-24 b24c", "12-24 ced9", "12-24 5032", "12-24 ac12", "12-24 7186", "12-24 2fe9", "12-24 c8bb", "12-24 c9ba", "12-24 59cf", "12-24 ed0c", "12-24 e4cb", "12-24 9ee0", "12-24 4f94", "12-24 d1e5", "12-24 74d2", "12-24 a7c5", "12-24 0bc0", "12-24 82a3", "12-24 7d70", "12-24 f5d4", "12-24 350d", "12-24 4985", "12-24 dafe", "12-24 a09b", "12-24 5c66", "12-24 ae6f", "12-24 f4de", "12-24 9cf9", "12-24 4125", "12-24 7e27", "12-24 cc20", "12-24 a85f", "12-24 f667", "12-24 44d7", "12-24 b052", "12-24 cb50", "12-24 3ddf", "12-24 5071", "12-24 b763", "12-24 4277", "12-24 85af", "12-24 f5b0", "12-24 d1a4", "12-24 19bd", "12-24 5657", "12-24 1da6", "12-24 33f1", "12-24 aee4", "12-24 6fe7", "12-24 96fb", "12-24 aafe", "12-24 171b", "12-24 3590", "12-24 ca19", "12-24 ff91", "12-24 487d", "12-24 f26c", "12-24 0ae9", "12-24 0725", "12-24 e6ad", "12-24 013d", "12-24 6dec", "12-24 eee3", "12-24 d165", "12-24 f7fd", "12-24 27c9", "12-24 7566", "12-24 4682", "12-24 3e4e", "12-24 7b82", "12-24 8dcc", "12-24 e64f", "12-24 14d1", "12-24 d061", "12-24 72db", "12-24 3f68", "12-24 d958", "12-24 c474", "12-24 873f", "12-24 428f", "12-24 ffae", "12-24 fe58", "12-24 90bb", "12-24 fe03", "12-24 78d6", "12-24 acb3", "12-24 ee66", "12-24 dd83", "12-25 9867", "12-25 3005", "12-25 974a", "12-25 e7a9", "12-25 3287", "12-25 099a", "12-25 abe2", "12-25 bec1", "12-25 6861", "12-25 99fb", "12-25 2c73", "12-25 d9e9", "12-25 13da", "12-25 4674", "12-25 d26d", "12-25 abe6", "12-25 4b18", "12-25 c014", "12-25 7c1b", "12-25 459d", "12-25 acc1", "12-25 5253", "12-25 6999", "12-25 099a", "12-25 8f2e", "12-25 de07", "12-25 6567", "12-25 3bd1", "12-25 4a44", "12-25 70e0", "12-25 c9b2", "12-25 30e5", "12-25 5f0b", "12-25 1d2e", "12-25 4afa", "12-25 dc35"]
+    y-axis "gaps" 0 --> 237
+    line [83, 83, 81, 79, 84, 77, 81, 82, 111, 78, 116, 126, 145, 154, 158, 158, 157, 159, 174, 171, 170, 169, 169, 169, 169, 170, 177, 183, 184, 182, 181, 182, 181, 181, 181, 181, 181, 181, 181, 181, 195, 181, 193, 194, 195, 195, 181, 195, 181, 194, 193, 193, 202, 190, 202, 191, 201, 191, 191, 182, 189, 189, 189, 189, 189, 188, 187, 186, 186, 186, 186, 186, 186, 186, 185, 184, 181, 180, 180, 179, 178, 177, 176, 176, 178, 180, 179, 188, 187, 187, 187, 185, 183, 184, 182, 181, 179, 178, 177, 176, 176, 178, 179, 185, 184, 202, 201, 201, 214, 202, 205, 205, 220, 222, 221, 222, 218, 218, 227, 226, 225, 224, 222, 222, 222, 222, 222, 222, 222, 222, 222, 222, 222, 221, 221, 221, 221, 221, 220, 220, 219, 217, 217, 217, 216, 220, 215, 214, 213, 223, 224, 210, 209, 208, 208, 208, 203, 194, 193, 191, 190, 189, 189, 188, 189, 189, 188, 184, 180, 174, 174, 172, 170, 169, 168, 168, 168, 168, 165, 164, 158, 156, 155, 168, 168, 154, 153, 168, 153, 153, 153, 153, 153, 148, 147, 148, 146, 144, 144, 144, 144, 143, 142, 142, 142, 142, 142, 142, 142, 143, 143, 143, 143, 143, 143, 143, 142, 142, 141, 140, 139, 140, 142, 138, 142, 138, 142, 139, 138, 142, 142, 142, 142, 135, 135, 135, 134, 134, 135, 142, 134, 142, 142, 134, 133, 133, 133, 142, 135, 133, 134, 134, 134, 133, 133, 133, 132, 132, 131, 132, 129, 129, 129, 132, 128, 127, 127, 126, 125, 124, 124, 123, 122, 121, 120, 126, 120, 124, 125, 123, 124, 123, 122, 123, 121, 121, 119, 123, 116, 118, 119, 115, 114, 110, 118, 117, 114, 120, 114, 120, 120, 103, 104, 102, 103, 101, 109, 97, 97, 96, 96, 96, 95, 95, 94, 94, 93, 92, 91, 90, 92, 91, 88, 87, 86, 85, 84, 84, 84, 84, 83, 82, 81, 80, 80, 79, 78, 78, 77, 76, 77, 75, 74, 75, 75, 75, 74, 74, 74, 74, 73, 73, 73, 73, 73, 73, 73, 73, 72, 73, 72, 72, 72, 72, 70, 73, 74, 69, 69, 70, 75, 70, 74, 70, 70, 71, 71, 71, 71, 71, 70, 71, 71, 71, 70, 70, 70, 70, 71, 71, 70, 70, 70, 70, 70, 70, 70, 70, 69, 70, 70, 70, 69, 69, 69, 69, 68, 67]
+    line [8, 9, 11, 13, 13, 15, 13, 15, 17, 15, 19, 19, 20, 21, 22, 22, 23, 23, 24, 27, 28, 29, 29, 29, 29, 29, 29, 31, 31, 33, 34, 32, 33, 33, 35, 36, 37, 38, 39, 40, 40, 33, 42, 42, 42, 42, 33, 43, 33, 44, 45, 46, 46, 49, 46, 48, 47, 48, 52, 57, 59, 59, 59, 59, 59, 60, 61, 62, 62, 62, 62, 62, 62, 62, 63, 64, 71, 72, 72, 73, 74, 75, 76, 76, 77, 78, 80, 80, 88, 88, 88, 90, 96, 96, 98, 99, 101, 102, 103, 104, 104, 104, 104, 107, 104, 107, 107, 107, 107, 108, 108, 107, 109, 108, 109, 109, 113, 115, 118, 119, 120, 121, 123, 123, 123, 123, 123, 123, 123, 123, 123, 123, 123, 124, 124, 124, 124, 124, 125, 125, 126, 128, 128, 128, 129, 130, 130, 131, 132, 131, 132, 150, 151, 152, 152, 152, 157, 166, 167, 169, 170, 171, 171, 172, 172, 173, 174, 178, 182, 188, 188, 190, 192, 193, 194, 194, 194, 194, 197, 198, 204, 206, 207, 194, 194, 208, 209, 194, 209, 209, 209, 209, 209, 214, 215, 214, 216, 218, 218, 218, 218, 219, 220, 220, 220, 220, 220, 220, 220, 220, 220, 220, 220, 220, 220, 220, 221, 221, 222, 223, 224, 223, 221, 225, 221, 225, 221, 224, 225, 221, 221, 221, 221, 228, 228, 228, 229, 229, 228, 221, 229, 221, 221, 229, 230, 230, 230, 221, 229, 231, 231, 231, 231, 232, 232, 232, 233, 232, 234, 233, 236, 237, 237, 233, 238, 239, 239, 240, 241, 242, 242, 242, 243, 244, 245, 240, 245, 242, 241, 243, 242, 243, 244, 243, 245, 245, 246, 243, 250, 247, 247, 251, 252, 255, 248, 249, 252, 246, 252, 246, 246, 262, 261, 263, 262, 264, 256, 268, 268, 269, 269, 269, 270, 270, 271, 271, 272, 273, 274, 275, 273, 274, 277, 278, 279, 280, 281, 281, 281, 281, 282, 283, 284, 285, 285, 286, 287, 287, 288, 289, 288, 290, 291, 290, 290, 290, 291, 291, 291, 292, 292, 293, 293, 293, 293, 293, 293, 293, 294, 293, 294, 294, 294, 294, 296, 293, 293, 297, 298, 298, 293, 298, 293, 299, 298, 299, 299, 299, 299, 299, 300, 299, 299, 299, 300, 300, 300, 300, 300, 300, 301, 301, 302, 303, 301, 301, 301, 301, 304, 303, 303, 303, 304, 304, 304, 304, 305, 306]
 ```
 _Upper line: open; lower line: done._
 
@@ -22,9 +22,14 @@ _Upper line: open; lower line: done._
 | 2026-12-13 | 104 | 51 | 125 | 280 |
 | 2026-12-14 | 107 | 54 | 147 | 308 |
 | 2026-12-15 | 113 | 55 | 163 | 331 |
-| 2026-12-16 | 115 | 55 | 163 | 333 |
+| 2026-12-16 | 123 | 69 | 153 | 345 |
+| 2026-12-17 | 123 | 70 | 152 | 345 |
+| 2026-12-22 | 214 | 75 | 73 | 362 |
+| 2026-12-23 | 242 | 67 | 57 | 366 |
+| 2026-12-24 | 298 | 40 | 30 | 368 |
+| 2026-12-25 | 306 | 40 | 27 | 373 |
 
-## Closed (115): the commit that set `done`
+## Closed (306): the commit that set `done`
 Registered `done` from the start means the gap was written down already closed (a decision,
 or found and fixed in the same commit).
 
@@ -39,331 +44,371 @@ or found and fixed in the same commit).
 | G-049 | 2026-12-10 `d06a731` | 2026-12-10 | `43ab495` feat(scrobbles): listen tombstones (Q15), MusicBrainz lookups on by de | 0 |
 | G-051 | 2026-12-10 `d06a731` | 2026-12-10 | `d06a731` docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and | 0 |
 | G-052 | 2026-12-10 `d06a731` | 2026-12-10 | `d06a731` docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and | 0 |
-| G-053 | 2026-12-10 `d06a731` | 2026-12-10 | `548447a` wip(docs): lyrics as built | 0 |
+| G-053 | 2026-12-10 `d06a731` | 2026-12-10 | `6455c4d` wip(docs): lyrics as built | 0 |
 | G-054 | 2026-12-10 `d06a731` | 2026-12-10 | `43ab495` feat(scrobbles): listen tombstones (Q15), MusicBrainz lookups on by de | 0 |
-| G-074 | 2026-12-10 `d06a731` | 2026-12-10 | `548447a` wip(docs): lyrics as built | 0 |
+| G-074 | 2026-12-10 `d06a731` | 2026-12-10 | `6455c4d` wip(docs): lyrics as built | 0 |
 | G-076 | 2026-12-10 `d06a731` | 2026-12-10 | `f85db05` test(client-core): the TUI depends only on client-core/domain/wire; ev | 0 |
 | G-078 | 2026-12-10 `d06a731` | 2026-12-10 | `f85db05` test(client-core): the TUI depends only on client-core/domain/wire; ev | 0 |
 | G-089 | 2026-12-10 `d06a731` | 2026-12-10 | `7daeadf` feat(library): read-only library mode (one setting + --read-only-libra | 0 |
-| G-002 | 2026-12-10 `d06a731` | 2026-12-11 | `135075c` feat(imports): resumable listen imports (G-002): jobs and file reports | 1 |
-| G-075 | 2026-12-10 `d06a731` | 2026-12-11 | `f6c7432` docs: the audit of all 13 sessions applied — session-013 decisions rec | 1 |
-| G-079 | 2026-12-10 `d06a731` | 2026-12-11 | `121b4cd` feat(tui): scrobble accounts popup [G-215] — Settings row opens it; En | 1 |
-| G-088 | 2026-12-10 `d06a731` | 2026-12-11 | `f6c7432` docs: the audit of all 13 sessions applied — session-013 decisions rec | 1 |
-| G-112 | 2026-12-11 `a5679a5` | 2026-12-11 | `5782e6d` docs(capabilities): a matrix row for every API operation (capability_g | 0 |
-| G-126 | 2026-12-11 `a5679a5` | 2026-12-11 | `a5679a5` docs(audit): owner-request audit; G-110–G-143 registered; answers writ | 0 |
-| G-127 | 2026-12-11 `a5679a5` | 2026-12-11 | `a5679a5` docs(audit): owner-request audit; G-110–G-143 registered; answers writ | 0 |
-| G-128 | 2026-12-11 `a5679a5` | 2026-12-11 | `c2e706c` docs(gaps): G-128 done | 0 |
-| G-129 | 2026-12-11 `a5679a5` | 2026-12-11 | `18b592d` docs(gaps): register the shuffle design's G-150–G-156 | 0 |
-| G-130 | 2026-12-11 `a5679a5` | 2026-12-11 | `18b592d` docs(gaps): register the shuffle design's G-150–G-156 | 0 |
-| G-142 | 2026-12-11 `a5679a5` | 2026-12-11 | `534c463` docs(discovery): DISCOVERY.md (phase B design applying the owner's ans | 0 |
-| G-143 | 2026-12-11 `a5679a5` | 2026-12-11 | `c450066` feat(ratings): a song's star rating wins over love/hate (G-143): 5★ lo | 0 |
-| G-150 | 2026-12-11 `18b592d` | 2026-12-11 | `78182ec` feat(shuffle): chorus-domain::shuffle — pure, spread and weighted shuf | 0 |
-| G-157 | 2026-12-11 `5b2eca2` | 2026-12-11 | `afd7623` feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) | 0 |
-| G-172 | 2026-12-11 `534c463` | 2026-12-11 | `121b4cd` feat(tui): scrobble accounts popup [G-215] — Settings row opens it; En | 0 |
-| G-210 | 2026-12-11 `5782e6d` | 2026-12-11 | `afd7623` feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) | 0 |
-| G-211 | 2026-12-11 `5782e6d` | 2026-12-11 | `afd7623` feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) | 0 |
-| G-214 | 2026-12-11 `5782e6d` | 2026-12-11 | `30c837a` feat(tui): library totals on Settings (G-214) | 0 |
-| G-215 | 2026-12-11 `5782e6d` | 2026-12-11 | `121b4cd` feat(tui): scrobble accounts popup [G-215] — Settings row opens it; En | 0 |
-| G-220 | 2026-12-11 `f92535f` | 2026-12-11 | `121b4cd` feat(tui): scrobble accounts popup [G-215] — Settings row opens it; En | 0 |
-| G-222 | 2026-12-11 `f92535f` | 2026-12-11 | `121b4cd` feat(tui): scrobble accounts popup [G-215] — Settings row opens it; En | 0 |
-| G-236 | 2026-12-11 `b7dd4c1` | 2026-12-11 | `b7dd4c1` feat(scripts): cohesion.py [G-236] — function groups per file (shared  | 0 |
-| G-237 | 2026-12-11 `6ab6df9` | 2026-12-11 | `6ab6df9` feat(scripts): duplicates.py [G-237] — jscpd 5.4.3 pinned in docs/scri | 0 |
-| G-238 | 2026-12-11 `3f3313b` | 2026-12-11 | `3f3313b` feat(scripts): coupling.py [G-238] — change coupling (code-maat's degr | 0 |
-| G-239 | 2026-12-11 `88bdd1e` | 2026-12-11 | `88bdd1e` feat(scripts): gapburn.py [G-239] — the gap registry over time from gi | 0 |
-| G-240 | 2026-12-11 `f490b31` | 2026-12-11 | `f490b31` feat(scripts): unused.py [G-240] — bare-pub Rust fns nothing names (6) | 0 |
-| G-241 | 2026-12-11 `9674e5a` | 2026-12-11 | `9674e5a` feat(scripts): complexity.py [G-241] — cyclomatic complexity per Rust  | 0 |
-| G-242 | 2026-12-11 `a6d09cb` | 2026-12-11 | `e832c75` feat(subsonic): tokenInfo [G-242] and getUser for the caller's own use | 0 |
-| G-244 | 2026-12-11 `a6d09cb` | 2026-12-11 | `d1cb501` feat(subsonic): getAlbumList, search2 and search, the non-ID3 forms [G | 0 |
-| G-246 | 2026-12-11 `a6d09cb` | 2026-12-11 | `f4a930f` feat: random mixes [G-246] — getRandomSongs and GET /api/library/rando | 0 |
-| G-258 | 2026-12-11 `8317ffb` | 2026-12-11 | `8317ffb` feat(tui): the song page [G-258] — I opens the selected (else playing) | 0 |
-| G-300 | 2026-12-11 `ce035fc` | 2026-12-11 | `6f50d26` feat(metadata): the chorus-metadata crate, rules only [G-300, MD1.2] | 0 |
-| G-009 | 2026-12-10 `d06a731` | 2026-12-12 | `b0f4a79` feat(client-core): unconfirmed queue edits survive a restart [G-009 do | 2 |
-| G-065 | 2026-12-10 `d06a731` | 2026-12-12 | `87a8662` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 2 |
-| G-066 | 2026-12-10 `d06a731` | 2026-12-12 | `87a8662` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 2 |
-| G-090 | 2026-12-10 `d06a731` | 2026-12-12 | `fb24630` feat(tui,client-core): pin a copy on its own edition [G-212 part] | 2 |
-| G-115 | 2026-12-11 `a5679a5` | 2026-12-12 | `87a8662` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
-| G-132 | 2026-12-11 `a5679a5` | 2026-12-12 | `d141c0e` feat(tui,client-core): the Journal: my changes, library history, revie | 1 |
-| G-138 | 2026-12-11 `a5679a5` | 2026-12-12 | `87a8662` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
-| G-151 | 2026-12-11 `18b592d` | 2026-12-12 | `d9e0fb9` feat(client-core): the player moves on with the queue's Advance [G-151 | 1 |
-| G-153 | 2026-12-11 `18b592d` | 2026-12-12 | `931ed93` feat(subsonic,store): the play queue over Subsonic, with OpenSubsonic  | 1 |
-| G-154 | 2026-12-11 `18b592d` | 2026-12-12 | `0f603f6` feat(tui,client-core): the Queue view in sections [G-154 done] | 1 |
-| G-156 | 2026-12-11 `18b592d` | 2026-12-12 | `2e4e4e2` feat(domain,server): chorusd shuffle-metrics [G-156 done] | 1 |
-| G-158 | 2026-12-11 `5b2eca2` | 2026-12-12 | `87a8662` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
-| G-160 | 2026-12-11 `534c463` | 2026-12-12 | `0f603f6` feat(tui,client-core): the Queue view in sections [G-154 done] | 1 |
-| G-165 | 2026-12-11 `534c463` | 2026-12-12 | `0f603f6` feat(tui,client-core): the Queue view in sections [G-154 done] | 1 |
-| G-166 | 2026-12-11 `534c463` | 2026-12-12 | `0f603f6` feat(tui,client-core): the Queue view in sections [G-154 done] | 1 |
-| G-178 | 2026-12-11 `534c463` | 2026-12-12 | `0f603f6` feat(tui,client-core): the Queue view in sections [G-154 done] | 1 |
-| G-189 | 2026-12-11 `534c463` | 2026-12-12 | `0f603f6` feat(tui,client-core): the Queue view in sections [G-154 done] | 1 |
-| G-212 | 2026-12-11 `5782e6d` | 2026-12-12 | `a9b4e4b` feat(tui,client-core): the general copy preference in Settings [G-212  | 1 |
-| G-213 | 2026-12-11 `5782e6d` | 2026-12-12 | `9d6054d` feat(tui,client-core): play one chosen copy, this once [G-213] | 1 |
-| G-216 | 2026-12-11 `5782e6d` | 2026-12-12 | `87a8662` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
-| G-217 | 2026-12-11 `5782e6d` | 2026-12-12 | `87a8662` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
-| G-218 | 2026-12-11 `5782e6d` | 2026-12-12 | `87a8662` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
-| G-221 | 2026-12-11 `f92535f` | 2026-12-12 | `87a8662` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
-| G-226 | 2026-12-11 `f92535f` | 2026-12-12 | `87a8662` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
-| G-256 | 2026-12-11 `46ebc43` | 2026-12-12 | `0f603f6` feat(tui,client-core): the Queue view in sections [G-154 done] | 1 |
-| G-259 | 2026-12-11 `f4a930f` | 2026-12-12 | `87a8662` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
-| G-301 | 2026-12-11 `ce035fc` | 2026-12-12 | `3765f8d` feat(metadata): sources crate, MusicBrainz and catalogue sources, rele | 1 |
-| G-303 | 2026-12-11 `ce035fc` | 2026-12-12 | `78dde84` feat(metadata): "use this value": a source's claim becomes the field's | 1 |
-| G-304 | 2026-12-11 `ce035fc` | 2026-12-12 | `c5be154` feat(tui,client-core): a source's record and the sources' status in th | 1 |
-| G-316 | 2026-12-12 `3dbc0ae` | 2026-12-12 | `3dbc0ae` feat: offline files, the sound chain, sorting, song details and stream | 0 |
-| G-317 | 2026-12-12 `3dbc0ae` | 2026-12-12 | `3dbc0ae` feat: offline files, the sound chain, sorting, song details and stream | 0 |
-| G-320 | 2026-12-12 `3dbc0ae` | 2026-12-12 | `3dbc0ae` feat: offline files, the sound chain, sorting, song details and stream | 0 |
-| G-321 | 2026-12-12 `3dbc0ae` | 2026-12-12 | `3dbc0ae` feat: offline files, the sound chain, sorting, song details and stream | 0 |
-| G-017 | 2026-12-10 `d06a731` | 2026-12-13 | `71a388b` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 3 |
-| G-050 | 2026-12-10 `d06a731` | 2026-12-13 | `3fa7ced` feat(web): statistics, scrobbling, genres, tidying up, server administ | 3 |
-| G-102 | 2026-12-10 `a5362b8` | 2026-12-13 | `71a388b` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 3 |
-| G-119 | 2026-12-11 `a5679a5` | 2026-12-13 | `2f6331f` feat: browse by year and by composer [G-120, G-119] | 2 |
-| G-120 | 2026-12-11 `a5679a5` | 2026-12-13 | `2f6331f` feat: browse by year and by composer [G-120, G-119] | 2 |
-| G-131 | 2026-12-11 `a5679a5` | 2026-12-13 | `3fa7ced` feat(web): statistics, scrobbling, genres, tidying up, server administ | 2 |
-| G-155 | 2026-12-11 `18b592d` | 2026-12-13 | `f7158d4` feat(web): marks, song pages, editions, playlist sharing and folders,  | 2 |
-| G-167 | 2026-12-11 `534c463` | 2026-12-13 | `00e76a9` feat: streamed songs are kept on the server, and can be owned as files | 2 |
-| G-168 | 2026-12-11 `534c463` | 2026-12-13 | `81694a0` feat: ListenBrainz's weekly playlists, and a love that downloads, both | 2 |
-| G-195 | 2026-12-11 `d6bb3b4` | 2026-12-13 | `71a388b` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 2 |
-| G-200 | 2026-12-11 `5782e6d` | 2026-12-13 | `3fa7ced` feat(web): statistics, scrobbling, genres, tidying up, server administ | 2 |
-| G-202 | 2026-12-11 `5782e6d` | 2026-12-13 | `f7158d4` feat(web): marks, song pages, editions, playlist sharing and folders,  | 2 |
-| G-204 | 2026-12-11 `5782e6d` | 2026-12-13 | `3fa7ced` feat(web): statistics, scrobbling, genres, tidying up, server administ | 2 |
-| G-205 | 2026-12-11 `5782e6d` | 2026-12-13 | `9a35f34` feat(web): a device's own sound quality [G-205] | 2 |
-| G-206 | 2026-12-11 `5782e6d` | 2026-12-13 | `3fa7ced` feat(web): statistics, scrobbling, genres, tidying up, server administ | 2 |
-| G-231 | 2026-12-11 `f6c7432` | 2026-12-13 | `71a388b` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 2 |
-| G-245 | 2026-12-11 `a6d09cb` | 2026-12-13 | `71a388b` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 2 |
-| G-310 | 2026-12-12 `ce7f6f5` | 2026-12-13 | `245664f` feat!: hidden is only what a person hid; owned says a file is here [G- | 1 |
-| G-311 | 2026-12-12 `ce7f6f5` | 2026-12-13 | `3fa7ced` feat(web): statistics, scrobbling, genres, tidying up, server administ | 1 |
-| G-338 | 2026-12-12 `3dbc0ae` | 2026-12-13 | `71a388b` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 1 |
-| G-339 | 2026-12-12 `3dbc0ae` | 2026-12-13 | `71a388b` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 1 |
-| G-344 | 2026-12-12 `3dbc0ae` | 2026-12-13 | `71a388b` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 1 |
-| G-363 | 2026-12-13 `3fa7ced` | 2026-12-13 | `245664f` feat!: hidden is only what a person hid; owned says a file is here [G- | 0 |
-| G-366 | 2026-12-13 `1d0b643` | 2026-12-13 | `13adbd6` feat(web): whole albums and artists, saving, a Saved filter, Discover' | 0 |
-| G-369 | 2026-12-14 `7b13649` | 2026-12-14 | `ff102b0` docs: one catalogue — steps 2–5 built (rows say their song, guesses ke | 0 |
-| G-370 | 2026-12-14 `ff102b0` | 2026-12-14 | `ff102b0` docs: one catalogue — steps 2–5 built (rows say their song, guesses ke | 0 |
-| G-371 | 2026-12-14 `ff102b0` | 2026-12-14 | `ff102b0` docs: one catalogue — steps 2–5 built (rows say their song, guesses ke | 0 |
-| G-016 | 2026-12-10 `d06a731` | 2026-12-15 | `5d0bb77` docs: Connect by turns, the apps without a server, the system's player | 5 |
-| G-026 | 2026-12-10 `d06a731` | 2026-12-15 | `5d0bb77` docs: Connect by turns, the apps without a server, the system's player | 5 |
-| G-253 | 2026-12-11 `a6d09cb` | 2026-12-15 | `d3bd97d` docs: downloads and loading streams pushed live, origins ranked by who | 4 |
-| G-398 | 2026-12-14 `6c92a23` | 2026-12-15 | `5d0bb77` docs: Connect by turns, the apps without a server, the system's player | 1 |
-| G-401 | 2026-12-14 `80e4146` | 2026-12-15 | `5d0bb77` docs: Connect by turns, the apps without a server, the system's player | 1 |
-| G-413 | 2026-12-15 `4236c59` | 2026-12-15 | `b868de3` docs: identification and matching: why the backlog never ended, the ru | 0 |
-| G-410 | 2026-12-15 `085b03f` | 2026-12-16 | `9cc4456` fix: a picture that can't be fetched now is asked for again, an empty  | 1 |
-| G-440 | 2026-12-15 `b868de3` | 2026-12-16 | `9cc4456` fix: a picture that can't be fetched now is asked for again, an empty  | 1 |
+| G-002 | 2026-12-10 `d06a731` | 2026-12-11 | `d565921` feat(imports): resumable listen imports (G-002): jobs and file reports | 1 |
+| G-075 | 2026-12-10 `d06a731` | 2026-12-11 | `1fbbedd` docs: the audit of all 13 sessions applied — session-013 decisions rec | 1 |
+| G-079 | 2026-12-10 `d06a731` | 2026-12-11 | `36c94e9` feat(tui): scrobble accounts popup [G-215] — Settings row opens it; En | 1 |
+| G-088 | 2026-12-10 `d06a731` | 2026-12-11 | `1fbbedd` docs: the audit of all 13 sessions applied — session-013 decisions rec | 1 |
+| G-112 | 2026-12-11 `c812cd2` | 2026-12-11 | `d821c11` docs(capabilities): a matrix row for every API operation (capability_g | 0 |
+| G-126 | 2026-12-11 `c812cd2` | 2026-12-11 | `c812cd2` docs(audit): owner-request audit; G-110–G-143 registered; answers writ | 0 |
+| G-127 | 2026-12-11 `c812cd2` | 2026-12-11 | `c812cd2` docs(audit): owner-request audit; G-110–G-143 registered; answers writ | 0 |
+| G-128 | 2026-12-11 `c812cd2` | 2026-12-11 | `4320fc3` docs(gaps): G-128 done | 0 |
+| G-129 | 2026-12-11 `c812cd2` | 2026-12-11 | `4883ee4` docs(gaps): register the shuffle design's G-150–G-156 | 0 |
+| G-130 | 2026-12-11 `c812cd2` | 2026-12-11 | `4883ee4` docs(gaps): register the shuffle design's G-150–G-156 | 0 |
+| G-142 | 2026-12-11 `c812cd2` | 2026-12-11 | `dae3687` docs(discovery): DISCOVERY.md (phase B design applying the owner's ans | 0 |
+| G-143 | 2026-12-11 `c812cd2` | 2026-12-11 | `ea5f89f` feat(ratings): a song's star rating wins over love/hate (G-143): 5★ lo | 0 |
+| G-150 | 2026-12-11 `4883ee4` | 2026-12-11 | `56a5b28` feat(shuffle): chorus-domain::shuffle — pure, spread and weighted shuf | 0 |
+| G-157 | 2026-12-11 `9c59842` | 2026-12-11 | `6ebd2aa` feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) | 0 |
+| G-172 | 2026-12-11 `dae3687` | 2026-12-11 | `36c94e9` feat(tui): scrobble accounts popup [G-215] — Settings row opens it; En | 0 |
+| G-210 | 2026-12-11 `d821c11` | 2026-12-11 | `6ebd2aa` feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) | 0 |
+| G-211 | 2026-12-11 `d821c11` | 2026-12-11 | `6ebd2aa` feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) | 0 |
+| G-214 | 2026-12-11 `d821c11` | 2026-12-11 | `3de9596` feat(tui): library totals on Settings (G-214) | 0 |
+| G-215 | 2026-12-11 `d821c11` | 2026-12-11 | `36c94e9` feat(tui): scrobble accounts popup [G-215] — Settings row opens it; En | 0 |
+| G-220 | 2026-12-11 `e332724` | 2026-12-11 | `36c94e9` feat(tui): scrobble accounts popup [G-215] — Settings row opens it; En | 0 |
+| G-222 | 2026-12-11 `e332724` | 2026-12-11 | `36c94e9` feat(tui): scrobble accounts popup [G-215] — Settings row opens it; En | 0 |
+| G-236 | 2026-12-11 `888471a` | 2026-12-11 | `888471a` feat(scripts): cohesion.py [G-236] — function groups per file (shared  | 0 |
+| G-237 | 2026-12-11 `f318cdb` | 2026-12-11 | `f318cdb` feat(scripts): duplicates.py [G-237] — jscpd 5.4.3 pinned in docs/scri | 0 |
+| G-238 | 2026-12-11 `114414e` | 2026-12-11 | `114414e` feat(scripts): coupling.py [G-238] — change coupling (code-maat's degr | 0 |
+| G-239 | 2026-12-11 `dd1c870` | 2026-12-11 | `dd1c870` feat(scripts): gapburn.py [G-239] — the gap registry over time from gi | 0 |
+| G-240 | 2026-12-11 `85a8455` | 2026-12-11 | `85a8455` feat(scripts): unused.py [G-240] — bare-pub Rust fns nothing names (6) | 0 |
+| G-241 | 2026-12-11 `c867389` | 2026-12-11 | `c867389` feat(scripts): complexity.py [G-241] — cyclomatic complexity per Rust  | 0 |
+| G-242 | 2026-12-11 `b51fb12` | 2026-12-11 | `b229448` feat(subsonic): tokenInfo [G-242] and getUser for the caller's own use | 0 |
+| G-244 | 2026-12-11 `b51fb12` | 2026-12-11 | `cdd20a5` feat(subsonic): getAlbumList, search2 and search, the non-ID3 forms [G | 0 |
+| G-246 | 2026-12-11 `b51fb12` | 2026-12-11 | `2effa41` feat: random mixes [G-246] — getRandomSongs and GET /api/library/rando | 0 |
+| G-258 | 2026-12-11 `f8ad595` | 2026-12-11 | `f8ad595` feat(tui): the song page [G-258] — I opens the selected (else playing) | 0 |
+| G-300 | 2026-12-11 `e150eb3` | 2026-12-11 | `d8949d5` feat(metadata): the chorus-metadata crate, rules only [G-300, MD1.2] | 0 |
+| G-009 | 2026-12-10 `d06a731` | 2026-12-12 | `8ea4659` feat(client-core): unconfirmed queue edits survive a restart [G-009 do | 2 |
+| G-065 | 2026-12-10 `d06a731` | 2026-12-12 | `01bfc95` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 2 |
+| G-066 | 2026-12-10 `d06a731` | 2026-12-12 | `01bfc95` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 2 |
+| G-090 | 2026-12-10 `d06a731` | 2026-12-12 | `29ffa4a` feat(tui,client-core): pin a copy on its own edition [G-212 part] | 2 |
+| G-115 | 2026-12-11 `c812cd2` | 2026-12-12 | `01bfc95` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
+| G-132 | 2026-12-11 `c812cd2` | 2026-12-12 | `534e160` feat(tui,client-core): the Journal: my changes, library history, revie | 1 |
+| G-138 | 2026-12-11 `c812cd2` | 2026-12-12 | `01bfc95` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
+| G-151 | 2026-12-11 `4883ee4` | 2026-12-12 | `376b8bc` feat(client-core): the player moves on with the queue's Advance [G-151 | 1 |
+| G-153 | 2026-12-11 `4883ee4` | 2026-12-12 | `da67491` feat(subsonic,store): the play queue over Subsonic, with OpenSubsonic  | 1 |
+| G-154 | 2026-12-11 `4883ee4` | 2026-12-12 | `cfbd0fc` feat(tui,client-core): the Queue view in sections [G-154 done] | 1 |
+| G-156 | 2026-12-11 `4883ee4` | 2026-12-12 | `1c42128` feat(domain,server): chorusd shuffle-metrics [G-156 done] | 1 |
+| G-158 | 2026-12-11 `9c59842` | 2026-12-12 | `01bfc95` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
+| G-160 | 2026-12-11 `dae3687` | 2026-12-12 | `cfbd0fc` feat(tui,client-core): the Queue view in sections [G-154 done] | 1 |
+| G-165 | 2026-12-11 `dae3687` | 2026-12-12 | `cfbd0fc` feat(tui,client-core): the Queue view in sections [G-154 done] | 1 |
+| G-166 | 2026-12-11 `dae3687` | 2026-12-12 | `cfbd0fc` feat(tui,client-core): the Queue view in sections [G-154 done] | 1 |
+| G-178 | 2026-12-11 `dae3687` | 2026-12-12 | `cfbd0fc` feat(tui,client-core): the Queue view in sections [G-154 done] | 1 |
+| G-189 | 2026-12-11 `dae3687` | 2026-12-12 | `cfbd0fc` feat(tui,client-core): the Queue view in sections [G-154 done] | 1 |
+| G-212 | 2026-12-11 `d821c11` | 2026-12-12 | `3829f94` feat(tui,client-core): the general copy preference in Settings [G-212  | 1 |
+| G-213 | 2026-12-11 `d821c11` | 2026-12-12 | `277426f` feat(tui,client-core): play one chosen copy, this once [G-213] | 1 |
+| G-216 | 2026-12-11 `d821c11` | 2026-12-12 | `01bfc95` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
+| G-217 | 2026-12-11 `d821c11` | 2026-12-12 | `01bfc95` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
+| G-218 | 2026-12-11 `d821c11` | 2026-12-12 | `01bfc95` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
+| G-221 | 2026-12-11 `e332724` | 2026-12-12 | `01bfc95` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
+| G-226 | 2026-12-11 `e332724` | 2026-12-12 | `01bfc95` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
+| G-256 | 2026-12-11 `2b4fc32` | 2026-12-12 | `cfbd0fc` feat(tui,client-core): the Queue view in sections [G-154 done] | 1 |
+| G-259 | 2026-12-11 `2effa41` | 2026-12-12 | `01bfc95` feat: gaps + debt batch 1 [G-218, G-138, G-066, G-065, G-216, G-217, G | 1 |
+| G-301 | 2026-12-11 `e150eb3` | 2026-12-12 | `d2f183f` feat(metadata): sources crate, MusicBrainz and catalogue sources, rele | 1 |
+| G-303 | 2026-12-11 `e150eb3` | 2026-12-12 | `9655b5a` feat(metadata): "use this value": a source's claim becomes the field's | 1 |
+| G-304 | 2026-12-11 `e150eb3` | 2026-12-12 | `5534632` feat(tui,client-core): a source's record and the sources' status in th | 1 |
+| G-316 | 2026-12-12 `5493fac` | 2026-12-12 | `5493fac` feat: offline files, the sound chain, sorting, song details and stream | 0 |
+| G-317 | 2026-12-12 `5493fac` | 2026-12-12 | `5493fac` feat: offline files, the sound chain, sorting, song details and stream | 0 |
+| G-320 | 2026-12-12 `5493fac` | 2026-12-12 | `5493fac` feat: offline files, the sound chain, sorting, song details and stream | 0 |
+| G-321 | 2026-12-12 `5493fac` | 2026-12-12 | `5493fac` feat: offline files, the sound chain, sorting, song details and stream | 0 |
+| G-017 | 2026-12-10 `d06a731` | 2026-12-13 | `8a9bbce` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 3 |
+| G-050 | 2026-12-10 `d06a731` | 2026-12-13 | `b175d2e` feat(web): statistics, scrobbling, genres, tidying up, server administ | 3 |
+| G-102 | 2026-12-10 `325a08a` | 2026-12-13 | `8a9bbce` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 3 |
+| G-119 | 2026-12-11 `c812cd2` | 2026-12-13 | `c82b0af` feat: browse by year and by composer [G-120, G-119] | 2 |
+| G-120 | 2026-12-11 `c812cd2` | 2026-12-13 | `c82b0af` feat: browse by year and by composer [G-120, G-119] | 2 |
+| G-131 | 2026-12-11 `c812cd2` | 2026-12-13 | `b175d2e` feat(web): statistics, scrobbling, genres, tidying up, server administ | 2 |
+| G-155 | 2026-12-11 `4883ee4` | 2026-12-13 | `4d05db0` feat(web): marks, song pages, editions, playlist sharing and folders,  | 2 |
+| G-167 | 2026-12-11 `dae3687` | 2026-12-13 | `ae32433` feat: streamed songs are kept on the server, and can be owned as files | 2 |
+| G-168 | 2026-12-11 `dae3687` | 2026-12-13 | `508183d` feat: ListenBrainz's weekly playlists, and a love that downloads, both | 2 |
+| G-195 | 2026-12-11 `a1f4be4` | 2026-12-13 | `8a9bbce` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 2 |
+| G-200 | 2026-12-11 `d821c11` | 2026-12-13 | `b175d2e` feat(web): statistics, scrobbling, genres, tidying up, server administ | 2 |
+| G-202 | 2026-12-11 `d821c11` | 2026-12-13 | `4d05db0` feat(web): marks, song pages, editions, playlist sharing and folders,  | 2 |
+| G-204 | 2026-12-11 `d821c11` | 2026-12-13 | `b175d2e` feat(web): statistics, scrobbling, genres, tidying up, server administ | 2 |
+| G-205 | 2026-12-11 `d821c11` | 2026-12-13 | `a4dcaa1` feat(web): a device's own sound quality [G-205] | 2 |
+| G-206 | 2026-12-11 `d821c11` | 2026-12-13 | `b175d2e` feat(web): statistics, scrobbling, genres, tidying up, server administ | 2 |
+| G-231 | 2026-12-11 `1fbbedd` | 2026-12-13 | `8a9bbce` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 2 |
+| G-245 | 2026-12-11 `b51fb12` | 2026-12-13 | `8a9bbce` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 2 |
+| G-310 | 2026-12-12 `45742e9` | 2026-12-13 | `8e83c79` feat!: hidden is only what a person hid; owned says a file is here [G- | 1 |
+| G-311 | 2026-12-12 `45742e9` | 2026-12-13 | `b175d2e` feat(web): statistics, scrobbling, genres, tidying up, server administ | 1 |
+| G-338 | 2026-12-12 `5493fac` | 2026-12-13 | `8a9bbce` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 1 |
+| G-339 | 2026-12-12 `5493fac` | 2026-12-13 | `8a9bbce` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 1 |
+| G-344 | 2026-12-12 `5493fac` | 2026-12-13 | `8a9bbce` feat(web): the shared rules in TypeScript, sorting on playlists, compr | 1 |
+| G-363 | 2026-12-13 `b175d2e` | 2026-12-13 | `8e83c79` feat!: hidden is only what a person hid; owned says a file is here [G- | 0 |
+| G-366 | 2026-12-13 `35fc594` | 2026-12-13 | `690a591` feat(web): whole albums and artists, saving, a Saved filter, Discover' | 0 |
+| G-369 | 2026-12-14 `01bd2c0` | 2026-12-14 | `6011acc` docs: one catalogue — steps 2–5 built (rows say their song, guesses ke | 0 |
+| G-370 | 2026-12-14 `6011acc` | 2026-12-14 | `6011acc` docs: one catalogue — steps 2–5 built (rows say their song, guesses ke | 0 |
+| G-371 | 2026-12-14 `6011acc` | 2026-12-14 | `6011acc` docs: one catalogue — steps 2–5 built (rows say their song, guesses ke | 0 |
+| G-016 | 2026-12-10 `d06a731` | 2026-12-15 | `1ac2455` docs: Connect by turns, the apps without a server, the system's player | 5 |
+| G-026 | 2026-12-10 `d06a731` | 2026-12-15 | `1ac2455` docs: Connect by turns, the apps without a server, the system's player | 5 |
+| G-253 | 2026-12-11 `b51fb12` | 2026-12-15 | `07ef20e` docs: downloads and loading streams pushed live, origins ranked by who | 4 |
+| G-398 | 2026-12-14 `a8b0a1c` | 2026-12-15 | `1ac2455` docs: Connect by turns, the apps without a server, the system's player | 1 |
+| G-401 | 2026-12-14 `e481c1a` | 2026-12-15 | `1ac2455` docs: Connect by turns, the apps without a server, the system's player | 1 |
+| G-413 | 2026-12-15 `146356e` | 2026-12-15 | `4213514` docs: identification and matching: why the backlog never ended, the ru | 0 |
+| G-087 | 2026-12-10 `d06a731` | 2026-12-16 | `73cec5a` feat: albums play whole from any song, downloads show how they go, sin | 6 |
+| G-380 | 2026-12-14 `40974e4` | 2026-12-16 | `73cec5a` feat: albums play whole from any song, downloads show how they go, sin | 2 |
+| G-400 | 2026-12-14 `e481c1a` | 2026-12-16 | `73cec5a` feat: albums play whole from any song, downloads show how they go, sin | 2 |
+| G-410 | 2026-12-15 `788329d` | 2026-12-16 | `d1b9f0d` fix: a picture that can't be fetched now is asked for again, an empty  | 1 |
+| G-440 | 2026-12-15 `4213514` | 2026-12-16 | `d1b9f0d` fix: a picture that can't be fetched now is asked for again, an empty  | 1 |
+| G-444 | 2026-12-16 `73cec5a` | 2026-12-16 | `9fd9f8e` feat(web): related artists; the parts of a stream that aren't music ar | 0 |
+| G-445 | 2026-12-16 `73cec5a` | 2026-12-16 | `f60df14` feat: an album's artist can be corrected, on all its editions, with un | 0 |
+| G-446 | 2026-12-16 `73cec5a` | 2026-12-16 | `9ec906c` feat: an artist's page starts with their best known songs, then one di | 0 |
+| G-451 | 2026-12-16 `73cec5a` | 2026-12-16 | `5309d8f` test(web): seven flows in a real browser, run against each image [G-45 | 0 |
+| G-452 | 2026-12-16 `73cec5a` | 2026-12-16 | `5309d8f` test(web): seven flows in a real browser, run against each image [G-45 | 0 |
+| G-003 | 2026-12-10 `d06a731` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 12 |
+| G-010 | 2026-12-10 `d06a731` | 2026-12-22 | `0db806b` feat(tui): how this device sounds is chosen in Settings; 0.0.12 [G-010 | 12 |
+| G-013 | 2026-12-10 `d06a731` | 2026-12-22 | `f1bc13f` A settings file, albums and playlists as one archive, Spotify playlist | 12 |
+| G-020 | 2026-12-10 `d06a731` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 12 |
+| G-024 | 2026-12-10 `d06a731` | 2026-12-22 | `2a15106` The web says what the server wants a person to know, lists what stayed | 12 |
+| G-025 | 2026-12-10 `d06a731` | 2026-12-22 | `029cca8` wip: the rest of the check of sync, offline and the mirror | 12 |
+| G-027 | 2026-12-10 `d06a731` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 12 |
+| G-028 | 2026-12-10 `d06a731` | 2026-12-22 | `9a0fa77` docs: no build or allocator lever is worth using, measured [G-028] | 12 |
+| G-033 | 2026-12-10 `d06a731` | 2026-12-22 | `2a15106` The web says what the server wants a person to know, lists what stayed | 12 |
+| G-034 | 2026-12-10 `d06a731` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 12 |
+| G-043 | 2026-12-10 `d06a731` | 2026-12-22 | `a63dde2` wip: a Jellyfin API | 12 |
+| G-048 | 2026-12-10 `d06a731` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 12 |
+| G-055 | 2026-12-10 `d06a731` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 12 |
+| G-056 | 2026-12-10 `d06a731` | 2026-12-22 | `4085379` A listen says where, on which device and how far it was heard; early s | 12 |
+| G-058 | 2026-12-10 `d06a731` | 2026-12-22 | `c3aa291` refactor: a stored file always travels with its directory; the outside | 12 |
+| G-059 | 2026-12-10 `d06a731` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 12 |
+| G-061 | 2026-12-10 `d06a731` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 12 |
+| G-080 | 2026-12-10 `d06a731` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 12 |
+| G-081 | 2026-12-10 `d06a731` | 2026-12-22 | `7afc689` feat: matching checked on a real history: concerts and cut credits tol | 12 |
+| G-082 | 2026-12-10 `d06a731` | 2026-12-22 | `c68ced9` feat: loves of songs not owned reach ListenBrainz by their MusicBrainz | 12 |
+| G-083 | 2026-12-10 `d06a731` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 12 |
+| G-085 | 2026-12-10 `d06a731` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 12 |
+| G-094 | 2026-12-10 `4dcddf5` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 12 |
+| G-095 | 2026-12-10 `4dcddf5` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 12 |
+| G-096 | 2026-12-10 `4dcddf5` | 2026-12-22 | `2a15106` The web says what the server wants a person to know, lists what stayed | 12 |
+| G-114 | 2026-12-11 `c812cd2` | 2026-12-22 | `aa21d56` feat(web): songs run into each other and an equalizer, as in the apps  | 11 |
+| G-116 | 2026-12-11 `c812cd2` | 2026-12-22 | `20c33eb` feat(tui): the most played songs, of all time and of the last 30 days, | 11 |
+| G-117 | 2026-12-11 `c812cd2` | 2026-12-22 | `b0084bd` feat(tui): smart playlists are made and edited in the terminal; the pl | 11 |
+| G-118 | 2026-12-11 `c812cd2` | 2026-12-22 | `49c32e8` Every list has its orders: by plays and stars too, the server's lists  | 11 |
+| G-121 | 2026-12-11 `c812cd2` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 11 |
+| G-125 | 2026-12-11 `c812cd2` | 2026-12-22 | `aa21d56` feat(web): songs run into each other and an equalizer, as in the apps  | 11 |
+| G-140 | 2026-12-11 `c812cd2` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 11 |
+| G-163 | 2026-12-11 `dae3687` | 2026-12-22 | `f1bc13f` A settings file, albums and playlists as one archive, Spotify playlist | 11 |
+| G-169 | 2026-12-11 `dae3687` | 2026-12-22 | `d70b1d3` One search: each song, album and artist once with who has it, what the | 11 |
+| G-174 | 2026-12-11 `dae3687` | 2026-12-22 | `f1bc13f` A settings file, albums and playlists as one archive, Spotify playlist | 11 |
+| G-177 | 2026-12-11 `dae3687` | 2026-12-22 | `c68ced9` feat: loves of songs not owned reach ListenBrainz by their MusicBrainz | 11 |
+| G-182 | 2026-12-11 `dae3687` | 2026-12-22 | `5448248` New releases of the artists you like: a shelf on the Discover home and | 11 |
+| G-187 | 2026-12-11 `dae3687` | 2026-12-22 | `d70b1d3` One search: each song, album and artist once with who has it, what the | 11 |
+| G-196 | 2026-12-11 `a1f4be4` | 2026-12-22 | `c3aa291` refactor: a stored file always travels with its directory; the outside | 11 |
+| G-223 | 2026-12-11 `e332724` | 2026-12-22 | `c3aa291` refactor: a stored file always travels with its directory; the outside | 11 |
+| G-227 | 2026-12-11 `1fbbedd` | 2026-12-22 | `8e8c9f5` feat: a YouTube Music history comes in from Google Takeout [G-227] | 11 |
+| G-232 | 2026-12-11 `1fbbedd` | 2026-12-22 | `0d016b7` refactor: files with several jobs split, copied code shared; a scan ju | 11 |
+| G-234 | 2026-12-11 `1fbbedd` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 11 |
+| G-243 | 2026-12-11 `b51fb12` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 11 |
+| G-249 | 2026-12-11 `b51fb12` | 2026-12-22 | `b7207e9` Subsonic: now playing and reported playback, jsonp; an album's instrum | 11 |
+| G-250 | 2026-12-11 `b51fb12` | 2026-12-22 | `f1bc13f` A settings file, albums and playlists as one archive, Spotify playlist | 11 |
+| G-255 | 2026-12-11 `b51fb12` | 2026-12-22 | `8238de9` Songs can play faster or slower at the same pitch, in the apps and the | 11 |
+| G-257 | 2026-12-11 `145ef71` | 2026-12-22 | `4085379` A listen says where, on which device and how far it was heard; early s | 11 |
+| G-313 | 2026-12-12 `45742e9` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 10 |
+| G-314 | 2026-12-12 `5493fac` | 2026-12-22 | `5448248` New releases of the artists you like: a shelf on the Discover home and | 10 |
+| G-333 | 2026-12-12 `d3c073c` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 10 |
+| G-334 | 2026-12-12 `d3c073c` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 10 |
+| G-335 | 2026-12-12 `d3c073c` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 10 |
+| G-336 | 2026-12-12 `8664abb` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 10 |
+| G-360 | 2026-12-13 `b175d2e` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 9 |
+| G-361 | 2026-12-13 `b175d2e` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 9 |
+| G-376 | 2026-12-14 `6011acc` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 8 |
+| G-379 | 2026-12-14 `a8b0a1c` | 2026-12-22 | `c3aa291` refactor: a stored file always travels with its directory; the outside | 8 |
+| G-383 | 2026-12-14 `40974e4` | 2026-12-22 | `029cca8` wip: the rest of the check of sync, offline and the mirror | 8 |
+| G-386 | 2026-12-14 `40974e4` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 8 |
+| G-388 | 2026-12-14 `40974e4` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 8 |
+| G-390 | 2026-12-14 `a8b0a1c` | 2026-12-22 | `4085379` A listen says where, on which device and how far it was heard; early s | 8 |
+| G-391 | 2026-12-14 `a8b0a1c` | 2026-12-22 | `4085379` A listen says where, on which device and how far it was heard; early s | 8 |
+| G-392 | 2026-12-14 `a8b0a1c` | 2026-12-22 | `49c32e8` Every list has its orders: by plays and stars too, the server's lists  | 8 |
+| G-393 | 2026-12-14 `a8b0a1c` | 2026-12-22 | `49c32e8` Every list has its orders: by plays and stars too, the server's lists  | 8 |
+| G-394 | 2026-12-14 `a8b0a1c` | 2026-12-22 | `49c32e8` Every list has its orders: by plays and stars too, the server's lists  | 8 |
+| G-395 | 2026-12-14 `a8b0a1c` | 2026-12-22 | `49c32e8` Every list has its orders: by plays and stars too, the server's lists  | 8 |
+| G-397 | 2026-12-14 `a8b0a1c` | 2026-12-22 | `7c2eb87` Web: which tags are written into the files can be chosen; swiping a so | 8 |
+| G-399 | 2026-12-14 `a8b0a1c` | 2026-12-22 | `49c32e8` Every list has its orders: by plays and stars too, the server's lists  | 8 |
+| G-408 | 2026-12-15 `4a41c5f` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 7 |
+| G-411 | 2026-12-15 `146356e` | 2026-12-22 | `2a15106` The web says what the server wants a person to know, lists what stayed | 7 |
+| G-423 | 2026-12-15 `07ef20e` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 7 |
+| G-430 | 2026-12-15 `bccfee2` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 7 |
+| G-431 | 2026-12-15 `bccfee2` | 2026-12-22 | `e52fc40` Artists that share people with this one, and who, on their page [G-018 | 7 |
+| G-441 | 2026-12-15 `6d102e6` | 2026-12-22 | `3921a9b` docs(gaps): sixteen gaps the last days closed are marked so | 7 |
+| G-447 | 2026-12-16 `73cec5a` | 2026-12-22 | `d025f5f` feat(metadata): Discogs, looked up by hand with the owner's own token; | 6 |
+| G-453 | 2026-12-16 `73cec5a` | 2026-12-22 | `c3aa291` refactor: a stored file always travels with its directory; the outside | 6 |
+| G-454 | 2026-12-22 `540a8a3` | 2026-12-22 | `7cb6c04` feat(sync): sync by batches, a dead socket shows, likes past 10,000, w | 0 |
+| G-455 | 2026-12-22 `540a8a3` | 2026-12-22 | `7cb6c04` feat(sync): sync by batches, a dead socket shows, likes past 10,000, w | 0 |
+| G-456 | 2026-12-22 `540a8a3` | 2026-12-22 | `c3aa291` refactor: a stored file always travels with its directory; the outside | 0 |
+| G-457 | 2026-12-22 `540a8a3` | 2026-12-22 | `c3aa291` refactor: a stored file always travels with its directory; the outside | 0 |
+| G-458 | 2026-12-22 `540a8a3` | 2026-12-22 | `c3aa291` refactor: a stored file always travels with its directory; the outside | 0 |
+| G-459 | 2026-12-22 `a63dde2` | 2026-12-22 | `a63dde2` wip: a Jellyfin API | 0 |
+| G-462 | 2026-12-22 `a63dde2` | 2026-12-22 | `f1bc13f` A settings file, albums and playlists as one archive, Spotify playlist | 0 |
+| G-470 | 2026-12-22 `029cca8` | 2026-12-22 | `7cb6c04` feat(sync): sync by batches, a dead socket shows, likes past 10,000, w | 0 |
+| G-471 | 2026-12-22 `029cca8` | 2026-12-22 | `7cb6c04` feat(sync): sync by batches, a dead socket shows, likes past 10,000, w | 0 |
+| G-472 | 2026-12-22 `029cca8` | 2026-12-22 | `c3aa291` refactor: a stored file always travels with its directory; the outside | 0 |
+| G-473 | 2026-12-22 `029cca8` | 2026-12-22 | `7cb6c04` feat(sync): sync by batches, a dead socket shows, likes past 10,000, w | 0 |
+| G-474 | 2026-12-22 `029cca8` | 2026-12-22 | `7cb6c04` feat(sync): sync by batches, a dead socket shows, likes past 10,000, w | 0 |
+| G-475 | 2026-12-22 `029cca8` | 2026-12-22 | `7cb6c04` feat(sync): sync by batches, a dead socket shows, likes past 10,000, w | 0 |
+| G-477 | 2026-12-22 `43e7d5d` | 2026-12-22 | `43e7d5d` Queues left before can be gone back to, on the web and the phone; ever | 0 |
+| G-021 | 2026-12-10 `d06a731` | 2026-12-23 | `e551cc4` Two artists of one name that were taken for one can be parted: choose  | 13 |
+| G-022 | 2026-12-10 `d06a731` | 2026-12-23 | `91fcaf7` Streamed songs stay for now: a phone may keep one that nobody played,  | 13 |
+| G-023 | 2026-12-10 `d06a731` | 2026-12-23 | `c85a535` Playlist history shows new names and member changes, and the owner can | 13 |
+| G-067 | 2026-12-10 `d06a731` | 2026-12-23 | `9acae85` Offline, a song's album is found by an index instead of the whole libr | 13 |
+| G-073 | 2026-12-10 `d06a731` | 2026-12-23 | `9541b85` The plan for reading a stream ahead (G-421) | 13 |
+| G-092 | 2026-12-10 `7daeadf` | 2026-12-23 | `d5d00b8` OpenSubsonic transcoding: an app says what it plays and is told how th | 13 |
+| G-093 | 2026-12-10 `4dcddf5` | 2026-12-23 | `5253c6a` A person writes a song's words, or corrects them, for themselves (G-09 | 13 |
+| G-101 | 2026-12-10 `325a08a` | 2026-12-23 | `91fcaf7` Streamed songs stay for now: a phone may keep one that nobody played,  | 13 |
+| G-201 | 2026-12-11 `d821c11` | 2026-12-23 | `1c412ea` The question about an upload is tried beside the album alone; G-479: t | 12 |
+| G-203 | 2026-12-11 `d821c11` | 2026-12-23 | `1c412ea` The question about an upload is tried beside the album alone; G-479: t | 12 |
+| G-228 | 2026-12-11 `1fbbedd` | 2026-12-23 | `1c412ea` The question about an upload is tried beside the album alone; G-479: t | 12 |
+| G-247 | 2026-12-11 `b51fb12` | 2026-12-23 | `1c412ea` The question about an upload is tried beside the album alone; G-479: t | 12 |
+| G-251 | 2026-12-11 `b51fb12` | 2026-12-23 | `d5d00b8` OpenSubsonic transcoding: an app says what it plays and is told how th | 12 |
+| G-252 | 2026-12-11 `b51fb12` | 2026-12-23 | `c85a535` Playlist history shows new names and member changes, and the owner can | 12 |
+| G-305 | 2026-12-11 `e150eb3` | 2026-12-23 | `1c412ea` The question about an upload is tried beside the album alone; G-479: t | 12 |
+| G-332 | 2026-12-12 `6b8b7a7` | 2026-12-23 | `6627f58` Genres can be browsed without the server: a device keeps which songs h | 11 |
+| G-373 | 2026-12-14 `6011acc` | 2026-12-23 | `1c412ea` The question about an upload is tried beside the album alone; G-479: t | 9 |
+| G-374 | 2026-12-14 `6011acc` | 2026-12-23 | `1c412ea` The question about an upload is tried beside the album alone; G-479: t | 9 |
+| G-406 | 2026-12-15 `4a41c5f` | 2026-12-23 | `91fcaf7` Streamed songs stay for now: a phone may keep one that nobody played,  | 8 |
+| G-421 | 2026-12-15 `c1041dc` | 2026-12-23 | `fdef84e` Two uploads of one name and very different lengths are two songs [G-47 | 8 |
+| G-422 | 2026-12-15 `c1041dc` | 2026-12-23 | `1c412ea` The question about an upload is tried beside the album alone; G-479: t | 8 |
+| G-478 | 2026-12-23 `21b2959` | 2026-12-23 | `91fcaf7` Streamed songs stay for now: a phone may keep one that nobody played,  | 0 |
+| G-479 | 2026-12-23 `1c412ea` | 2026-12-23 | `fdef84e` Two uploads of one name and very different lengths are two songs [G-47 | 0 |
+| G-480 | 2026-12-23 `b393dde` | 2026-12-23 | `89dca9a` The phone keeps one file of a song and marks it on every album it is o | 0 |
+| G-481 | 2026-12-23 `c0296d1` | 2026-12-23 | `c0296d1` Streamed songs break off less: a song is fetched once however many ask | 0 |
+| G-001 | 2026-12-10 `d06a731` | 2026-12-24 | `85af78d` Erasing a user is checked for every table that names one [G-001] | 14 |
+| G-004 | 2026-12-10 `d06a731` | 2026-12-24 | `359042b` The Server page says when a job failed; what goes on after a restart i | 14 |
+| G-014 | 2026-12-10 `d06a731` | 2026-12-24 | `a09b53b` A planned radio isn't taken for running on another radio's queue; the  | 14 |
+| G-018 | 2026-12-10 `d06a731` | 2026-12-24 | `a09b53b` A planned radio isn't taken for running on another radio's queue; the  | 14 |
+| G-019 | 2026-12-10 `d06a731` | 2026-12-24 | `f5b00d5` A medley's page lists its songs, and theirs the medley (G-019) | 14 |
+| G-030 | 2026-12-10 `d06a731` | 2026-12-24 | `82a3f49` The catalogue's links were measured on a real library [G-173] | 14 |
+| G-037 | 2026-12-10 `d06a731` | 2026-12-24 | `82a3f49` The catalogue's links were measured on a real library [G-173] | 14 |
+| G-042 | 2026-12-10 `d06a731` | 2026-12-24 | `a09b53b` A planned radio isn't taken for running on another radio's queue; the  | 14 |
+| G-062 | 2026-12-10 `d06a731` | 2026-12-24 | `171b8a3` A song is shared by the stream that plays, never by one that is gone;  | 14 |
+| G-068 | 2026-12-10 `d06a731` | 2026-12-24 | `44d7ed1` Tags: everybody a file names is read, shown and written, not only the  | 14 |
+| G-072 | 2026-12-10 `d06a731` | 2026-12-24 | `4277622` Measured: 99 % of remasters are joined with their original, and no wro | 14 |
+| G-077 | 2026-12-10 `d06a731` | 2026-12-24 | `82a3f49` The catalogue's links were measured on a real library [G-173] | 14 |
+| G-135 | 2026-12-11 `c812cd2` | 2026-12-24 | `82a3f49` The catalogue's links were measured on a real library [G-173] | 13 |
+| G-137 | 2026-12-11 `c812cd2` | 2026-12-24 | `7186d35` Tidy up: a table to edit the tags of each file, with a list pasted dow | 13 |
+| G-139 | 2026-12-11 `c812cd2` | 2026-12-24 | `41256ac` Listens: a song said by hand serves everybody who heard the same names | 13 |
+| G-161 | 2026-12-11 `dae3687` | 2026-12-24 | `b763647` An artist nobody has played yet has top songs in Subsonic apps without | 13 |
+| G-164 | 2026-12-11 `dae3687` | 2026-12-24 | `a09b53b` A planned radio isn't taken for running on another radio's queue; the  | 13 |
+| G-171 | 2026-12-11 `dae3687` | 2026-12-24 | `a09b53b` A planned radio isn't taken for running on another radio's queue; the  | 13 |
+| G-173 | 2026-12-11 `dae3687` | 2026-12-24 | `a09b53b` A planned radio isn't taken for running on another radio's queue; the  | 13 |
+| G-176 | 2026-12-11 `dae3687` | 2026-12-24 | `82a3f49` The catalogue's links were measured on a real library [G-173] | 13 |
+| G-180 | 2026-12-11 `dae3687` | 2026-12-24 | `82a3f49` The catalogue's links were measured on a real library [G-173] | 13 |
+| G-181 | 2026-12-11 `dae3687` | 2026-12-24 | `7566d94` Related artists also come from Last.fm, and from the YouTube Music pag | 13 |
+| G-183 | 2026-12-11 `dae3687` | 2026-12-24 | `a09b53b` A planned radio isn't taken for running on another radio's queue; the  | 13 |
+| G-191 | 2026-12-11 `a1f4be4` | 2026-12-24 | `33f159d` Tests for the tag writer's safety checks [G-191] | 13 |
+| G-192 | 2026-12-11 `a1f4be4` | 2026-12-24 | `c8bb9e4` Old entries of one's own journal of loves and ratings go after a year, | 13 |
+| G-193 | 2026-12-11 `a1f4be4` | 2026-12-24 | `a09b53b` A planned radio isn't taken for running on another radio's queue; the  | 13 |
+| G-194 | 2026-12-11 `a1f4be4` | 2026-12-24 | `c8bb9e4` Old entries of one's own journal of loves and ratings go after a year, | 13 |
+| G-197 | 2026-12-11 `a1f4be4` | 2026-12-24 | `f6679d1` chorusd tags: show, preview, write and take back the files' tags from  | 13 |
+| G-199 | 2026-12-11 `a1f4be4` | 2026-12-24 | `82a3f49` The catalogue's links were measured on a real library [G-173] | 13 |
+| G-224 | 2026-12-11 `e332724` | 2026-12-24 | `eee3d6b` Docs: how suggestions come from people with similar taste, and what wa | 13 |
+| G-225 | 2026-12-11 `e332724` | 2026-12-24 | `0ae9094` Docs: what streams and metadata tell each other [G-307] | 13 |
+| G-248 | 2026-12-11 `b51fb12` | 2026-12-24 | `b763647` An artist nobody has played yet has top songs in Subsonic apps without | 13 |
+| G-302 | 2026-12-11 `e150eb3` | 2026-12-24 | `a09b53b` A planned radio isn't taken for running on another radio's queue; the  | 13 |
+| G-312 | 2026-12-12 `45742e9` | 2026-12-24 | `c8bb9e4` Old entries of one's own journal of loves and ratings go after a year, | 12 |
+| G-318 | 2026-12-12 `5493fac` | 2026-12-24 | `7186d35` Tidy up: a table to edit the tags of each file, with a list pasted dow | 12 |
+| G-330 | 2026-12-12 `6b8b7a7` | 2026-12-24 | `dafec9c` Genres from Bandcamp's pages and, with a Last.fm account that may read | 12 |
+| G-331 | 2026-12-12 `6b8b7a7` | 2026-12-24 | `ae6f506` Genres of a song or an album can be set by hand, before what the files | 12 |
+| G-337 | 2026-12-12 `5493fac` | 2026-12-24 | `0ae9094` Docs: what streams and metadata tell each other [G-307] | 12 |
+| G-342 | 2026-12-12 `5493fac` | 2026-12-24 | `d1a424b` Web: stars in the menu, whole tick boxes and shorter texts; the phone  | 12 |
+| G-368 | 2026-12-14 `c83b496` | 2026-12-24 | `a09b53b` A planned radio isn't taken for running on another radio's queue; the  | 10 |
+| G-372 | 2026-12-14 `6011acc` | 2026-12-24 | `7186d35` Tidy up: a table to edit the tags of each file, with a list pasted dow | 10 |
+| G-375 | 2026-12-14 `6011acc` | 2026-12-24 | `f26c519` A song loved by its MusicBrainz id only gets its names there and is lo | 10 |
+| G-378 | 2026-12-14 `6011acc` | 2026-12-24 | `82a3f49` The catalogue's links were measured on a real library [G-173] | 10 |
+| G-381 | 2026-12-14 `40974e4` | 2026-12-24 | `a09b53b` A planned radio isn't taken for running on another radio's queue; the  | 10 |
+| G-382 | 2026-12-14 `40974e4` | 2026-12-24 | `6fe7d6a` G-382 closed: a lone stream is no album to ask about; what is still as | 10 |
+| G-384 | 2026-12-14 `40974e4` | 2026-12-24 | `82a3f49` The catalogue's links were measured on a real library [G-173] | 10 |
+| G-385 | 2026-12-14 `40974e4` | 2026-12-24 | `c8bb9e4` Old entries of one's own journal of loves and ratings go after a year, | 10 |
+| G-387 | 2026-12-14 `40974e4` | 2026-12-24 | `b763647` An artist nobody has played yet has top songs in Subsonic apps without | 10 |
+| G-396 | 2026-12-14 `a8b0a1c` | 2026-12-24 | `a09b53b` A planned radio isn't taken for running on another radio's queue; the  | 10 |
+| G-407 | 2026-12-15 `4a41c5f` | 2026-12-24 | `f6679d1` chorusd tags: show, preview, write and take back the files' tags from  | 9 |
+| G-412 | 2026-12-15 `146356e` | 2026-12-24 | `aee4672` G-412 closed: the service of files other programs downloaded can't be  | 9 |
+| G-443 | 2026-12-16 `73cec5a` | 2026-12-24 | `96fba1a` Schema: what nothing ever wrote is gone [G-443] | 8 |
+| G-460 | 2026-12-22 `a63dde2` | 2026-12-24 | `5071ad7` A converted song comes to Jellyfin apps in ten-second pieces [G-460] | 2 |
+| G-482 | 2026-12-24 `27c9b14` | 2026-12-24 | `27c9b14` Every play keeps where it came from, and chorusd play-origins tells ho | 0 |
+| G-015 | 2026-12-10 `d06a731` | 2026-12-25 | `3005dde` A radio of new music starts from the whole taste, without a song to be | 15 |
+| G-035 | 2026-12-10 `d06a731` | 2026-12-25 | `3005dde` A radio of new music starts from the whole taste, without a song to be | 15 |
+| G-113 | 2026-12-11 `c812cd2` | 2026-12-25 | `dc359db` The browser's queue says what the next songs come from, as every other | 14 |
+| G-152 | 2026-12-11 `4883ee4` | 2026-12-25 | `3005dde` A radio of new music starts from the whole taste, without a song to be | 14 |
+| G-184 | 2026-12-11 `dae3687` | 2026-12-25 | `c9b2bd9` Reports after the merges [skip ci] | 14 |
+| G-190 | 2026-12-11 `a1f4be4` | 2026-12-25 | `3005dde` A radio of new music starts from the whole taste, without a song to be | 14 |
+| G-307 | 2026-12-11 `e150eb3` | 2026-12-25 | `4afab39` The gap of the explicit mark is closed; shorter tests | 14 |
+| G-483 | 2026-12-24 `90bb2ac` | 2026-12-25 | `3005dde` A radio of new music starts from the whole taste, without a song to be | 1 |
+| G-484 | 2026-12-24 `ee66c48` | 2026-12-25 | `3005dde` A radio of new music starts from the whole taste, without a song to be | 1 |
+| G-486 | 2026-12-25 `e7a91e6` | 2026-12-25 | `13dac33` The phone's uploads go on after Android ended the app, and are forgott | 0 |
+| G-487 | 2026-12-25 `4b18bcf` | 2026-12-25 | `7c1b375` The phone's page of a song names who took part [G-487] [skip ci] | 0 |
+| G-488 | 2026-12-25 `459d354` | 2026-12-25 | `459d354` What is tested with a guest's account [G-442] | 0 |
+| G-489 | 2026-12-25 `acc1535` | 2026-12-25 | `acc1535` A song's page tells the story of the song [G-489] [skip ci] | 0 |
 
-## Open (218), oldest first
+## Open (67), oldest first
 | Id | Status | First seen | Age (days) |
 |---|---|---|---:|
-| G-001 | missing | 2026-12-10 `d06a731` | 6 |
-| G-003 | missing | 2026-12-10 `d06a731` | 6 |
-| G-004 | missing | 2026-12-10 `d06a731` | 6 |
-| G-007 | partial | 2026-12-10 `d06a731` | 6 |
-| G-008 | missing | 2026-12-10 `d06a731` | 6 |
-| G-010 | partial | 2026-12-10 `d06a731` | 6 |
-| G-011 | missing | 2026-12-10 `d06a731` | 6 |
-| G-012 | partial | 2026-12-10 `d06a731` | 6 |
-| G-013 | missing | 2026-12-10 `d06a731` | 6 |
-| G-014 | missing | 2026-12-10 `d06a731` | 6 |
-| G-015 | partial | 2026-12-10 `d06a731` | 6 |
-| G-018 | missing | 2026-12-10 `d06a731` | 6 |
-| G-019 | missing | 2026-12-10 `d06a731` | 6 |
-| G-020 | missing | 2026-12-10 `d06a731` | 6 |
-| G-021 | missing | 2026-12-10 `d06a731` | 6 |
-| G-022 | missing | 2026-12-10 `d06a731` | 6 |
-| G-023 | missing | 2026-12-10 `d06a731` | 6 |
-| G-024 | missing | 2026-12-10 `d06a731` | 6 |
-| G-025 | missing | 2026-12-10 `d06a731` | 6 |
-| G-027 | missing | 2026-12-10 `d06a731` | 6 |
-| G-028 | missing | 2026-12-10 `d06a731` | 6 |
-| G-029 | partial | 2026-12-10 `d06a731` | 6 |
-| G-030 | missing | 2026-12-10 `d06a731` | 6 |
-| G-031 | missing | 2026-12-10 `d06a731` | 6 |
-| G-033 | partial | 2026-12-10 `d06a731` | 6 |
-| G-034 | missing | 2026-12-10 `d06a731` | 6 |
-| G-035 | missing | 2026-12-10 `d06a731` | 6 |
-| G-036 | missing | 2026-12-10 `d06a731` | 6 |
-| G-037 | missing | 2026-12-10 `d06a731` | 6 |
-| G-039 | missing | 2026-12-10 `d06a731` | 6 |
-| G-040 | missing | 2026-12-10 `d06a731` | 6 |
-| G-041 | missing | 2026-12-10 `d06a731` | 6 |
-| G-042 | missing | 2026-12-10 `d06a731` | 6 |
-| G-043 | missing | 2026-12-10 `d06a731` | 6 |
-| G-045 | missing | 2026-12-10 `d06a731` | 6 |
-| G-047 | missing | 2026-12-10 `d06a731` | 6 |
-| G-048 | missing | 2026-12-10 `d06a731` | 6 |
-| G-055 | missing | 2026-12-10 `d06a731` | 6 |
-| G-056 | missing | 2026-12-10 `d06a731` | 6 |
-| G-057 | partial | 2026-12-10 `d06a731` | 6 |
-| G-058 | missing | 2026-12-10 `d06a731` | 6 |
-| G-059 | missing | 2026-12-10 `d06a731` | 6 |
-| G-060 | missing | 2026-12-10 `d06a731` | 6 |
-| G-061 | missing | 2026-12-10 `d06a731` | 6 |
-| G-062 | missing | 2026-12-10 `d06a731` | 6 |
-| G-063 | partial | 2026-12-10 `d06a731` | 6 |
-| G-064 | partial | 2026-12-10 `d06a731` | 6 |
-| G-067 | missing | 2026-12-10 `d06a731` | 6 |
-| G-068 | missing | 2026-12-10 `d06a731` | 6 |
-| G-069 | missing | 2026-12-10 `d06a731` | 6 |
-| G-070 | missing | 2026-12-10 `d06a731` | 6 |
-| G-071 | missing | 2026-12-10 `d06a731` | 6 |
-| G-072 | missing | 2026-12-10 `d06a731` | 6 |
-| G-073 | missing | 2026-12-10 `d06a731` | 6 |
-| G-077 | partial | 2026-12-10 `d06a731` | 6 |
-| G-080 | missing | 2026-12-10 `d06a731` | 6 |
-| G-081 | missing | 2026-12-10 `d06a731` | 6 |
-| G-082 | missing | 2026-12-10 `d06a731` | 6 |
-| G-083 | missing | 2026-12-10 `d06a731` | 6 |
-| G-084 | partial | 2026-12-10 `d06a731` | 6 |
-| G-085 | missing | 2026-12-10 `d06a731` | 6 |
-| G-086 | partial | 2026-12-10 `d06a731` | 6 |
-| G-087 | missing | 2026-12-10 `d06a731` | 6 |
-| G-091 | partial | 2026-12-10 `d06a731` | 6 |
-| G-092 | partial | 2026-12-10 `7daeadf` | 6 |
-| G-093 | missing | 2026-12-10 `4dcddf5` | 6 |
-| G-094 | partial | 2026-12-10 `4dcddf5` | 6 |
-| G-095 | missing | 2026-12-10 `4dcddf5` | 6 |
-| G-096 | missing | 2026-12-10 `4dcddf5` | 6 |
-| G-097 | missing | 2026-12-10 `4dcddf5` | 6 |
-| G-101 | missing | 2026-12-10 `a5362b8` | 6 |
-| G-110 | partial | 2026-12-11 `a5679a5` | 5 |
-| G-111 | partial | 2026-12-11 `a5679a5` | 5 |
-| G-113 | partial | 2026-12-11 `a5679a5` | 5 |
-| G-114 | partial | 2026-12-11 `a5679a5` | 5 |
-| G-116 | partial | 2026-12-11 `a5679a5` | 5 |
-| G-117 | missing | 2026-12-11 `a5679a5` | 5 |
-| G-118 | partial | 2026-12-11 `a5679a5` | 5 |
-| G-121 | missing | 2026-12-11 `a5679a5` | 5 |
-| G-122 | missing | 2026-12-11 `a5679a5` | 5 |
-| G-123 | missing | 2026-12-11 `a5679a5` | 5 |
-| G-124 | missing | 2026-12-11 `a5679a5` | 5 |
-| G-125 | partial | 2026-12-11 `a5679a5` | 5 |
-| G-133 | partial | 2026-12-11 `a5679a5` | 5 |
-| G-134 | missing | 2026-12-11 `a5679a5` | 5 |
-| G-135 | missing | 2026-12-11 `a5679a5` | 5 |
-| G-136 | missing | 2026-12-11 `a5679a5` | 5 |
-| G-137 | missing | 2026-12-11 `a5679a5` | 5 |
-| G-139 | missing | 2026-12-11 `a5679a5` | 5 |
-| G-140 | missing | 2026-12-11 `a5679a5` | 5 |
-| G-141 | missing | 2026-12-11 `a5679a5` | 5 |
-| G-152 | partial | 2026-12-11 `18b592d` | 5 |
-| G-161 | partial | 2026-12-11 `534c463` | 5 |
-| G-162 | partial | 2026-12-11 `534c463` | 5 |
-| G-163 | partial | 2026-12-11 `534c463` | 5 |
-| G-164 | partial | 2026-12-11 `534c463` | 5 |
-| G-169 | missing | 2026-12-11 `534c463` | 5 |
-| G-170 | partial | 2026-12-11 `534c463` | 5 |
-| G-171 | partial | 2026-12-11 `534c463` | 5 |
-| G-173 | partial | 2026-12-11 `534c463` | 5 |
-| G-174 | missing | 2026-12-11 `534c463` | 5 |
-| G-175 | partial | 2026-12-11 `534c463` | 5 |
-| G-176 | missing | 2026-12-11 `534c463` | 5 |
-| G-177 | missing | 2026-12-11 `534c463` | 5 |
-| G-179 | missing | 2026-12-11 `534c463` | 5 |
-| G-180 | partial | 2026-12-11 `534c463` | 5 |
-| G-181 | partial | 2026-12-11 `534c463` | 5 |
-| G-182 | missing | 2026-12-11 `534c463` | 5 |
-| G-183 | partial | 2026-12-11 `534c463` | 5 |
-| G-184 | missing | 2026-12-11 `534c463` | 5 |
-| G-185 | missing | 2026-12-11 `534c463` | 5 |
-| G-186 | partial | 2026-12-11 `534c463` | 5 |
-| G-187 | partial | 2026-12-11 `534c463` | 5 |
-| G-188 | missing | 2026-12-11 `534c463` | 5 |
-| G-190 | missing | 2026-12-11 `d6bb3b4` | 5 |
-| G-191 | missing | 2026-12-11 `d6bb3b4` | 5 |
-| G-192 | missing | 2026-12-11 `d6bb3b4` | 5 |
-| G-193 | missing | 2026-12-11 `d6bb3b4` | 5 |
-| G-194 | missing | 2026-12-11 `d6bb3b4` | 5 |
-| G-196 | missing | 2026-12-11 `d6bb3b4` | 5 |
-| G-197 | missing | 2026-12-11 `d6bb3b4` | 5 |
-| G-198 | missing | 2026-12-11 `d6bb3b4` | 5 |
-| G-199 | missing | 2026-12-11 `d6bb3b4` | 5 |
-| G-201 | partial | 2026-12-11 `5782e6d` | 5 |
-| G-203 | partial | 2026-12-11 `5782e6d` | 5 |
-| G-219 | missing | 2026-12-11 `5c54df5` | 5 |
-| G-223 | missing | 2026-12-11 `f92535f` | 5 |
-| G-224 | partial | 2026-12-11 `f92535f` | 5 |
-| G-225 | missing | 2026-12-11 `f92535f` | 5 |
-| G-227 | missing | 2026-12-11 `f6c7432` | 5 |
-| G-228 | missing | 2026-12-11 `f6c7432` | 5 |
-| G-229 | missing | 2026-12-11 `f6c7432` | 5 |
-| G-230 | missing | 2026-12-11 `f6c7432` | 5 |
-| G-232 | missing | 2026-12-11 `f6c7432` | 5 |
-| G-233 | missing | 2026-12-11 `f6c7432` | 5 |
-| G-234 | missing | 2026-12-11 `f6c7432` | 5 |
-| G-235 | partial | 2026-12-11 `d6e6a07` | 5 |
-| G-243 | missing | 2026-12-11 `a6d09cb` | 5 |
-| G-247 | partial | 2026-12-11 `a6d09cb` | 5 |
-| G-248 | missing | 2026-12-11 `a6d09cb` | 5 |
-| G-249 | missing | 2026-12-11 `a6d09cb` | 5 |
-| G-250 | partial | 2026-12-11 `a6d09cb` | 5 |
-| G-251 | missing | 2026-12-11 `a6d09cb` | 5 |
-| G-252 | missing | 2026-12-11 `a6d09cb` | 5 |
-| G-254 | missing | 2026-12-11 `a6d09cb` | 5 |
-| G-255 | missing | 2026-12-11 `a6d09cb` | 5 |
-| G-257 | missing | 2026-12-11 `7521087` | 5 |
-| G-302 | partial | 2026-12-11 `ce035fc` | 5 |
-| G-305 | partial | 2026-12-11 `ce035fc` | 5 |
-| G-306 | missing | 2026-12-11 `ce035fc` | 5 |
-| G-307 | missing | 2026-12-11 `ce035fc` | 5 |
-| G-308 | partial | 2026-12-11 `ce035fc` | 5 |
-| G-312 | missing | 2026-12-12 `ce7f6f5` | 4 |
-| G-313 | missing | 2026-12-12 `ce7f6f5` | 4 |
-| G-314 | partial | 2026-12-12 `3dbc0ae` | 4 |
-| G-315 | partial | 2026-12-12 `3dbc0ae` | 4 |
-| G-318 | partial | 2026-12-12 `3dbc0ae` | 4 |
-| G-319 | partial | 2026-12-12 `3dbc0ae` | 4 |
-| G-330 | missing | 2026-12-12 `de7cc52` | 4 |
-| G-331 | missing | 2026-12-12 `de7cc52` | 4 |
-| G-332 | missing | 2026-12-12 `de7cc52` | 4 |
-| G-333 | missing | 2026-12-12 `446afdb` | 4 |
-| G-334 | missing | 2026-12-12 `446afdb` | 4 |
-| G-335 | missing | 2026-12-12 `446afdb` | 4 |
-| G-336 | missing | 2026-12-12 `d9cbc71` | 4 |
-| G-337 | missing | 2026-12-12 `3dbc0ae` | 4 |
-| G-340 | missing | 2026-12-12 `3dbc0ae` | 4 |
-| G-341 | missing | 2026-12-12 `3dbc0ae` | 4 |
-| G-342 | partial | 2026-12-12 `3dbc0ae` | 4 |
-| G-343 | missing | 2026-12-12 `3dbc0ae` | 4 |
-| G-360 | missing | 2026-12-13 `3fa7ced` | 3 |
-| G-361 | missing | 2026-12-13 `3fa7ced` | 3 |
-| G-362 | missing | 2026-12-13 `3fa7ced` | 3 |
-| G-367 | missing | 2026-12-14 `4e1b0d2` | 2 |
-| G-368 | missing | 2026-12-14 `4e1b0d2` | 2 |
-| G-372 | missing | 2026-12-14 `ff102b0` | 2 |
-| G-373 | missing | 2026-12-14 `ff102b0` | 2 |
-| G-374 | missing | 2026-12-14 `ff102b0` | 2 |
-| G-375 | missing | 2026-12-14 `ff102b0` | 2 |
-| G-376 | missing | 2026-12-14 `ff102b0` | 2 |
-| G-377 | missing | 2026-12-14 `ff102b0` | 2 |
-| G-378 | missing | 2026-12-14 `ff102b0` | 2 |
-| G-379 | missing | 2026-12-14 `6c92a23` | 2 |
-| G-380 | missing | 2026-12-14 `27e53ed` | 2 |
-| G-381 | partial | 2026-12-14 `27e53ed` | 2 |
-| G-382 | missing | 2026-12-14 `27e53ed` | 2 |
-| G-383 | partial | 2026-12-14 `27e53ed` | 2 |
-| G-384 | missing | 2026-12-14 `27e53ed` | 2 |
-| G-385 | missing | 2026-12-14 `27e53ed` | 2 |
-| G-386 | missing | 2026-12-14 `27e53ed` | 2 |
-| G-387 | missing | 2026-12-14 `27e53ed` | 2 |
-| G-388 | missing | 2026-12-14 `27e53ed` | 2 |
-| G-390 | missing | 2026-12-14 `6c92a23` | 2 |
-| G-391 | missing | 2026-12-14 `6c92a23` | 2 |
-| G-392 | missing | 2026-12-14 `6c92a23` | 2 |
-| G-393 | missing | 2026-12-14 `6c92a23` | 2 |
-| G-394 | missing | 2026-12-14 `6c92a23` | 2 |
-| G-395 | missing | 2026-12-14 `6c92a23` | 2 |
-| G-396 | missing | 2026-12-14 `6c92a23` | 2 |
-| G-397 | missing | 2026-12-14 `6c92a23` | 2 |
-| G-399 | missing | 2026-12-14 `6c92a23` | 2 |
-| G-400 | partial | 2026-12-14 `80e4146` | 2 |
-| G-402 | missing | 2026-12-14 `80e4146` | 2 |
-| G-403 | missing | 2026-12-14 `80e4146` | 2 |
-| G-404 | missing | 2026-12-14 `80e4146` | 2 |
-| G-405 | missing | 2026-12-14 `80e4146` | 2 |
-| G-406 | missing | 2026-12-15 `8bcb6f0` | 1 |
-| G-407 | missing | 2026-12-15 `8bcb6f0` | 1 |
-| G-408 | missing | 2026-12-15 `8bcb6f0` | 1 |
-| G-411 | missing | 2026-12-15 `4236c59` | 1 |
-| G-412 | missing | 2026-12-15 `4236c59` | 1 |
-| G-420 | missing | 2026-12-15 `f538c79` | 1 |
-| G-421 | partial | 2026-12-15 `f538c79` | 1 |
-| G-422 | missing | 2026-12-15 `f538c79` | 1 |
-| G-423 | missing | 2026-12-15 `d3bd97d` | 1 |
-| G-430 | missing | 2026-12-15 `c2f5baf` | 1 |
-| G-431 | missing | 2026-12-15 `c2f5baf` | 1 |
-| G-441 | missing | 2026-12-15 `8cada1e` | 1 |
+| G-007 | partial | 2026-12-10 `d06a731` | 15 |
+| G-008 | missing | 2026-12-10 `d06a731` | 15 |
+| G-011 | partial | 2026-12-10 `d06a731` | 15 |
+| G-012 | partial | 2026-12-10 `d06a731` | 15 |
+| G-029 | partial | 2026-12-10 `d06a731` | 15 |
+| G-031 | missing | 2026-12-10 `d06a731` | 15 |
+| G-036 | missing | 2026-12-10 `d06a731` | 15 |
+| G-039 | missing | 2026-12-10 `d06a731` | 15 |
+| G-040 | missing | 2026-12-10 `d06a731` | 15 |
+| G-041 | partial | 2026-12-10 `d06a731` | 15 |
+| G-045 | missing | 2026-12-10 `d06a731` | 15 |
+| G-047 | missing | 2026-12-10 `d06a731` | 15 |
+| G-057 | partial | 2026-12-10 `d06a731` | 15 |
+| G-060 | partial | 2026-12-10 `d06a731` | 15 |
+| G-063 | partial | 2026-12-10 `d06a731` | 15 |
+| G-064 | partial | 2026-12-10 `d06a731` | 15 |
+| G-069 | partial | 2026-12-10 `d06a731` | 15 |
+| G-070 | missing | 2026-12-10 `d06a731` | 15 |
+| G-071 | missing | 2026-12-10 `d06a731` | 15 |
+| G-084 | partial | 2026-12-10 `d06a731` | 15 |
+| G-086 | partial | 2026-12-10 `d06a731` | 15 |
+| G-091 | partial | 2026-12-10 `d06a731` | 15 |
+| G-097 | partial | 2026-12-10 `4dcddf5` | 15 |
+| G-110 | partial | 2026-12-11 `c812cd2` | 14 |
+| G-111 | partial | 2026-12-11 `c812cd2` | 14 |
+| G-122 | missing | 2026-12-11 `c812cd2` | 14 |
+| G-123 | missing | 2026-12-11 `c812cd2` | 14 |
+| G-124 | missing | 2026-12-11 `c812cd2` | 14 |
+| G-133 | partial | 2026-12-11 `c812cd2` | 14 |
+| G-134 | partial | 2026-12-11 `c812cd2` | 14 |
+| G-136 | partial | 2026-12-11 `c812cd2` | 14 |
+| G-141 | missing | 2026-12-11 `c812cd2` | 14 |
+| G-162 | partial | 2026-12-11 `dae3687` | 14 |
+| G-170 | partial | 2026-12-11 `dae3687` | 14 |
+| G-175 | partial | 2026-12-11 `dae3687` | 14 |
+| G-179 | partial | 2026-12-11 `dae3687` | 14 |
+| G-185 | missing | 2026-12-11 `dae3687` | 14 |
+| G-186 | partial | 2026-12-11 `dae3687` | 14 |
+| G-188 | missing | 2026-12-11 `dae3687` | 14 |
+| G-198 | missing | 2026-12-11 `a1f4be4` | 14 |
+| G-219 | partial | 2026-12-11 `339cf92` | 14 |
+| G-229 | missing | 2026-12-11 `1fbbedd` | 14 |
+| G-230 | missing | 2026-12-11 `1fbbedd` | 14 |
+| G-233 | partial | 2026-12-11 `1fbbedd` | 14 |
+| G-235 | partial | 2026-12-11 `38f49df` | 14 |
+| G-254 | missing | 2026-12-11 `b51fb12` | 14 |
+| G-306 | missing | 2026-12-11 `e150eb3` | 14 |
+| G-308 | partial | 2026-12-11 `e150eb3` | 14 |
+| G-315 | partial | 2026-12-12 `5493fac` | 13 |
+| G-319 | partial | 2026-12-12 `5493fac` | 13 |
+| G-340 | partial | 2026-12-12 `5493fac` | 13 |
+| G-341 | partial | 2026-12-12 `5493fac` | 13 |
+| G-343 | missing | 2026-12-12 `5493fac` | 13 |
+| G-362 | partial | 2026-12-13 `b175d2e` | 12 |
+| G-367 | missing | 2026-12-14 `c83b496` | 11 |
+| G-402 | missing | 2026-12-14 `e481c1a` | 11 |
+| G-403 | missing | 2026-12-14 `e481c1a` | 11 |
+| G-404 | missing | 2026-12-14 `e481c1a` | 11 |
+| G-405 | missing | 2026-12-14 `e481c1a` | 11 |
+| G-420 | missing | 2026-12-15 `c1041dc` | 10 |
+| G-442 | partial | 2026-12-16 `73cec5a` | 9 |
+| G-448 | partial | 2026-12-16 `73cec5a` | 9 |
+| G-449 | partial | 2026-12-16 `73cec5a` | 9 |
+| G-450 | partial | 2026-12-16 `73cec5a` | 9 |
+| G-461 | partial | 2026-12-22 `a63dde2` | 3 |
+| G-476 | partial | 2026-12-22 `f962c65` | 3 |
+| G-485 | partial | 2026-12-24 `acb3b8e` | 1 |

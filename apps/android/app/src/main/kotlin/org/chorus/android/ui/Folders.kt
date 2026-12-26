@@ -51,10 +51,10 @@ fun Playlists(lists: Lists) {
     at.animateScrollToItem(0)
   }
   val folders = if (foldered) lists.folders.filter { it.within == here?.id } else emptyList()
-  val forMe = remember(lists, foldered) { if (foldered) emptyList() else lists.playlists.filter { it.made } }
+  val forMe = remember(lists, foldered) { if (foldered) emptyList() else lists.playlists.filter { it.made && !it.pinned } }
   // Also while there are none: the weekly ones are turned on there.
   val madeToo = forMe.isNotEmpty() || !foldered
-  val rows = remember(lists, here, foldered, made) { if (!foldered) lists.playlists.filter { it.made == made } else lists.playlists.filter { p -> p.folder.takeIf { f -> lists.folders.any { it.id == f } } == here?.id } }
+  val rows = remember(lists, here, foldered, made) { if (!foldered) lists.playlists.filter { (it.made && !it.pinned) == made } else lists.playlists.filter { p -> (here == null && p.pinned) || p.folder.takeIf { f -> lists.folders.any { it.id == f } } == here?.id } }
   val jumps = remember(rows, named == null) { if (named == null || here != null) jumps(rows.map { it.letter }) else emptyList() }
   // The lines over the first playlist: at the top the field, the count, the order and the loved songs; in a folder the way up.
   val before = folders.size + if (made) 2 else if (here != null) 1 else 2 + listOf(lists.playlists.size >= MANY_PLAYLISTS, lists.playlists.size > 1, madeToo).count { it }
@@ -145,5 +145,5 @@ fun MenuHost.folder(model: Model, playlist: String, name: String) {
 
 @Composable
 fun PlaylistLine(playlist: Playlist, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
-  Line(playlist.name, "${songs(playlist.songs.toInt())} · ${playlist.owner}${hereOf(playlist.here, playlist.songs)}", onClick, modifier.faint(playlist.here), onHold = onHold, lead = { Covers(playlist.covers, playlist.name, 52.dp) }) { if (onHold != null) MoreOf(Place.Playlist(playlist.id), playlist.name) }
+  Line(playlist.name, "${if (playlist.pinned) "Pinned · " else ""}${songs(playlist.songs.toInt())} · ${playlist.owner}${hereOf(playlist.here, playlist.songs)}", onClick, modifier.faint(playlist.here), onHold = onHold, lead = { Covers(playlist.covers, playlist.name, 52.dp) }) { if (onHold != null) MoreOf(Place.Playlist(playlist.id), playlist.name) }
 }

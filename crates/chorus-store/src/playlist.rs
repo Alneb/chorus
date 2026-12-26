@@ -32,6 +32,8 @@ pub struct PlaylistRow {
     pub name: String,
     pub kind: PlaylistKind,
     pub access: Access,
+    /// The user pinned it.
+    pub pinned: bool,
     pub entries: u32,
     pub unresolved: u32,
     pub revision: u64,
@@ -107,6 +109,7 @@ impl Store {
         let rows = sqlx::query!(
             r#"SELECT p.id AS "id!: i64", p.uuid, p.owner_id, o.name AS owner_name, p.folder_id, p.name, p.kind, p.revision, p.created_at, p.updated_at,
                       (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?1) AS role,
+                      EXISTS (SELECT 1 FROM playlist_pin i WHERE i.user_id = ?1 AND i.playlist_id = p.id) AS "pinned!: bool",
                       (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id) AS "entries!: i64",
                       (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS "unresolved!: i64",
                       (SELECT MIN(e.added_at) FROM playlist_entry e WHERE e.playlist_id = p.id) AS "first_added: i64",
@@ -137,6 +140,7 @@ impl Store {
                         value: r.kind.clone(),
                     })?,
                     access,
+                    pinned: r.pinned,
                     entries: u32_of(r.entries),
                     unresolved: u32_of(r.unresolved),
                     revision: u64::try_from(r.revision).unwrap_or(0),
@@ -192,6 +196,25 @@ impl WriteTx {
             .execute(self.conn())
             .await?;
         self.tell_everyone(playlist, op).await
+    }
+
+    /// Pin a playlist `user` may see, or take the pin off: theirs alone, so nobody else is told and its file stays.
+    pub async fn pin_playlist(&mut self, user: UserId, playlist: PlaylistId, on: bool) -> Result<()> {
+        self.require(user, playlist, |_| true).await?;
+        let (u, p) = (user.raw(), playlist.raw());
+        let done = if on {
+            sqlx::query!("INSERT OR IGNORE INTO playlist_pin (user_id, playlist_id) VALUES (?, ?)", u, p)
+                .execute(self.conn())
+                .await?
+        } else {
+            sqlx::query!("DELETE FROM playlist_pin WHERE user_id = ? AND playlist_id = ?", u, p)
+                .execute(self.conn())
+                .await?
+        };
+        if done.rows_affected() > 0 {
+            self.record(Change::Playlist { user, id: playlist, op: Op::Upsert });
+        }
+        Ok(())
     }
 
     /// Let a playlist leave the lists at `at` (its entries stay).

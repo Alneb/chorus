@@ -1,7 +1,7 @@
 <script lang="ts">
   import { MediaQuery } from "svelte/reactivity";
   import { api } from "../lib/api/client";
-  import { albumShelf, heardAlbums, monthsSongs, must, type Album } from "../lib/data";
+  import { albumShelf, heardAlbums, lastShelf, monthsSongs, must, type Album } from "../lib/data";
   import { ago, count } from "../lib/format";
   import { missed } from "../lib/listening";
   import { changes } from "../lib/changes.svelte";
@@ -28,8 +28,8 @@
 
   /** Asked for in place of the first ones picked. */
   let others: Album[] | undefined = $state.raw();
-  async function pickOthers(): Promise<void> {
-    others = must(await api.GET("/api/library/albums", { params: { query: { order: "random", limit: 24 } } })).items;
+  async function pickOthers(files: boolean): Promise<void> {
+    others = must(await api.GET("/api/library/albums", { params: { query: { order: "random", limit: 24, all: !files } } })).items;
   }
 </script>
 
@@ -78,7 +78,7 @@
   {/snippet}
 </Load>
 
-<Load extra on={changes.library} load={() => albumShelf("newest")} last={() => albumShelf.last("newest")}>
+<Load extra on={changes.library} load={() => albumShelf("newest")} last={() => lastShelf("newest")}>
   {#snippet children(albums)}
     <Shelf title="Newly added" {albums} />
     {#if albums.length === 0}
@@ -88,7 +88,7 @@
           <p>Tell the server which folder your music is in. Until then, Search finds songs on the streaming services.</p>
           <p class="ways"><a class="go" href={href({ page: "server", tab: "library" })}><Icon name="folder" />Add a music folder</a><a class="quiet" href="/search"><Icon name="search" />Search</a></p>
         {:else}
-          <h2>Your library is empty</h2>
+          <h2>No albums here yet</h2>
           <ul class="how">
             <li><b>Find</b> any song, album or artist by its name in Search. It plays from YouTube Music and other streaming services.</li>
             <li><b>Love</b> a song with its heart, and it is under Loved songs. The heart of an album saves it under Albums.</li>
@@ -103,7 +103,7 @@
 <Load extra load={() => albumShelf("random")}>
   {#snippet children(albums)}
     {@const picked = others ?? albums}
-    {#snippet act()}<button type="button" class="these" onclick={() => { notices.attempt(pickOthers()); }}>Others</button>{/snippet}
+    {#snippet act()}<button type="button" class="these" onclick={() => { notices.attempt(pickOthers(picked.some((a) => (a.files ?? 0) > 0))); }}>Others</button>{/snippet}
     <Shelf title="Picked at random" note="from your library" albums={picked} {act} />
   {/snippet}
 </Load>

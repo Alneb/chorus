@@ -17,7 +17,9 @@ const at = (id: Uid): { path: { id: Uid } } => ({ path: { id } });
 /** One's playlists apart from those a service or the server makes: every week another two. */
 export function byMaker(lists: readonly Playlist[]): { own: Playlist[]; made: Playlist[] } {
   const isMade = (p: Playlist): boolean => (p.kind === "external" && (p.follows ?? null) === null) || p.kind === "generated";
-  return { own: lists.filter((p) => !isMade(p)), made: lists.filter(isMade) };
+  // A pinned one stands on top, not behind the line of the made ones.
+  const [own, made] = [lists.filter((p) => !isMade(p) || isPinned(p)), lists.filter((p) => isMade(p) && !isPinned(p))];
+  return { own, made };
 }
 
 /** A list anyone may add to or reorder: not a smart one, not one only to look at. */
@@ -189,6 +191,17 @@ export function folderPath(folders: readonly Folder[], id: Folder["id"]): string
   const f = folders.find((x) => x.id === id);
   if (f === undefined) return "";
   return f.parent === null || f.parent === undefined ? f.name : `${folderPath(folders, f.parent)} / ${f.name}`;
+}
+
+export const isPinned = (p: Playlist): boolean => p.pinned === true;
+export const pinnedFirst = (lists: readonly Playlist[]): Playlist[] => lists.toSorted((a, b) => Number(isPinned(b)) - Number(isPinned(a)));
+/** What stands at the top when playlists are in folders: those in none, and the pinned ones wherever they are. */
+export const atTop = (folders: readonly Folder[], lists: readonly Playlist[]): Playlist[] => lists.filter((p) => isPinned(p) || !folders.some((f) => f.id === p.folder));
+
+/** To the top of one's own lists, or no longer: nobody else sees it. */
+export async function pin(id: Uid, on: boolean): Promise<void> {
+  must(await api.PATCH("/api/playlists/{id}", { params: at(id), body: { pinned: on } }));
+  changes.saw("playlists");
 }
 
 export async function putIn(id: Uid, folder: Folder["id"] | null): Promise<void> {

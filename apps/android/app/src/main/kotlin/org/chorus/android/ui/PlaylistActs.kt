@@ -86,6 +86,9 @@ fun Model.saveOrder(id: String) = slowly("Saving the order…") {
   said.value = "Saved. “Changes” in the playlist’s menu takes it back."
 }
 
+/** To the top of the person's own lists, or no longer: nobody else sees it. */
+fun Model.pinPlaylist(id: String, on: Boolean) = attempt { core.pinPlaylist(id, on) }
+
 fun Model.renamePlaylist(id: String, name: String) = attempt { core.renamePlaylist(id, name) }
 
 fun Model.deletePlaylist(id: String, gone: () -> Unit) = attempt {

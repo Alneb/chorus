@@ -1,7 +1,7 @@
 <script lang="ts">
   import { playlists, type Playlist } from "../data";
   import { changes } from "../changes.svelte";
-  import { add, byMaker, editable, foldersIn, listsWithin, type Folder } from "../playlists";
+  import { add, atTop, byMaker, editable, foldersIn, isPinned, listsWithin, type Folder } from "../playlists";
   import { href, router } from "../router.svelte";
   import type { Me } from "../session";
   import { notices } from "../notices.svelte";
@@ -15,7 +15,7 @@
   import { current, mainPlaces, PLAYLISTS, sidePlaces, type Place } from "./places";
   import PlaylistPicture from "./PlaylistPicture.svelte";
   import SortBy from "./SortBy.svelte";
-  import { playlistKeys, sorts } from "./sorting.svelte";
+  import { playlistsInOrder } from "./sorting.svelte";
   import { prefs } from "../prefs.svelte";
   import { says } from "../search";
 
@@ -31,8 +31,6 @@
   /** The playlist filter: open while typing, its words matched in any order. */
   let seeking = $state(false);
   let words = $state("");
-  /** In the same order as on the playlists' own page. */
-  const sorted = (of: readonly Playlist[]): Playlist[] => sorts.arrange("playlists", of, playlistKeys);
   /** A folder's name as people write it: `ListenBrainz_recommendations` reads "ListenBrainz recommendations". */
   const shown = (name: string): string => name.replaceAll("_", " ");
 </script>
@@ -52,7 +50,7 @@
     <summary><Icon name="folder" size={18} /><span class="cut">{shown(f.name)}</span><small class="figures">{listsWithin(folders, all, f.id).length}</small></summary>
     <div class="inside">
       {#each foldersIn(folders, f.id).filter((x) => listsWithin(folders, all, x.id).length > 0) as x (x.id)}{@render branch(folders, all, x)}{/each}
-      {#each sorted(all.filter((p) => p.folder === f.id)) as p (p.id)}{@render list(p)}{/each}
+      {#each playlistsInOrder(all.filter((p) => p.folder === f.id)) as p (p.id)}{@render list(p)}{/each}
     </div>
   </details>
 {/snippet}
@@ -65,6 +63,7 @@
     {@attach songDrop((tracks) => { notices.attempt(add(p, tracks)); }, editable(p))}>
     <span class="pic"><PlaylistPicture of={p} name={p.name} size={32} /></span>
     <span class="cut">{p.name}</span>
+    {#if isPinned(p)}<span class="pinned" role="img" aria-label="Pinned"><Icon name="pin" size={14} /></span>{/if}
   </a>
 {/snippet}
 
@@ -97,19 +96,19 @@
     <Load load={lists} last={playlists.last}>
       {#snippet children(all)}
         {#if words.trim() !== ""}
-          {#each sorted(all.playlists.filter((p) => says(words, p.name))) as p (p.id)}{@render list(p)}{:else}<p><small>No playlist is called that.</small></p>{/each}
+          {#each playlistsInOrder(all.playlists.filter((p) => says(words, p.name))) as p (p.id)}{@render list(p)}{:else}<p><small>No playlist is called that.</small></p>{/each}
         {:else if !prefs.inFolders}
           {@const { own, made } = byMaker(all.playlists)}
-          {#each sorted(own) as p (p.id)}{@render list(p)}{/each}
+          {#each playlistsInOrder(own) as p (p.id)}{@render list(p)}{/each}
           {#if made.length > 0}
             <details {@attach made.some((p) => router.path === href({ page: "playlist", id: p.id })) && ((el) => { el.open = true; })}>
               <summary><Icon name="mix" size={18} /><span class="cut">Made for you</span><small class="figures">{made.length}</small></summary>
-              <div class="inside">{#each sorted(made) as p (p.id)}{@render list(p)}{/each}</div>
+              <div class="inside">{#each playlistsInOrder(made) as p (p.id)}{@render list(p)}{/each}</div>
             </details>
           {/if}
         {:else}
         {#each foldersIn(all.folders, null).filter((f) => listsWithin(all.folders, all.playlists, f.id).length > 0) as f (f.id)}{@render branch(all.folders, all.playlists, f)}{/each}
-        {#each sorted(all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder))) as p (p.id)}{@render list(p)}{/each}
+        {#each playlistsInOrder(atTop(all.folders, all.playlists)) as p (p.id)}{@render list(p)}{/each}
         {/if}
         {#if all.playlists.length === 0}<p><small>None yet. Make one with the plus above.</small></p>{/if}
       {/snippet}

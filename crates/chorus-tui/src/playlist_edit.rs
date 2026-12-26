@@ -279,6 +279,7 @@ mod tests {
             editable,
             kind: chorus_domain::playlist::PlaylistKind::Static,
             mine: editable,
+            pinned: false,
             created_at: None,
             last_added_at: None,
             folder: None,

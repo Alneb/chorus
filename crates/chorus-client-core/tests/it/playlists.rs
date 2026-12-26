@@ -31,7 +31,10 @@ async fn every_playlist_call_round_trips() {
     assert_eq!(api.remove_entries(made.id, vec![detail.entries[1].id]).await.unwrap().entries, 1);
 
     let renamed = api
-        .patch_playlist(made.id, &PlaylistPatch { name: Some("Nights".into()), folder: Some(Within::Top), rules: None })
+        .patch_playlist(
+            made.id,
+            &PlaylistPatch { name: Some("Nights".into()), folder: Some(Within::Top), ..Default::default() },
+        )
         .await
         .unwrap();
     assert_eq!((renamed.name.as_str(), renamed.folder), ("Nights", None));

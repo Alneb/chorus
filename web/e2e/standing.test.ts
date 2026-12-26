@@ -1,0 +1,126 @@
+// A guest beside a member who has a library of their own with nothing in it: both do the same, and are then shown the
+// same on every page, but for what `ONLY` says (owner, 2026-12-26). After the other files: it adds two people.
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { after, before, test } from "node:test";
+import { chromium, type Browser, type Page } from "playwright";
+
+const URL = process.env["CHORUS_E2E_URL"] ?? "http://127.0.0.1:4610";
+const SHOTS = process.env["CHORUS_E2E_SHOTS"] ?? "e2e/shots";
+const PLACES = ["/", "/search", "/albums", "/artists", "/songs", "/loved", "/genres", "/playlists", "/wanted", "/history", "/stats",
+  "/settings", "/settings/playing", "/settings/history", "/settings/apps", "/settings/account"];
+
+/** What only one of them is shown, and why. Anything else that differs is a fault. */
+const ONLY: Record<"member" | "guest", ReadonlyMap<string, string>> = {
+  member: new Map([
+    ["Downloads", "files on the server"],
+    ["Upload", "files on the server"],
+    ["Bandcamp", "files on the server"],
+    ["On the server", "always empty for a guest"],
+    ["Make a password", "OpenSubsonic apps play files"],
+  ]),
+  guest: new Map(),
+};
+
+let browser: Browser;
+before(async () => { browser = await chromium.launch(); });
+after(async () => { await browser.close(); });
+
+async function as(who: string, steps: (page: Page) => Promise<void>): Promise<void> {
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, baseURL: URL, extraHTTPHeaders: { Origin: URL } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
+  try {
+    await page.goto("/");
+    await page.locator("input:not([type=password])").first().fill(who);
+    await page.locator("input[type=password]").fill(`${who}-password`);
+    await page.keyboard.press("Enter");
+    await page.getByRole("navigation", { name: "Places" }).waitFor();
+    await steps(page);
+  } catch (e) {
+    await mkdir(SHOTS, { recursive: true });
+    await page.screenshot({ path: `${SHOTS}/standing-${who}.png` });
+    throw e;
+  } finally {
+    await context.close();
+  }
+}
+
+/** Send it as the page, and read the answer. */
+async function send<T>(page: Page, method: "get" | "post" | "put", path: string, data?: object): Promise<T> {
+  const answer = await page.context().request[method](path, data === undefined ? {} : { data });
+  assert.ok(answer.ok(), `${method} ${path}: ${String(answer.status())}`);
+  const text = await answer.text();
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the caller names the shape
+  const body: T = text === "" ? null : JSON.parse(text);
+  return body;
+}
+
+/** Every heading, button, link and sentence on the screen, without the person's name. */
+async function shown(page: Page, who: string): Promise<Set<string>> {
+  const said = await page.locator("h1, h2, h3, button, a, summary, label, [role=menuitem], p").evaluateAll((all) =>
+    all.filter((e) => e.checkVisibility()).map((e) => (e.getAttribute("aria-label") ?? e.textContent).replaceAll(/\s+/g, " ").trim()));
+  return new Set(said.filter((s) => s !== "").map((s) => s.replaceAll(who, "(name)").replaceAll(/\d+/g, "#")));
+}
+
+async function everything(page: Page, who: string): Promise<Map<string, Set<string>>> {
+  const all = new Map<string, Set<string>>();
+  const settled = async (): Promise<void> => {
+    await page.waitForLoadState("networkidle").catch(() => undefined);
+    await page.waitForTimeout(300);
+  };
+  for (const to of PLACES) {
+    await page.goto(to);
+    await page.getByRole("heading", { level: 1 }).first().waitFor();
+    await settled();
+    all.set(to, await shown(page, who));
+  }
+  for (const [name, at] of [["album", "/albums"], ["playlist", "/playlists"]] as const) {
+    await page.goto(at);
+    await settled();
+    await page.getByRole("main").getByRole("button", { name: /^More about/ }).first().click();
+    await page.getByRole("menuitem").first().waitFor();
+    all.set(`the menu of an ${name}`, await shown(page, who));
+    await page.keyboard.press("Escape");
+  }
+  await page.goto("/loved");
+  await page.locator(".song-row").first().click({ button: "right" });
+  await page.getByRole("menuitem").first().waitFor();
+  all.set("the menu of a song", await shown(page, who));
+  return all;
+}
+
+void test("a guest is shown what a member with an empty library is", { timeout: 240_000 }, async () => {
+  let [album, song] = ["", ""];
+  await as("tester", async (page) => {
+    for (const [name, guest] of [["mia", false], ["gus", true]] as const) {
+      await send(page, "post", "/api/admin/users", { name, guest, password: `${name}-password` });
+    }
+    const albums = await send<{ items: { id: string; name: string }[] }>(page, "get", "/api/library/albums?limit=50");
+    album = albums.items.find((a) => a.name === "First Light")?.id ?? "";
+    const songs = await send<{ items: { recording: string; title: string }[] }>(page, "get", "/api/library/tracks?limit=50");
+    song = songs.items.find((t) => t.title === "Morning")?.recording ?? "";
+  });
+  assert.ok(album !== "" && song !== "", "the library is as run.sh made it");
+  const seen = new Map<string, Map<string, Set<string>>>();
+  for (const who of ["mia", "gus"]) {
+    await as(who, async (page) => {
+      await send(page, "put", `/api/stars/release_group/${album}`);
+      await send(page, "put", `/api/likes/${song}`, { feeling: "love" });
+      const list = await send<{ id: string }>(page, "post", "/api/playlists", { name: "The same" });
+      await send(page, "post", `/api/playlists/${list.id}/entries`, { recordings: [song] });
+      seen.set(who, await everything(page, who));
+    });
+  }
+  const [member, guest] = [seen.get("mia"), seen.get("gus")];
+  assert.ok(member && guest);
+  const faults: string[] = [];
+  for (const [at, theirs] of member) {
+    const its = guest.get(at) ?? new Set<string>();
+    for (const s of theirs) if (!its.has(s) && !ONLY.member.has(s)) faults.push(`${at}: only the member is shown “${s}”`);
+    for (const s of its) if (!theirs.has(s) && !ONLY.guest.has(s)) faults.push(`${at}: only the guest is shown “${s}”`);
+  }
+  assert.deepEqual(faults, []);
+  // The same is not enough: what both loved is there.
+  for (const at of ["/", "/albums"]) assert.ok([...(guest.get(at) ?? [])].some((s) => s.includes("First Light")), `the loved album is on ${at}`);
+});

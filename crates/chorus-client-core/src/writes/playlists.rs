@@ -61,13 +61,8 @@ pub(super) async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), 
             Ok(())
         }
         Op::CreatePlaylist { playlist, name } => create(tx, *playlist, name, at).await,
-        Op::RenamePlaylist { playlist, name } => {
-            if let Some(mut p) = tx.get::<PlaylistDetail>(DocKey::Playlist(*playlist)).await? {
-                p.playlist.name.clone_from(name);
-                tx.put(&Doc::Playlist(p)).await?;
-            }
-            in_list(tx, *playlist, |p| p.name.clone_from(name)).await
-        }
+        Op::RenamePlaylist { playlist, name } => in_both(tx, *playlist, |p| p.name.clone_from(name)).await,
+        Op::PinPlaylist { playlist, on } => in_both(tx, *playlist, |p| p.pinned = *on).await,
         Op::MoveEntries { playlist, entries, before } => {
             let Some(mut p) = tx.get::<PlaylistDetail>(DocKey::Playlist(*playlist)).await? else { return Ok(()) };
             // One that goes along itself is no place to go to: the next that stays is.
@@ -83,6 +78,15 @@ pub(super) async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), 
         }
         Op::Like { .. } | Op::Star { .. } | Op::Rate { .. } | Op::Exclude { .. } => Ok(()),
     }
+}
+
+/// Change what is said of a playlist, on its page and in the list of them.
+async fn in_both(tx: &mut MirrorTx, id: PlaylistUid, change: impl Fn(&mut PlaylistDto)) -> Result<(), MirrorError> {
+    if let Some(mut p) = tx.get::<PlaylistDetail>(DocKey::Playlist(id)).await? {
+        change(&mut p.playlist);
+        tx.put(&Doc::Playlist(p)).await?;
+    }
+    in_list(tx, id, change).await
 }
 
 /// As the server does it: `id` goes just before `before`; with either of them gone nothing moves.
@@ -109,6 +113,7 @@ async fn create(tx: &mut MirrorTx, id: PlaylistUid, name: &str, at: UnixMs) -> R
             folder: None,
             kind: PlaylistKind::Static,
             access: Access::Owner,
+            pinned: false,
             entries: 0,
             unresolved: 0,
             revision: 0,

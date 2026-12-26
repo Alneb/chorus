@@ -208,11 +208,11 @@ impl Shelf {
         all.filter(|t| seen.insert(*t)).collect()
     }
 
-    /// The playlists songs can be added to, the one added to last on top; whether each has all of these already.
+    /// The playlists songs can be added to, the pinned ones and then the one added to last on top; whether each has all of these already.
     pub fn takers(&self, places: &[Place]) -> Vec<Taker> {
         let songs = self.songs_of(places);
         let mut open: Vec<_> = self.library.playlists.iter().filter(|p| p.editable).collect();
-        open.sort_by_key(|p| std::cmp::Reverse(p.last_added_at.or(p.created_at)));
+        open.sort_by_key(|p| (!p.pinned, std::cmp::Reverse(p.last_added_at.or(p.created_at))));
         let has = |p: &library::Playlist| !songs.is_empty() && songs.iter().all(|t| p.tracks.contains(t));
         open.into_iter().map(|p| Taker { playlist: self.playlist(p), has: has(p) }).collect()
     }
@@ -305,6 +305,7 @@ impl Shelf {
             editable: p.editable,
             folder: p.folder.filter(|_| p.mine).map(|f| f.to_string()),
             made: p.made(),
+            pinned: p.pinned,
             files: count(self.shown().files(&p.tracks)),
             here: self.how_many_here(&p.tracks),
             letter: String::new(),
@@ -410,9 +411,15 @@ impl Shelf {
 
     /// Every one, wherever its songs are: one that left the list with its first streamed song looked lost.
     pub fn playlists(&self, how: &Sorting) -> Vec<Playlist> {
-        let draw = |p: &library::Playlist, letter| Playlist { letter, ..self.playlist(p) };
+        // The pinned ones stand over the letters, so none leads to them.
+        let draw = |p: &library::Playlist, letter: String| {
+            let letter = if p.pinned { String::new() } else { letter };
+            Playlist { letter, ..self.playlist(p) }
+        };
         let all: Vec<_> = self.library.playlists.iter().collect();
-        Browsed::Playlists.sorted(how, &all, |p| Keys::of_playlist(p), |p, letter| draw(p, letter))
+        let mut out = Browsed::Playlists.sorted(how, &all, |p| Keys::of_playlist(p), |p, letter| draw(p, letter));
+        out.sort_by_key(|p| !p.pinned);
+        out
     }
 
     pub fn songs(&self, how: &Sorting, at: Where) -> Vec<Song> {
@@ -792,6 +799,7 @@ pub mod tests {
             entries: 5,
             editable,
             mine: editable,
+            pinned: false,
             kind: chorus_domain::playlist::PlaylistKind::Static,
             created_at: None,
             last_added_at: None,
@@ -839,6 +847,7 @@ pub mod tests {
             gaps: Vec::new(),
             editable: true,
             mine: true,
+            pinned: false,
             kind: chorus_domain::playlist::PlaylistKind::Static,
             created_at: None,
             last_added_at: None,
@@ -863,6 +872,32 @@ pub mod tests {
         listed.sort();
         open.sort();
         assert_eq!((listed.len(), &listed), (3, &open));
+    }
+
+    #[test]
+    fn a_pinned_playlist_stands_first_in_every_order_and_where_songs_are_added() {
+        let mut library = (*shelf().library).clone();
+        library.playlists = ["Apple", "Berry", "Cherry", "Date"]
+            .iter()
+            .zip(1..)
+            .map(|(name, id)| library::Playlist {
+                name: (*name).to_owned(),
+                pinned: id == 3,
+                last_added_at: Some(UnixMs(100 - i64::try_from(id).unwrap())),
+                ..mix(id, Vec::new())
+            })
+            .collect();
+        let mut s = Shelf::default();
+        s.put(library);
+        let names = |by_what: &str, back: bool| {
+            let how = Sorting { reversed: back, ..by(by_what) };
+            s.playlists(&how).into_iter().map(|p| p.name).collect::<Vec<_>>()
+        };
+        assert_eq!(names("name", false), ["Cherry", "Apple", "Berry", "Date"]);
+        assert_eq!(names("name", true), ["Cherry", "Date", "Berry", "Apple"]);
+        assert_eq!(s.playlists(&by("name"))[0].letter, "", "no letter leads to it");
+        let takers: Vec<_> = s.takers(&[]).into_iter().map(|t| t.playlist.name).collect();
+        assert_eq!(takers, ["Cherry", "Apple", "Berry", "Date"]);
     }
 
     #[test]

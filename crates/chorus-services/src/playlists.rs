@@ -209,6 +209,11 @@ impl Playlists<'_> {
         .await
     }
 
+    /// Pin a playlist the user may see for them alone, or take the pin off.
+    pub async fn pin(&self, user: UserId, playlist: PlaylistId, on: bool) -> Result<()> {
+        write(self.store, async |tx| tx.pin_playlist(user, playlist, on).await).await
+    }
+
     /// Rename and/or move a folder (`parent: Some(None)` is the top level), in one transaction.
     pub async fn update_folder(
         &self,

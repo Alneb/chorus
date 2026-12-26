@@ -40,6 +40,7 @@ enum Fact {
     Out(ArtistUid),
     Listed(PlaylistUid),
     Name(PlaylistUid),
+    Pinned(PlaylistUid),
     Entry(PlaylistUid, PlaylistEntryUid),
 }
 
@@ -51,7 +52,7 @@ impl Fact {
 
     fn list(self) -> Option<PlaylistUid> {
         match self {
-            Self::Listed(p) | Self::Name(p) | Self::Entry(p, _) => Some(p),
+            Self::Listed(p) | Self::Name(p) | Self::Pinned(p) | Self::Entry(p, _) => Some(p),
             _ => None,
         }
     }
@@ -74,6 +75,7 @@ fn facts(op: &Op) -> Vec<(Fact, Option<String>)> {
             vec![(Fact::Listed(*playlist), yes(true)), (Fact::Name(*playlist), Some(name.clone()))]
         }
         Op::RenamePlaylist { playlist, name } => vec![(Fact::Name(*playlist), Some(name.clone()))],
+        Op::PinPlaylist { playlist, on } => vec![(Fact::Pinned(*playlist), yes(*on))],
         Op::AddEntries { playlist, ids, .. } => ids.iter().map(|e| (Fact::Entry(*playlist, *e), yes(true))).collect(),
         Op::RemoveEntries { playlist, entries } => entries.iter().map(|e| (Fact::Entry(*playlist, *e), None)).collect(),
         _ => Vec::new(),
@@ -110,6 +112,14 @@ async fn shown(m: &Mirror, fact: Fact) -> Option<String> {
             }
         }
         Fact::Name(p) => page(p).await.map(|d| d.playlist.name),
+        Fact::Pinned(p) => {
+            let list = Reads::playlists(m).await.ok()?.playlists.into_iter().find(|x| x.id == p);
+            match (list.is_some_and(|l| l.pinned), page(p).await.is_some_and(|d| d.playlist.pinned)) {
+                (true, true) => yes(),
+                (false, false) => None,
+                (list, page) => Some(format!("in the list: {list}, on its page: {page}")),
+            }
+        }
         Fact::Entry(p, e) => page(p).await?.entries.iter().any(|x| x.id == e).then(yes)?,
     }
 }
@@ -120,7 +130,7 @@ async fn knows(m: &Mirror, fact: Fact) -> bool {
         Fact::Like(r) | Fact::Rating(r) => Reads::recording(m, r).await.is_ok_and(|p| p.id == r),
         Fact::Star(g) => Reads::release_group(m, g).await.is_ok_and(|p| p.group.id == g),
         Fact::Out(a) => Reads::artist_profile(m, a).await.is_ok_and(|p| p.id == a),
-        Fact::Listed(_) | Fact::Name(_) | Fact::Entry(..) => true,
+        Fact::Listed(_) | Fact::Name(_) | Fact::Pinned(_) | Fact::Entry(..) => true,
     }
 }
 
@@ -290,6 +300,7 @@ impl Storm {
                 self.made += 1;
                 Op::RenamePlaylist { playlist: list?.playlist.id, name: format!("{} {}", dice.word(), self.made) }
             }
+            11 => Op::PinPlaylist { playlist: list?.playlist.id, on },
             _ => {
                 let list = list?;
                 let all = entries(&list);

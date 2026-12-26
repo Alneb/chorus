@@ -3,6 +3,7 @@
 // is a way of looking at it: its own order is only rewritten by moving songs.
 import { api } from "../api/client";
 import { must, type Playlist, type Track } from "../data";
+import { pinnedFirst } from "../playlists";
 import type { Listed } from "../found";
 import { marks } from "../marks.svelte";
 import { notices } from "../notices.svelte";
@@ -76,3 +77,8 @@ class Sorts {
 }
 
 export const sorts = new Sorts();
+
+/** Playlists in the order chosen for them, the pinned ones before all others. */
+export function playlistsInOrder(lists: readonly Playlist[]): Playlist[] {
+  return pinnedFirst(sorts.arrange("playlists", lists, playlistKeys));
+}

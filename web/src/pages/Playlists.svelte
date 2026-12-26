@@ -3,7 +3,7 @@
   import { count, day } from "../lib/format";
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
-  import { byMaker, deletedPlaylists, eraseFolder, foldersIn, lateImports, listsWithin, newFolder, renameFolder, restore, tidy, unerase, type DeletedPlaylist, type Folder } from "../lib/playlists";
+  import { atTop, byMaker, deletedPlaylists, eraseFolder, foldersIn, lateImports, listsWithin, newFolder, renameFolder, restore, tidy, unerase, type DeletedPlaylist, type Folder } from "../lib/playlists";
   import { pathTo, tidying, type Tidying } from "../lib/playlistFolders";
   import { href, router } from "../lib/router.svelte";
   import { choosePlaylistKind, NEW_LISTS } from "../lib/ui/actions";
@@ -16,7 +16,7 @@
   import PlaylistCard from "../lib/ui/PlaylistCard.svelte";
   import Weeklies from "../lib/ui/Weeklies.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
-  import { playlistKeys, sorts } from "../lib/ui/sorting.svelte";
+  import { playlistsInOrder } from "../lib/ui/sorting.svelte";
   import { prefs } from "../lib/prefs.svelte";
   import { says } from "../lib/search";
 
@@ -98,7 +98,7 @@
 
 {#snippet cards(lists: readonly Playlist[])}
   <div class="grid">
-    {#each sorts.arrange("playlists", lists, playlistKeys) as p (p.id)}<PlaylistCard playlist={p} />{/each}
+    {#each playlistsInOrder(lists) as p (p.id)}<PlaylistCard playlist={p} />{/each}
   </div>
 {/snippet}
 
@@ -119,7 +119,7 @@
   {#snippet children(all)}
     {@const flat = at === undefined && !prefs.inFolders}
     {@const parts = byMaker(all.playlists)}
-    {@const here = flat ? parts.own : at === undefined ? all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder)) : all.playlists.filter((p) => p.folder === at)}
+    {@const here = flat ? parts.own : at === undefined ? atTop(all.folders, all.playlists) : all.playlists.filter((p) => p.folder === at)}
     {@const inner = flat ? [] : foldersIn(all.folders, at ?? null)}
     {#if seeking}
       {@const found = all.playlists.filter((p) => says(words, p.name))}

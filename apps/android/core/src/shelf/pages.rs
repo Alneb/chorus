@@ -113,6 +113,7 @@ impl Shelf {
             gaps,
             order: Some(orders::sorting(self.sorts.get(&p.id).copied())),
             mine: p.mine,
+            pinned: p.pinned,
             smart: p.smart(),
             follows: p.follows.as_ref().map(|f| Follows { address: f.address.clone(), by: f.by.clone(), gone: f.gone }),
             ..page

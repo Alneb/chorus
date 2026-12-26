@@ -127,6 +127,8 @@ export const ACTIONS = {
   saveFiles: { label: "Save its files (ZIP)", icon: "get", section: "more" },
   saveCopy: { label: "Save a copy…", icon: "plus", section: "more", asks: true },
   likeAll: { label: "Love every song…", icon: "heart", section: "more", asks: true },
+  pin: { label: "Pin to the top", icon: "pin", section: "main" },
+  unpin: { label: "Unpin", icon: "pin", section: "main" },
   putInFolder: { label: "Put in a folder…", icon: "folder", section: "more", asks: true },
   onListenBrainz: { label: "Keep on ListenBrainz…", icon: "link", section: "more", asks: true },
   undoChange: { label: "Undo a change…", icon: "back", section: "more", asks: true },
@@ -213,7 +215,7 @@ function artist(can: Can): Action[] {
 }
 
 function playlist(p: Playlist, can: Can): Action[] {
-  const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "saveCopy", "likeAll"];
+  const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", p.pinned === true ? "unpin" : "pin", "saveCopy", "likeAll"];
   if (p.access === "owner") out.push("rename", "sharePlaylist", "putInFolder", "deletePlaylist");
   // Not what comes from there.
   if (p.access === "owner" && (p.follows ?? null) === null) out.push("onListenBrainz");

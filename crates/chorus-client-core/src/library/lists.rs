@@ -35,6 +35,8 @@ pub struct Playlist {
     pub kind: PlaylistKind,
     /// It is theirs: they may rename and delete it.
     pub mine: bool,
+    /// They pinned it: it stands first.
+    pub pinned: bool,
     /// When it was made, and when a song was last added; an older server doesn't say.
     pub created_at: Option<chorus_domain::time::UnixMs>,
     pub last_added_at: Option<chorus_domain::time::UnixMs>,
@@ -149,6 +151,7 @@ pub(super) async fn playlists(
             editable,
             kind: p.kind,
             mine: p.access == chorus_domain::playlist::Access::Owner,
+            pinned: p.pinned,
             created_at: p.created_at,
             last_added_at: p.last_added_at,
             folder: p.folder,

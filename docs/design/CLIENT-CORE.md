@@ -468,7 +468,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `oidc_login` | `GET /auth/oidc/login` | online | — (browser only, or a person's own account action) |
 | `password_login` | `POST /auth/login` | online | — (browser only, or a person's own account action) |
 | `patch_folder` | `PATCH /api/playlist-folders/{id}` | online | `patch_folder` |
-| `patch_playlist` | `PATCH /api/playlists/{id}` | queued | Op::RenamePlaylist (`patch_playlist` sends it); its folder and rules are online |
+| `patch_playlist` | `PATCH /api/playlists/{id}` | queued | Op::RenamePlaylist, Op::PinPlaylist (`patch_playlist` sends them); its folder and rules are online |
 | `album_archive` | `GET /api/library/albums/{id}/archive` | online | a ZIP a browser saves |
 | `playlist_archive` | `GET /api/playlists/{id}/archive` | online | a ZIP a browser saves |
 | `list_recording_playlists` | `GET /api/library/recordings/{id}/playlists` | online | `playlists_holding`: a hint when a song is added |

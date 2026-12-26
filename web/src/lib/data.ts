@@ -172,11 +172,24 @@ export const waveform = kept("library", async (id: Schemas["TrackUid"]) =>
   must(await api.GET("/api/library/tracks/{id}/waveform", { params: { path: { id } } })).levels,
 );
 
-export const albumShelf = kept(
+const fileShelf = kept(
   "library",
   async (order: Order) => must(await api.GET("/api/library/albums", { params: { query: { order, limit: 24 } } })).items,
   { listing: true, lasting: "albumShelf" },
 );
+
+/** A shelf of the library's albums. Whoever has none as files, as every guest, sees what they love and stream: asked for
+ *  each time, for a heart pressed a moment ago belongs on it. */
+export async function albumShelf(order: Order): Promise<Album[]> {
+  const files = await fileShelf(order);
+  if (files.length > 0) return files;
+  return must(await api.GET("/api/library/albums", { params: { query: { order, limit: 24, all: true } } })).items;
+}
+/** What the shelf showed last; not that it was empty, which may be over. */
+export async function lastShelf(order: Order): Promise<Album[] | undefined> {
+  const last = await fileShelf.last(order);
+  return last === undefined || last.length === 0 ? undefined : last;
+}
 
 /** The rows of one page of the library's grids. */
 export const GRID = 60;

@@ -679,7 +679,7 @@ const fn queued_operations(op: &Op) -> &'static [&'static str] {
         Op::AddEntries { .. } => &["add_entries"],
         Op::RemoveEntries { .. } => &["remove_entries"],
         Op::CreatePlaylist { .. } => &["create_playlist"],
-        Op::RenamePlaylist { .. } => &["patch_playlist"],
+        Op::RenamePlaylist { .. } | Op::PinPlaylist { .. } => &["patch_playlist"],
         Op::MoveEntries { .. } => &["move_entry"],
     }
 }
@@ -777,6 +777,7 @@ fn the_offline_plan_in_client_core_md_matches_the_code() {
         Op::RemoveEntries { playlist, entries: Vec::new() },
         Op::create_playlist("new".to_owned()).1,
         Op::RenamePlaylist { playlist, name: "other".to_owned() },
+        Op::PinPlaylist { playlist, on: true },
         Op::MoveEntries { playlist, entries: Vec::new(), before: None },
     ];
     let mut queued: BTreeSet<&str> = ops.iter().flat_map(queued_operations).copied().collect();

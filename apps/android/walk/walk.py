@@ -11,6 +11,7 @@ Exit 1 when a step failed, the app crashed, or it asked the server for something
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -487,6 +488,10 @@ def a_playlist(p: Phone) -> None:
     p.see("Signal")
     look(p, "playlist")
     p.tap("More about Walked")
+    p.scroll_tap("Pin to the top")
+    p.gone("Pin to the top")
+    p.tap("More about Walked")
+    p.see("Unpin")
     look(p, "playlist-menu")
     p.scroll_tap("Change the order")
     p.see("Drag to move Morning")
@@ -1344,6 +1349,72 @@ def a_guest_hears_what_they_found(p: Phone) -> None:
     p.shell("input keyevent KEYCODE_MEDIA_PAUSE")
 
 
+# What only a member is shown, being about files on the server (web/e2e/standing.test.ts has the web's).
+ONLY_A_MEMBER = {"On the server", "Downloads", "The server", "Upload", "Upload a folder", "Bandcamp", "Shuffle what is on the server"}
+
+
+def everything_shown(p: Phone, name: str) -> dict[str, set[str]]:
+    """What the pages say to somebody, their name and every number left out."""
+    seen: dict[str, set[str]] = {}
+
+    def note(at: str) -> None:
+        says = (re.sub(r"\d+", "#", n.says.replace(name, "(name)")) for n in p.settled())
+        seen[at] = seen.get(at, set()) | set(says)
+
+    p.tap("Home", last=True)
+    note("Home")
+    library(p)
+    for tab in ("Albums", "Artists", "Songs", "Playlists"):
+        library_tab(p, tab)
+        note(tab)
+        if tab == "Songs":
+            p.tap("Which music")
+            note("the parts of the library")
+            p.back()
+    p.tap("More about The same")
+    note("the menu of a playlist")
+    p.back()
+    p.tap("Home", last=True)
+    p.tap("Settings")
+    for _ in range(5):
+        note("Settings")
+        p.shell("input swipe 500 1500 500 700 400")
+    p.back()
+    return seen
+
+
+def a_guest_beside_a_member(p: Phone, url: str) -> None:
+    """A guest and a member whose library is empty do the same, and are then shown the same (owner, 2026-12-26)."""
+    port = urlsplit(url).port or 80
+    owner = Admin(port)
+    owner.person("mia")
+    owner.person("gus", guest=True)
+    album = next(a["id"] for a in owner.ask("GET", "library/albums?limit=50")["items"] if a["name"] == "First Light")
+    song = owner.ask("GET", "library/tracks?limit=1")["items"][0]["recording"]
+    seen = {}
+    for name in ("mia", "gus"):
+        them = Admin(port, name)
+        them.ask("PUT", f"stars/release_group/{album}")
+        them.ask("PUT", f"likes/{song}", {"feeling": "love"})
+        them.playlist("The same", [song])
+        sign_out(p)
+        sign_in(p, url, name, "Home")
+        library(p)
+        library_tab(p, "Albums")
+        p.see("First Light", 40)
+        look(p, f"beside-{name}")
+        seen[name] = everything_shown(p, name)
+    faults = []
+    for at, member in seen["mia"].items():
+        guest = seen["gus"][at]
+        faults += [f"{at}: only the member is shown “{s}”" for s in sorted(member - guest - ONLY_A_MEMBER)]
+        faults += [f"{at}: only the guest is shown “{s}”" for s in sorted(guest - member)]
+    if faults:
+        raise Missing("a guest and a member differ:\n  " + "\n  ".join(faults))
+    sign_out(p)
+    sign_in(p, url, "gina", "Found")
+
+
 @step
 def everybody_has_their_own_library(p: Phone) -> None:
     """A guest's is empty, a member has one of their own, and nobody is told of another's. From here on the server has two."""
@@ -1366,6 +1437,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.see("Your library is empty")
     look(p, "guest-library")
     a_guest_hears_what_they_found(p)
+    a_guest_beside_a_member(p, url)
     # Nor is a part of the library offered that is always empty for them.
     library(p)
     library_tab(p, "Songs")

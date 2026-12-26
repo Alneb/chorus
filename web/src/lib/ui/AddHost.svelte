@@ -1,10 +1,10 @@
 <script lang="ts">
-  // "Add to a playlist": found by its name, the ones added to last on top, and those that have the song say so.
+  // "Add to a playlist": found by its name, the pinned ones and those added to last on top, and those that have the song say so.
   import { Dialog } from "bits-ui";
   import { playlists, type Playlist } from "../data";
   import { count } from "../format";
   import { notices } from "../notices.svelte";
-  import { add, editable, holding } from "../playlists";
+  import { add, editable, holding, pinnedFirst } from "../playlists";
   import { namedLists } from "../search";
   import { newPlaylist } from "./actions";
   import { adding } from "./adding.svelte";
@@ -20,7 +20,7 @@
   async function mine(): Promise<{ lists: Playlist[]; has: readonly string[] }> {
     const one = tracks?.length === 1 ? tracks[0] : undefined;
     const [all, has] = await Promise.all([playlists(), one === undefined ? [] : holding(one.recording)]);
-    return { lists: all.playlists.filter(editable).toSorted((a, b) => lately(b) - lately(a)), has };
+    return { lists: pinnedFirst(all.playlists.filter(editable).toSorted((a, b) => lately(b) - lately(a))), has };
   }
 
   const close = (): void => { adding.tracks = undefined; };

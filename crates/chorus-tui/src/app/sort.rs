@@ -137,6 +137,7 @@ impl App {
         playlists.sort_by_cached_key(|p| chorus_client_core::format::sort_key(&p.name));
         let keys: Vec<Keys> = playlists.iter().map(Keys::of_playlist).collect();
         *playlists = order(&keys, choice).into_iter().map(|i| playlists[i].clone()).collect();
+        playlists.sort_by_key(|p| !p.pinned);
         if let Some(at) = kept.and_then(|k| playlists.iter().position(|p| p.id == k)) {
             self.playlist_list.select(Some(at));
         }
