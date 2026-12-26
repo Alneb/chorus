@@ -258,7 +258,7 @@ pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk
 pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, TrackPlace, read_as_known};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
 pub use said::{ArtistSay, HiddenThing};
-pub use scan::{ScanCounts, ScanFound, ScanId};
+pub use scan::{IndexedFiles, ScanCounts, ScanFound, ScanId};
 pub use scrobble::{
     DeletedListen, ListenInsert, ListenOrder, ListenRange, OriginPlay, PlayHeader, PlayProgress, PlayRefusal,
     RecordingNames, StoredLink, StoredListen, StoredPlay, TrackListenFacts, UnlinkedKey,
@@ -278,6 +278,7 @@ pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
 pub use untagged::{TagProposal, UntaggedFile};
 pub use upload::SameSize;
+pub use uploads::Uploaded;
 pub use versions::{RelatedHere, VersionHere};
 pub use wanted::{AlbumFiles, NewWanted, WantedArtistRow, WantedRow};
 pub use write::WriteTx;

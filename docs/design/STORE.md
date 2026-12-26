@@ -100,8 +100,8 @@ Back up the database together with `server.key`. Four views join what is read of
   `provenance` (rip, download, purchase, stream and so on), read from the folder it lies in.
 - **A copy belongs to its recording.** Every track of that recording can play from it, the copy found on that very track
   first. The view `track_copy` expresses this.
-- **`copy.pick_rank`** is a generated column with the default order: local first, then lossless, bit depth, sample rate and
-  bit rate. Everything that chooses a copy orders by it, before a person's [pins and rules](COPY-RULES.md).
+- **`copy.pick_rank`** is a generated column with the default order: local first, then streams by who posted them (`poster`,
+  [DISCOVERY](DISCOVERY.md#q3)), then lossless, bit depth, sample rate and bit rate. Everything that chooses a copy orders by it, before a person's [pins and rules](COPY-RULES.md).
 
 ### Labels
 

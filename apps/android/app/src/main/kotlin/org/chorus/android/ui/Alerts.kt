@@ -70,8 +70,9 @@ private fun Notice(says: String, lead: @Composable () -> Unit, under: String = "
       Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
         Text(says, style = if (under == "") Type.small else Type.strong)
         if (under != "") Text(under, style = Type.small, color = LocalColours.current.soft)
+        // Under the words: beside them it left them no room on a narrow phone.
+        does()
       }
-      does()
       Press(Glyph.CLOSE, "Put this away", putAway, size = 18.dp)
     }
     if (share != null) HowFar(share, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))

@@ -15,22 +15,27 @@
 //! * [`uploaded`]: this phone's own music, sent into the library;
 //! * [`marks`]: hate, stars, starred albums and artists, kept out of shuffle;
 //! * [`beyond`]: what the library doesn't hold: Discover, whole albums and artists, the stream providers;
+//! * [`discography`]: an artist's albums, here and elsewhere, as one list;
 //! * [`listed`]: playing a list whose songs may not be here;
 //! * [`car`]: what a car or the lock screen looks through and starts;
+//! * [`page_link`]: the address of a page on the server;
 //! * [`past`]: the queues left before, to go back to;
 //! * [`copies`]: which file plays when a song has several;
 //! * [`playlists`]: playlists made and changed, [`orders`] the order each is looked at in;
 //! * [`listenbrainz`]: a playlist kept at ListenBrainz, or followed from there;
+//! * [`bandcamp`]: what was bought there, and bringing it here;
 //! * [`wanted`]: the music to get, and who is followed;
 //! * [`words`]: a song's words, line by line;
 //! * [`sign_in`]: the stored login, and a new one.
 
 pub mod app;
+mod bandcamp;
 mod beyond;
 mod browse;
 mod car;
 mod copies;
 mod detail;
+mod discography;
 mod discogs;
 mod fetched;
 mod folders;
@@ -48,6 +53,7 @@ mod live;
 mod marks;
 mod mine;
 mod orders;
+mod page_link;
 mod past;
 mod playlists;
 mod radio;

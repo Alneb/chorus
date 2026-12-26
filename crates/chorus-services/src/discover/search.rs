@@ -9,7 +9,7 @@
 //!   same search a moment later shows them; asked again before that, it waits for the same answer;
 //! * who shows rows as they come says how many answers they have ([`Wait::answered`]), and gets the next one as
 //!   soon as it is there;
-//! * the rows come in the owner's provider order (YouTube Music, SoundCloud, Bandcamp, YouTube),
+//! * the rows come in the owner's provider order (YouTube Music, Bandcamp, YouTube, SoundCloud),
 //!   each provider's own order kept.
 
 use std::collections::{BTreeMap, HashMap};
@@ -482,16 +482,16 @@ mod tests {
         let a = d.search("karma police", Kinds::ALL, 5, ms(150)).await.unwrap();
         // The owner's order, whatever the answer order.
         let order: Vec<_> = a.providers.iter().map(|p| p.provider).collect();
-        assert_eq!(order, [ProviderId::YtMusic, ProviderId::SoundCloud, ProviderId::YouTube]);
+        assert_eq!(order, [ProviderId::YtMusic, ProviderId::YouTube, ProviderId::SoundCloud]);
         assert!(matches!(a.providers[0].status, SearchStatus::Ok { cached: false, .. }));
-        assert!(matches!(a.providers[1].status, SearchStatus::Failed { .. }));
-        assert_eq!(a.providers[2].status, SearchStatus::Late);
+        assert_eq!(a.providers[1].status, SearchStatus::Late);
+        assert!(matches!(a.providers[2].status, SearchStatus::Failed { .. }));
         assert_eq!(a.hits.len(), 1);
         assert_eq!(d.silence().as_deref(), Some("SoundCloud gives this server nothing right now: down"));
         // The late provider finishes in the background; the same search now has its rows.
         tokio::time::sleep(ms(400)).await;
         let a = d.search("Karma Police", Kinds::ALL, 5, ms(150)).await.unwrap();
-        assert!(matches!(a.providers[2].status, SearchStatus::Ok { cached: true, .. }));
+        assert!(matches!(a.providers[1].status, SearchStatus::Ok { cached: true, .. }));
         assert_eq!(a.hits.len(), 2);
         assert!(matches!(d.search("  ", Kinds::ALL, 5, ms(10)).await, Err(ServiceError::Refused(_))));
     }

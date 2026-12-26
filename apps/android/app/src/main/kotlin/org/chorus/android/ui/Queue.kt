@@ -23,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -38,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.chorus.android.Model
 import sh.calvin.reorderable.ReorderableItem
@@ -62,7 +60,8 @@ fun QueueScreen(player: Player, sheet: Sheet) {
   val turn by model.queueTurn.collectAsStateWithLifecycle()
   fun now() = queueLines(core.queue())
   var lines by remember { mutableStateOf(now()) }
-  var played by remember { mutableStateOf(emptyList<PlayedBefore>()) }
+  // There with the first frame: the list would keep what stood on top, and its button come in over that, unseen.
+  var played by remember { mutableStateOf(core.queuePlayed().asReversed()) }
   var showing by rememberSaveable { mutableStateOf(false) }
   // A row under the finger stays: news waits until it is let go.
   var dragged by remember { mutableStateOf<String?>(null) }
@@ -78,7 +77,10 @@ fun QueueScreen(player: Player, sheet: Sheet) {
   }
   val radio = rememberRadio()
   val list = rememberLazyListState()
-  val scope = rememberCoroutineScope()
+  // The last ones are seen at once, the others by scrolling up.
+  LaunchedEffect(showing) { list.scrollToItem(if (showing) (played.size - 3).coerceAtLeast(0) else 0) }
+  // The first song has ended while the queue is looked at.
+  LaunchedEffect(played.isEmpty()) { if (list.firstVisibleItemIndex <= 1) list.scrollToItem(0) }
   // The rows over the queue's own.
   val above = if (played.isEmpty()) 0 else 1 + if (showing) played.size else 0
   val order = rememberReorderableLazyListState(list) { from, to ->
@@ -95,8 +97,6 @@ fun QueueScreen(player: Player, sheet: Sheet) {
       if (played.isNotEmpty()) item("show") {
         Quiet(if (showing) "Hide previous songs" else "Show ${played.size} previous ${if (played.size == 1) "song" else "songs"}", Modifier.padding(GUTTER, 6.dp), glyph = Glyph.HISTORY) {
           showing = !showing
-          // The last ones are seen at once, the others by scrolling up.
-          if (showing) scope.launch { list.scrollToItem((played.size - 3).coerceAtLeast(0)) }
         }
       }
       items(lines, { it.key }) { line ->

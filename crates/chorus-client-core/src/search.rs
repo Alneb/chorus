@@ -10,6 +10,7 @@
 
 use std::time::Duration;
 
+use chorus_domain::id::TrackUid;
 use chorus_wire::library::SearchResult;
 
 use crate::client::Client;
@@ -39,6 +40,8 @@ pub enum Source {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     pub hits: Vec<Hit>,
+    /// Songs with the words in their lyrics, each with the line meant. Only the server knows them.
+    pub sung: Vec<(TrackUid, String)>,
     pub source: Source,
 }
 
@@ -48,14 +51,14 @@ pub async fn search(client: &Client, library: &Library, query: &str, mode: Mode)
         match tokio::time::timeout(SERVER_WAIT, client.api().search(query, Some(SERVER_LIMIT))).await {
             Ok(Ok(found)) => {
                 let hits = with_playlists(library, query, server_hits(library, &found));
-                return Ok(Answer { hits, source: Source::Server });
+                return Ok(Answer { hits, sung: sung(library, &found), source: Source::Server });
             }
             Ok(Err(e)) => tracing::debug!(error = %e, "server search failed; searching the mirror"),
             Err(_) => tracing::debug!("server search too slow; searching the mirror"),
         }
     }
     let hits = with_playlists(library, query, library.search(client.reads(), query).await?);
-    Ok(Answer { hits, source: Source::Mirror })
+    Ok(Answer { hits, sung: Vec::new(), source: Source::Mirror })
 }
 
 /// The playlists the query names, between the albums and the songs. Both answers get them here:
@@ -68,6 +71,12 @@ fn with_playlists(library: &Library, query: &str, mut hits: Vec<Hit>) -> Vec<Hit
     }
     hits.splice(songs..songs, named);
     hits
+}
+
+/// The songs of the server's answer that were found by their lyrics.
+fn sung(library: &Library, found: &SearchResult) -> Vec<(TrackUid, String)> {
+    let known = found.lyrics.iter().filter(|h| library.track(h.track.id).is_some());
+    known.map(|h| (h.track.id, h.line.clone())).collect()
 }
 
 /// The server's answer as hits this library can show, in the server's order per kind.
@@ -91,7 +100,7 @@ mod tests {
     use crate::library::{Album, Artist, Track};
     use chorus_domain::audio::Codec;
     use chorus_domain::id::{ArtistUid, ReleaseGroupUid, ReleaseUid, TrackUid};
-    use chorus_wire::library::{AlbumDto, ArtistDto, TrackDto};
+    use chorus_wire::library::{AlbumDto, ArtistDto, LyricsHitDto, TrackDto};
 
     fn id<T>(n: u128) -> chorus_domain::id::Uid<T> {
         chorus_domain::id::Uid::from_u128(n)
@@ -218,8 +227,10 @@ mod tests {
             artists: vec![artist(a1), artist(id(99)), artist(a2)],
             albums: vec![album(e2), album(e3), album(e1)],
             tracks: vec![track(id(98)), track(t)],
+            lyrics: [id(98), t].map(|t| LyricsHitDto { track: track(t), line: "a line of it".into() }).to_vec(),
             ..SearchResult::default()
         };
         assert_eq!(server_hits(&lib, &found), vec![Hit::Artist(a1), Hit::Artist(a2), Hit::Album(g), Hit::Track(t)]);
+        assert_eq!(sung(&lib, &found), [(t, "a line of it".to_owned())]);
     }
 }

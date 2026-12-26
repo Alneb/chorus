@@ -5,10 +5,10 @@
 //!   lengths within what a stream may differ. Two rows of one service stay apart when they differ in
 //!   what a person can tell (a live take has another version, an edit another length).
 //! * **The order:** what the words name comes first, then what has every word, then the rest; in each,
-//!   the services' own order. A song's page of a service beats a video of it.
+//!   the services' own order. A song's page of a service beats a video of it, and that an upload at SoundCloud.
 
 use chorus_domain::key::{KeyKind, NameKey, sort_key};
-use chorus_domain::stream::{RemoteRef, TrackKind};
+use chorus_domain::stream::{RemoteRef, StreamRef, TrackKind};
 use chorus_domain::title::{RecordingVersion, Title, album_key};
 use chorus_domain::upload::without_noise;
 use chorus_providers::stream::RemoteHit;
@@ -72,11 +72,12 @@ pub(super) fn same_artist(found: &str, here: &str) -> bool {
     NameKey::artist(found) == NameKey::artist(here)
 }
 
-/// Which page of a song is best: the song's own, an upload, a video.
+/// Which page of a song is best: the song's own, a shop's, a video, and last what anybody uploaded to SoundCloud.
 const fn rank(h: &RemoteHit) -> u8 {
     match &h.target {
+        RemoteRef::Track { kind: TrackKind::Upload, stream: StreamRef::Bandcamp(_) } => 1,
         RemoteRef::Track { kind: TrackKind::Video, .. } => 2,
-        RemoteRef::Track { kind: TrackKind::Upload, .. } => 1,
+        RemoteRef::Track { kind: TrackKind::Upload, .. } => 3,
         RemoteRef::Track { kind: TrackKind::Song, .. } | RemoteRef::Album(_) | RemoteRef::Artist(_) => 0,
     }
 }
@@ -119,7 +120,7 @@ pub fn once(words: &str, hits: Vec<RemoteHit>) -> Vec<Once> {
 
 #[cfg(test)]
 mod tests {
-    use chorus_domain::stream::{ProviderId, StreamRef, VideoId};
+    use chorus_domain::stream::{ProviderId, VideoId};
 
     use super::*;
 
@@ -163,6 +164,22 @@ mod tests {
         assert_eq!(said[0], ("bbbbbbbbbbb".to_owned(), 1), "{said:?}");
         assert_eq!(rows.len(), 4, "a concert, another cut and a cover are other songs");
         assert_eq!(rows[0].also[0].provider(), yt);
+    }
+
+    #[test]
+    fn soundcloud_leads_only_what_nobody_else_has() {
+        let video = song("aaaaaaaaaaa", ProviderId::YouTube, "Karma Police", "Radiohead", Some(264));
+        let at = |stream: &str| RemoteHit {
+            target: RemoteRef::Track { stream: stream.parse().unwrap(), kind: TrackKind::Upload },
+            ..video.clone()
+        };
+        let rows = once(
+            "karma police",
+            vec![at("soundcloud:12"), video.clone(), at("bandcamp:https://radiohead.bandcamp.com/track/karma")],
+        );
+        let all: Vec<_> = rows[0].also.iter().map(|h| h.target.provider()).collect();
+        assert_eq!((rows.len(), rows[0].hit.target.provider()), (1, ProviderId::Bandcamp));
+        assert!(all.contains(&ProviderId::SoundCloud) && all.contains(&ProviderId::YouTube));
     }
 
     #[test]

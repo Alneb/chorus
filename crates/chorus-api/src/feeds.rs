@@ -23,8 +23,8 @@ use crate::{ApiError, ApiState, Principal, apps, downloads, media};
 
 /// The shortest time between two looks: bytes arrive in thousands of pieces.
 const GAP: Duration = Duration::from_millis(500);
-/// How often a running download's bytes are looked at.
-const PROGRESS: Duration = Duration::from_secs(1);
+/// How often a running download's bytes are looked at: many a song is here in a second or two.
+const PROGRESS: Duration = Duration::from_millis(500);
 /// How often it is looked whether an app fell silent.
 const APPS: Duration = Duration::from_secs(10);
 

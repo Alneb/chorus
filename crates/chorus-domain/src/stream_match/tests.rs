@@ -195,7 +195,7 @@ fn an_uploads_title_is_read_between_its_bars() {
     assert!(!same_title("The Tide", "Return to Grey Harbour | The Tide | Piano Cover", &names));
     assert!(!same_title("The Tide", "Return to Grey Harbour | High Tide | OST", &names));
 
-    let sure = |title: &str, want: &str, secs| {
+    let is_it = |title: &str, want: &str, secs| {
         let channel = vec!["someone".to_owned()];
         let mut o = offer(title, &channel, secs);
         o.kind = OfferKind::Video;
@@ -206,12 +206,12 @@ fn an_uploads_title_is_read_between_its_bars() {
             duration_ms: Some(132_000),
             origin: SongOrigin::Release,
         };
-        score(&w, &o).sure(MatchProfile::Own)
+        score(&w, &o).pick(MatchProfile::Own) == Pick::Confirm(ConfirmWhy::Upload)
     };
-    assert!(sure("Return to Grey Harbour | The Tide | OST | someone", "The Tide", 132));
-    assert!(!sure("Return to Grey Harbour | The Tide | OST | someone", "The Tide", 139), "another length");
-    assert!(!sure("Return to Grey Harbour | The Tide | OST", "Return to Grey Harbour", 132));
-    assert!(!sure("Some Other Game | The Tide | OST", "The Tide", 132), "neither the artist nor the game");
+    assert!(is_it("Return to Grey Harbour | The Tide | OST | someone", "The Tide", 132));
+    assert!(!is_it("Return to Grey Harbour | The Tide | OST | someone", "The Tide", 139), "another length");
+    assert!(!is_it("Return to Grey Harbour | The Tide | OST", "Return to Grey Harbour", 132));
+    assert!(!is_it("Some Other Game | The Tide | OST", "The Tide", 132), "neither the artist nor the game");
 }
 
 #[test]
@@ -245,7 +245,7 @@ fn upload(title: &str, channel: &str, secs: u64) -> (Vec<String>, String, u64) {
 }
 
 #[test]
-fn an_exact_fan_upload_is_sure_and_marked() {
+fn an_exact_fan_upload_waits_for_a_person() {
     let w = Wanted {
         title: "Night Forest",
         artist: "Kai Moreno",
@@ -258,7 +258,61 @@ fn an_exact_fan_upload_is_sure_and_marked() {
     o.kind = OfferKind::Video;
     let s = score(&w, &o);
     assert!(s.basis == ArtistBasis::NamedInTitle && s.exact, "{s:?}");
-    assert!(s.sure(MatchProfile::Own), "{s:?}");
+    for profile in [MatchProfile::Own, MatchProfile::Stream] {
+        assert_eq!(s.pick(profile), Pick::Confirm(ConfirmWhy::Upload), "{s:?}");
+    }
+    assert!(may_be_guessed(&o, &s));
+    // The same of the artist's own channel is sure, and of an account that proves nothing isn't.
+    let own = vec!["KaiMorenoVEVO".to_owned()];
+    assert!(score(&w, &Offer { artists: &own, ..o }).sure(MatchProfile::Stream));
+    let named = vec!["Kai Moreno".to_owned()];
+    let cloud = Offer { artists: &named, title: "Night Forest", kind: OfferKind::Upload, ..o };
+    assert_eq!(score(&w, &cloud).pick(MatchProfile::Stream), Pick::Confirm(ConfirmWhy::Upload));
+}
+
+/// Bandcamp's pages are the artists' and labels' own; one that only names the artist is somebody else's.
+#[test]
+fn a_shops_page_is_sure_for_whom_it_credits() {
+    let w = Wanted {
+        title: "Night Forest",
+        artist: "Kai Moreno",
+        album: None,
+        duration_ms: Some(102_000),
+        origin: SongOrigin::Release,
+    };
+    let pick = |title: &str, by: &str| {
+        let by = [by.to_owned()];
+        score(&w, &Offer { kind: OfferKind::Page, ..offer(title, &by, 102) }).pick(MatchProfile::Stream)
+    };
+    assert_eq!(pick("Night Forest", "Kai Moreno"), Pick::Take);
+    assert_eq!(pick("Kai Moreno - Night Forest", "Moth"), Pick::Confirm(ConfirmWhy::Upload));
+    assert_eq!(pick("Night Forest", "Kai Moreno Tribute Band"), Pick::Ask);
+}
+
+/// What an upload says it is keeps it from being a guess too, and so does a length that isn't told.
+#[test]
+fn an_upload_of_something_else_is_no_guess() {
+    let w = Wanted {
+        title: "Night Forest",
+        artist: "Kite",
+        album: None,
+        duration_ms: Some(174_000),
+        origin: SongOrigin::Release,
+    };
+    let by = vec!["Somebody".to_owned()];
+    let may = |title: &str, secs: Option<u64>| {
+        let mut o = offer(title, &by, secs.unwrap_or(0));
+        o.kind = OfferKind::Upload;
+        o.version = RecordingVersion::Unknown;
+        o.duration_ms = secs.map(|s| s * 1000);
+        may_be_guessed(&o, &score(&w, &o))
+    };
+    assert!(may("Kite - Night Forest", Some(175)));
+    assert!(!may("Kite - Night Forest", Some(179)), "another length");
+    assert!(!may("Kite - Night Forest", None), "no length");
+    assert!(!may("Night Forest", Some(174)), "by nobody");
+    assert!(!may("Kite Vs Moth Ray - Night Forest", Some(174)));
+    assert!(!may("Kite - Night Forest cover by Moth", Some(174)));
 }
 
 #[test]
@@ -350,10 +404,11 @@ fn a_mix_of_two_artists_is_neither_ones_song() {
         |title, artist| Wanted { title, artist, album: None, duration_ms: Some(174_000), origin: SongOrigin::Release };
     let row = |title| Offer { kind: OfferKind::Video, ..offer(title, &by, 174) };
     let pick = |wanted: Wanted<'_>, title| score(&wanted, &row(title)).pick(MatchProfile::Stream);
-    assert_eq!(pick(w("Night Forest", "Kite"), "Kite - Night Forest"), Pick::Take);
-    assert_ne!(pick(w("Night Forest", "Kite"), "Kite Vs Moth Ray - Night Forest"), Pick::Take);
-    assert_ne!(pick(w("Night Forest", "Kite"), "Kite vs. Moth Ray - Night Forest"), Pick::Take);
-    assert_eq!(pick(w("Night Forest", "Kite vs. Moth Ray"), "Kite vs. Moth Ray - Night Forest"), Pick::Take);
+    let yes = Pick::Confirm(ConfirmWhy::Upload);
+    assert_eq!(pick(w("Night Forest", "Kite"), "Kite - Night Forest"), yes);
+    assert_eq!(pick(w("Night Forest", "Kite"), "Kite Vs Moth Ray - Night Forest"), Pick::Ask);
+    assert_eq!(pick(w("Night Forest", "Kite"), "Kite vs. Moth Ray - Night Forest"), Pick::Ask);
+    assert_eq!(pick(w("Night Forest", "Kite vs. Moth Ray"), "Kite vs. Moth Ray - Night Forest"), yes);
 }
 
 #[test]

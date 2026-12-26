@@ -46,6 +46,7 @@ import org.chorus.android.Model
 import uniffi.chorus.Own
 import uniffi.chorus.Place
 import uniffi.chorus.Song
+import uniffi.chorus.To
 
 /** The parts of a thing's menu, the same everywhere and as on the web (web/src/lib/actions/model.ts): the usual ones
  *  as icons on top, the rest under these names, what can't be taken back last. */
@@ -108,6 +109,7 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     model.core.artistOf(song.id)?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) } },
     Choice(Glyph.SONGS, "About this song", group = Group.GO) { nav.go(Screen.Aside(Side.DETAILS, song.id)) },
     Choice(Glyph.SHARE, "Share", group = Group.MORE) { model.tell(song.id) },
+    linkChoice(To.Here(place), model),
     Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(song) },
   )
 }
@@ -139,10 +141,13 @@ fun keepChoice(song: Song, model: Model): Choice {
   }
 }
 
+/** The server can be asked for its file, also after it failed once. */
+val Song.asks: Boolean get() = own == Own.CAN || own == Own.FAILED
+
 /** "Download to the server" for those of `songs` that only stream, how many when others are files already; that they
  *  are on their way, when all of them are; nothing when there is nothing to ask for. */
 fun ownChoice(songs: List<Song>, own: () -> Unit): Choice? {
-  val missing = songs.filter { it.own == Own.CAN }.distinctBy { it.id }.size
+  val missing = songs.filter { it.asks }.distinctBy { it.id }.size
   val coming = songs.any { it.own == Own.COMING }
   return when {
     missing > 0 -> Choice(

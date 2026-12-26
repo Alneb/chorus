@@ -1,8 +1,9 @@
 <script lang="ts">
   // The frame around every page: side bar, page, what is playing, the player bar (STYLE.md §5).
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { curation } from "./lib/curation.svelte";
+  import { bandcamp } from "./lib/bandcamp.svelte";
   import { downloading } from "./lib/downloading.svelte";
   import { marks } from "./lib/marks.svelte";
   import { notices } from "./lib/notices.svelte";
@@ -109,7 +110,19 @@
     curation.allowed = me.curate;
     curation.adds = adds(me);
     downloading.read();
+    // Whether the side bar has a place for it; nothing else waits for that.
+    if (curation.adds && !offline.away) void bandcamp.load().catch(() => undefined);
     notices.attempt(Promise.all([player.start(), marks.load(), me.admin && !offline.away ? giving.load() : undefined]));
+  });
+
+  // The player's song can come to the server while it plays: it says so then, not at the next song.
+  let read: { of: string; came: ReadonlySet<string> } | undefined;
+  $effect(() => {
+    const [on, came] = [player.track, downloading.came];
+    if (typeof on?.streamed === "string" && came.has(on.recording) && (read?.of !== on.recording || read.came !== came)) {
+      read = { of: on.recording, came };
+      untrack(() => void player.facts().catch(() => undefined));
+    }
   });
 
   // A new page starts at its top; Back returns to where it was left.

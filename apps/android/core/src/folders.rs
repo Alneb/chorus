@@ -7,7 +7,7 @@ use chorus_domain::playlist::FolderContents;
 use chorus_wire::playlists::{FolderPatch, PlaylistPatch, Within};
 
 use crate::app::Chorus;
-use crate::lists::changed;
+use crate::lists::{changed, patched};
 use crate::views::Trouble;
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -76,9 +76,7 @@ impl Chorus {
         self.on_core(async move {
             let patch =
                 PlaylistPatch { name: None, folder: Some(folder.map_or(Within::Top, Within::Folder)), rules: None };
-            live.session.client.api().patch_playlist(id, &patch).await.map_err(Trouble::of)?;
-            changed(&live, Some(id)).await;
-            Ok(())
+            patched(&live, id, &patch).await
         })
         .await
     }

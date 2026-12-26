@@ -6,7 +6,6 @@
   import type { Schemas } from "../api/client";
   import { curation } from "../curation.svelte";
   import { downloading } from "../downloading.svelte";
-  import { progress } from "../downloadProgress";
   import { FORMAT_ORDER, forget, formatOf } from "../downloads";
   import { batchOf } from "../fetching";
   import { count } from "../format";
@@ -32,8 +31,15 @@
   let asking = $state(false);
   const batch = $derived(batchOf(downloading.rows, new Set(songs)));
   const busy = $derived(asking || batch.going.length > 0);
-  const now = $derived(downloading.now !== undefined && songs.includes(downloading.now.recording) ? (progress(downloading.now.bytes, downloading.now.total) ?? 0) / 100 : 0);
-  const share = $derived(batch.total === 0 ? 0 : (batch.done + now) / batch.total);
+  /** What goes on with the song the server is at, else with the first of those that wait. */
+  const at = $derived(batch.going.find((r) => r === downloading.now?.recording) ?? batch.going[0]);
+  const mark = $derived(at === undefined ? undefined : downloading.mark(at));
+  const share = $derived.by(() => {
+    if (batch.total === 0 || mark === undefined) return undefined;
+    const now = mark.kind === "going" ? mark.share : 0;
+    // One song alone turns while nobody can tell; among several, those that came are told.
+    return now === undefined && batch.done === 0 ? undefined : (batch.done + (now ?? 0)) / batch.total;
+  });
   const said = $derived(batch.going.length > 0 ? `${String(batch.done + 1)} of ${String(batch.total)}` : asking ? "Getting it ready…" : batch.failed > 0 ? `${String(batch.failed)} failed` : "");
 
   const toServer = $derived(curation.adds && missing > 0 && !downloading.readOnly);
@@ -92,14 +98,14 @@
     else keep();
   }
   const name = $derived.by(() => {
-    if (busy) return `Downloading ${title} to the server: ${said}`;
+    if (busy) return `Downloading ${title} to the server: ${said}. ${mark?.says ?? ""}`;
     if (coming !== undefined) return `Downloading ${title} to this device: ${String(coming.here)} of ${String(coming.songs)}`;
     if (kept && !toServer) return `${title} is on this device: remove it`;
     if (toServer && device === undefined) return `Download ${title}`;
     return toServer ? `Download ${title}: choose where to` : `Download ${title} to this device`;
   });
   const hint = $derived.by(() => {
-    if (busy) return "Downloading to the server";
+    if (busy) return mark?.says ?? "Asking the server…";
     if (coming !== undefined) return `Downloading to this device: ${String(coming.here)} of ${count(coming.songs, "song")}`;
     if (kept) return toServer ? "On this device; on the server it still streams" : "On this device; press to remove";
     if (toServer && device === undefined) return `Download ${count(missing, "song")} to the server. Right click for the formats`;
@@ -110,7 +116,7 @@
 {#if (busy && curation.adds) || toServer || device !== undefined}
   <button type="button" class="round" class:on={kept && !busy} aria-label={name} title={hint} aria-haspopup={busy || (toServer && device !== undefined) ? "menu" : undefined} onclick={click} oncontextmenu={all}>
     {#if busy}
-      <Ring size={26} share={batch.total === 0 ? undefined : share} />
+      <Ring size={26} {share} />
     {:else if coming !== undefined}
       <Ring size={26} share={coming.share} />
     {:else}<Icon name={kept ? "kept" : "get"} size={24} />{/if}

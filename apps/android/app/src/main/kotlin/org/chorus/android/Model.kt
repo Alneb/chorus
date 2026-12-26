@@ -1,10 +1,13 @@
 package org.chorus.android
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.webkit.CookieManager
@@ -45,6 +48,7 @@ import uniffi.chorus.Sorting
 import uniffi.chorus.Status
 import uniffi.chorus.Streams
 import uniffi.chorus.Suggested
+import uniffi.chorus.To
 import uniffi.chorus.Trouble
 import uniffi.chorus.Where
 
@@ -109,6 +113,7 @@ private val QUIET = Player(
 private const val LINES = "albums as lines"
 private const val IN_FOLDERS = "playlists in folders"
 private const val WHERE = "part of the library"
+private const val ONLY_OURS = "only albums that are here"
 private const val WHO_EVERY = 6 * 60 * 60 * 1000L
 
 /** Holds the core, and turns its news into what the screens follow. Nothing here waits on the main thread. */
@@ -142,6 +147,9 @@ class Model(private val context: Context) : Listener {
   val asLines = MutableStateFlow(kept.getBoolean(LINES, false))
   /** Playlists in their folders; usually they are one list. */
   val inFolders = MutableStateFlow(kept.getBoolean(IN_FOLDERS, false))
+
+  /** An artist's albums without those that aren't in the library. */
+  val onlyOurs = MutableStateFlow(kept.getBoolean(ONLY_OURS, false))
 
   /** Only what the person loves is listed. */
   val onlyLoved = MutableStateFlow(false)
@@ -364,6 +372,14 @@ class Model(private val context: Context) : Listener {
     context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
   }
 
+  /** The address of its page on the server, to paste somewhere. */
+  fun copyLink(to: To) = attempt {
+    val link = core.pageLink(to)
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("chorus", link))
+    // Newer phones say it themselves.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) said.value = "Link copied"
+  }
+
   /** Another order; the same one again turns round. */
   fun sort(list: Browsed, by: String) {
     val now = sorting.value.getValue(list)
@@ -376,6 +392,11 @@ class Model(private val context: Context) : Listener {
   fun inFolders(on: Boolean) {
     inFolders.value = on
     kept.edit { putBoolean(IN_FOLDERS, on) }
+  }
+
+  fun onlyOurs(on: Boolean) {
+    onlyOurs.value = on
+    kept.edit { putBoolean(ONLY_OURS, on) }
   }
 
   fun asLines(on: Boolean) {

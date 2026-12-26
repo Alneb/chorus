@@ -128,7 +128,10 @@ ignored. Links inside a library directory are not followed; a library directory 
 | Check of the watched folders | every 60 s | Finds a folder that was replaced and a disk that was mounted again |
 | Stopping the server | 2 s for open answers, then 4 s for scan, watcher and jobs together | A container is killed 10 s after it was told to stop |
 
-- **Scans never overlap.** A change during a scan leads to exactly one more scan.
+- **Scans never overlap.** A change during a scan leads to at most one more scan.
+- **What the index has already is no change.** A song chorus downloaded is taken into the index by itself, with the folder made
+  for it. Before a scan starts, the changed places are compared with the index (size and time); when nothing differs and
+  nothing is gone, none runs.
 - **Lost events are made up for.** When the kernel's event queue overflows, the directory is watched afresh and scanned.
 - **A folder is recognised by device, inode and mount.** A disk that was mounted again keeps the first two, although every
   watch on it has died, so the mount decides.

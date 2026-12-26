@@ -126,14 +126,14 @@ def rows(p: Phone) -> dict[str, int]:
     return {n.says: n.y for n in seen if sum(m.says == n.says for m in seen) == 1}
 
 
-def opens_and_comes_back(p: Phone, album: str) -> None:
+def opens_and_comes_back(p: Phone, album: str, last: bool = False) -> None:
     """From a list scrolled a little to an album in it, and back: the list stands where it was."""
     top = rows(p)
     p.swipe(540, 1300, 540, 1000)
     left = rows(p)
     if not any(left[k] != y for k, y in top.items() if k in left):
         raise Missing("the list doesn't scroll, so it can't show where it comes back to")
-    p.tap(album)
+    p.tap(album, last=last)
     p.see("Love this album")
     p.back()
     p.gone("Love this album")
@@ -245,7 +245,7 @@ def what_came_before_lies_over_the_queue(p: Phone) -> None:
     play_album(p, "First Light", "Morning")
     open_player(p, "Morning")
     p.tap("Next")
-    p.see("Noon")
+    p.see("Harbour")
     p.tap("Queue")
     p.tap("Show 1 previous song")
     p.see("Hide previous songs")
@@ -601,7 +601,8 @@ def a_folder(p: Phone) -> None:
     home(p)
     library(p)
     p.tap("Playlists")
-    p.tap("Walks")
+    # The folder is open as it was left; its name now leads out of it.
+    p.see("Back to where it is")
     p.tap("Morning walk")
     p.see("More about Signal")
     look(p, "playlist-filled")
@@ -651,9 +652,39 @@ def an_artist(p: Phone) -> None:
     library(p)
     p.tap("Artists")
     p.scroll_tap("Harbour Lights")
-    p.reach("Second Wind")
     p.see("layed")  # "Not played yet", or how often
+    # One list of songs at a time; the walk's server has no streaming service to say what they are best known for.
+    p.tap("Popular")
+    p.see("best known for", 20)
+    p.tap("In your library")
+    p.see("Morning")
     look(p, "artist")
+    their_albums(p)
+    look(p, "artist-albums")
+    p.tap("Year, newest first")
+    p.see("Tap the one in use again to turn it round.")
+    p.back()
+    p.tap("Only yours")
+    p.see("Second Wind")
+    p.tap("Only yours")
+
+
+@step
+def a_link_to_an_artists_page(p: Phone) -> None:
+    library(p)
+    p.tap("Artists")
+    p.scroll_tap("Harbour Lights")
+    p.tap("More about Harbour Lights")
+    p.scroll_tap("Copy link")
+    p.gone("Pick several")
+    p.see("In your library")
+    look(p, "link-copied")
+
+
+def their_albums(p: Phone) -> None:
+    """From the top of an artist's page to their albums: a song's line names its album too."""
+    p.reach("Discography")
+    p.swipe(540, 1500, 540, 900)
 
 
 def look_for(p: Phone, words: str) -> None:
@@ -668,8 +699,8 @@ def back_to_where_a_list_stood(p: Phone) -> None:
     library(p)
     p.tap("Artists")
     p.scroll_tap("Harbour Lights")
-    p.reach("Second Wind")
-    opens_and_comes_back(p, "Second Wind")
+    their_albums(p)
+    opens_and_comes_back(p, "Second Wind", last=True)
     home(p)
     p.tap("Search", last=True)
     look_for(p, "Harbour")
@@ -778,6 +809,9 @@ def search(p: Phone) -> None:
     p.tap("Clear")
     p.see("Searched lately")
     look(p, "searched")
+    look_for(p, "number%s12%sof%sthe%smorning")
+    p.see("In the lyrics", 20)
+    look(p, "search-lyrics")
 
 
 @step

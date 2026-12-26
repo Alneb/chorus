@@ -12,14 +12,14 @@
     /** Its album after the artist. */
     album?: boolean;
     /** Where it plays from, before the artist: for rows that don't say it elsewhere. */
-    from?: Pick<Track, "id" | "streamed" | "also_streams">;
+    from?: Pick<Track, "id" | "recording" | "streamed" | "also_streams">;
   }
   const { t, album = true, from }: Props = $props();
 </script>
 
 <span class="names">
   <b class="cut"><To to={songTo(t.recording)}><Title text={t.title} /></To></b>
-  <small class="cut">{#if t.explicit === true}<span class="from"><Explicit of /></span>{/if}{#if from !== undefined}<span class="from"><Source streamed={from.streamed} also={from.also_streams} track={from.id} /></span>{/if}<To to={artistTo(t.artist_id)}>{t.artist}</To>{#if album}&nbsp;· <To to={albumTo(t.album_id)}>{t.album}</To>{/if}</small>
+  <small class="cut">{#if t.explicit === true}<span class="from"><Explicit of /></span>{/if}{#if from !== undefined}<span class="from"><Source streamed={from.streamed} also={from.also_streams} track={from.id} song={from.recording} /></span>{/if}<To to={artistTo(t.artist_id)}>{t.artist}</To>{#if album}&nbsp;· <To to={albumTo(t.album_id)}>{t.album}</To>{/if}</small>
 </span>
 
 <style>

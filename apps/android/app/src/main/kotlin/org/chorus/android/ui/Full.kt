@@ -91,7 +91,7 @@ fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
         InLatin(song)
         PlaysFrom(song, p, waits(p.waiting, song.id))
       }
-      ServerButton(listOf(song), song.title) { model.own(Place.Song(song.id)) }
+      ServerButton(song) { model.own(Place.Song(song.id)) }
       Press(Glyph.HEART, if (song.loved) "No longer loved" else "Love", { model.love(song) }, fill = song.loved, size = 26.dp, tint = if (song.loved) LocalColours.current.accent else LocalColours.current.ink)
     }
     Spacer(Modifier.height(6.dp))
