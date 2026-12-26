@@ -95,10 +95,10 @@ fun LibraryScreen() {
     Row(Modifier.padding(start = GUTTER, end = 4.dp, top = 8.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
         Text("Your library", Modifier.semantics { heading() }, style = Type.title)
-        if (kind < 4 && at != Where.ALL) Text(WHERES.getValue(at).second, style = Type.small, color = LocalColours.current.soft)
+        if (kind < MUSIC && at != Where.ALL) Text(WHERES.getValue(at).second, style = Type.small, color = LocalColours.current.soft)
       }
       // The other lists come from the server whole.
-      if (kind < 4) Press(WHERES.getValue(at).first, "Which music", {
+      if (kind < MUSIC) Press(WHERES.getValue(at).first, "Which music", {
         menus.pick("Which music", WHERES.values.map { it.second }, WHERES.keys.indexOf(at), { model.show(WHERES.keys.elementAt(it)) }, "For albums, artists, playlists and songs.")
       }, state = WHERES.getValue(at).second)
       ToDownloads { nav.go(Screen.Aside(Side.DOWNLOADS)) }

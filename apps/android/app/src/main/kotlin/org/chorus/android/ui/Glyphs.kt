@@ -67,6 +67,7 @@ enum class Glyph(private val path: String) {
   GLOBE("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3.2 3 3.2 15 0 18M12 3c-3.2 3-3.2 15 0 18"),
   STREAM("M5 10a10 10 0 0 1 14 0M8 13.5a6 6 0 0 1 8 0M12 17h.01"),
   SERVER("M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01"),
+  LINK("M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"),
   SHARE("M12 15V4M8 7.5l4-4 4 4M6 11H5v9h14v-9h-1");
 
   private val lines by lazy { drawn(fill = false) }

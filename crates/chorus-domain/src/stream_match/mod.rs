@@ -39,16 +39,19 @@ mod composer;
 mod guess;
 mod heard;
 mod pick;
+mod poster;
 mod text;
 mod titles;
 
 pub use text::text_key;
 
+pub use crate::words::Thing;
 pub use aliases::{AliasRelation, AliasSource, Aliases, NameEvidence};
 pub use composer::{played_by_many, player_is_known};
 pub use guess::{could_be, same_but_for_script};
 pub use heard::{Heard, heard};
 pub use pick::{ArtistBasis, ConfirmWhy, OwnBasis, OwnPermit, Pick, SongOrigin, UserConfirmation};
+pub use poster::{Poster, kind_of, may_be_guessed, poster_of, says_it_is_other};
 pub use titles::{credit_parts, only_ends_alike, same_title};
 
 /// The floor of the owning tolerance: lengths this close are the same recording (rounding).
@@ -111,11 +114,17 @@ pub struct Wanted<'a> {
     pub origin: SongOrigin,
 }
 
-/// What a row is: an official song (an album track), or a video or upload.
+/// What a row is, by how far it says itself whose it is ([`kind_of`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OfferKind {
+    /// An official song (an album track).
     Song,
+    /// A page of a shop where artists and labels sell their own (Bandcamp).
+    Page,
+    /// A video or upload of a channel that is known by its name.
     Video,
+    /// An upload whose account proves nothing.
+    Upload,
 }
 
 /// One provider row.
@@ -157,6 +166,9 @@ pub struct StreamScore {
     pub exact: bool,
     /// Why the artist counts (a fan upload is [`ArtistBasis::NamedInTitle`], shown as "upload").
     pub basis: ArtistBasis,
+    pub poster: Poster,
+    /// The row's own text says that it is something else ([`says_it_is_other`]): it is never taken.
+    pub other: Option<Thing>,
 }
 
 impl StreamScore {
@@ -180,30 +192,33 @@ impl StreamScore {
     ///
     /// A video or upload is held to the strict match (owner, 2026-12-11: uploads complete the
     /// catalogue, but no false positives): exact title and artist, and a known length within the
-    /// tolerance. A weak match on a video is never taken, whatever its total. A video-origin
+    /// tolerance. A weak match on a video is never taken, whatever its total. One that the artist didn't post needs a
+    /// person's yes: until then it is a guess (owner, 2026-12-26). A video-origin
     /// match from any uploader is taken for streaming and needs the user's yes for owning (owner,
     /// session 016). The album never decides (a compilation or a single holds the same
     /// recording): it is a small share only.
     pub fn pick(&self, profile: MatchProfile) -> Pick {
-        let base = self.total_for(profile) >= AUTO_ACCEPT
+        let strict = self.exact && self.length_ok(profile) == Some(true);
+        if !self.agrees(profile) || (self.kind != OfferKind::Song && !strict) {
+            return Pick::Ask;
+        }
+        match (self.kind, self.basis, profile) {
+            (OfferKind::Song, _, _) | (_, ArtistBasis::VideoOrigin, MatchProfile::Stream) => Pick::Take,
+            (_, ArtistBasis::Unmatched, _) => Pick::Ask,
+            (_, ArtistBasis::VideoOrigin, MatchProfile::Own) => Pick::Confirm(ConfirmWhy::VideoOrigin),
+            _ if self.poster == Poster::Other => Pick::Confirm(ConfirmWhy::Upload),
+            _ => Pick::Take,
+        }
+    }
+
+    /// Whether it scores high enough and nothing speaks against it. A known length must agree: a sure pick is played
+    /// (or kept) without asking.
+    fn agrees(&self, profile: MatchProfile) -> bool {
+        self.total_for(profile) >= AUTO_ACCEPT
             && self.version != VersionAgreement::Conflicting
             && !self.length_conflict
-            // A known length must agree: a sure pick is played (or kept) without asking.
-            && self.length_ok(profile) != Some(false);
-        let strict_video = base && self.exact && self.length_ok(profile) == Some(true);
-        match (self.kind, self.basis, profile) {
-            (OfferKind::Song, _, _) if base => Pick::Take,
-            (OfferKind::Video, ArtistBasis::Credited | ArtistBasis::NamedInTitle, _)
-            | (OfferKind::Video, ArtistBasis::VideoOrigin, MatchProfile::Stream)
-                if strict_video =>
-            {
-                Pick::Take
-            }
-            (OfferKind::Video, ArtistBasis::VideoOrigin, MatchProfile::Own) if strict_video => {
-                Pick::Confirm(ConfirmWhy::VideoOrigin)
-            }
-            _ => Pick::Ask,
-        }
+            && self.length_ok(profile) != Some(false)
+            && self.other.is_none()
     }
 }
 
@@ -241,12 +256,6 @@ pub fn upload_names(want_artist: &str, want_album: Option<&str>, offer_title: &s
     let t = text_key(offer_title);
     let album = want_album.map(work_key).filter(|a| a.contains(' '));
     credit_parts(want_artist).iter().chain(album.iter()).any(|n| contained(n, &t) && n.len() < t.len())
-}
-
-/// Whether a title says that two songs were laid over each other.
-fn mixes_two(title: &str) -> bool {
-    let words = format!(" {} ", text_key(title));
-    [" vs ", " versus ", " mashup ", " mash up "].iter().any(|w| words.contains(w))
 }
 
 /// The artists agree by the strict rule (one part equal, or contained word-aligned), with alias
@@ -324,6 +333,9 @@ fn combine(s: &StreamScore, length: Option<f64>) -> f64 {
     if s.length_conflict {
         total *= LENGTH_CONFLICT_FACTOR;
     }
+    if s.other.is_some() && s.version != VersionAgreement::Conflicting {
+        total *= VERSION_CONFLICT_FACTOR;
+    }
     let kind = if s.kind == OfferKind::Song { 1.0 } else { 0.0 };
     total * (1.0 - W_KIND) + W_KIND * kind
 }
@@ -340,11 +352,16 @@ pub fn score_with(w: &Wanted<'_>, o: &Offer<'_>, aliases: &dyn NameEvidence) -> 
     credits.extend(credit_parts(w.artist));
     credits.extend(w.album.iter().chain(o.album.iter()).map(|a| (*a).to_owned()));
     let title = title_score(w.title, o.title, &credits);
-    let mut artist = artist_score_with(w.artist, o.artists, aliases);
+    let poster = poster_of(o.kind, o.artists, w.artist, aliases);
+    // "NightForestVEVO" is Night Forest.
+    let own_channel = poster == Poster::Artist;
+    let mut artist = if own_channel { 1.0 } else { artist_score_with(w.artist, o.artists, aliases) };
     let basis = artist_basis(w, o, artist);
     if matches!(basis, ArtistBasis::NamedInTitle | ArtistBasis::VideoOrigin) {
         artist = CONTAINED_ARTIST;
     }
+    // A shop's page is a service's own only for whom it credits.
+    let poster = if o.kind == OfferKind::Page && basis != ArtistBasis::Credited { Poster::Other } else { poster };
     let exact = same_title(w.title, o.title, &credits) && basis != ArtistBasis::Unmatched;
     let delta = length_delta(w.duration_ms, o.duration_ms);
     // The album is weak evidence only (owner, 2026-12-11): a compilation, a single or a deluxe
@@ -367,6 +384,8 @@ pub fn score_with(w: &Wanted<'_>, o: &Offer<'_>, aliases: &dyn NameEvidence) -> 
         kind: o.kind,
         exact,
         basis,
+        poster,
+        other: says_it_is_other(w, o.title, o.artists, o.kind),
     };
     s.total = s.total_for(MatchProfile::Own);
     s
@@ -376,13 +395,10 @@ pub fn score_with(w: &Wanted<'_>, o: &Offer<'_>, aliases: &dyn NameEvidence) -> 
 fn artist_basis(w: &Wanted<'_>, o: &Offer<'_>, artist: f64) -> ArtistBasis {
     match (artist >= CONTAINED_ARTIST, o.kind, w.origin) {
         (true, _, _) => ArtistBasis::Credited,
-        // "Kite vs Moth - Night Forest" is what somebody made of two songs.
-        (false, OfferKind::Video, _) if mixes_two(o.title) && !mixes_two(w.title) && !mixes_two(w.artist) => {
-            ArtistBasis::Unmatched
-        }
-        (false, OfferKind::Video, _) if upload_names(w.artist, w.album, o.title) => ArtistBasis::NamedInTitle,
-        (false, OfferKind::Video, SongOrigin::Video) => ArtistBasis::VideoOrigin,
-        (false, OfferKind::Song, _) | (false, OfferKind::Video, SongOrigin::Release) => ArtistBasis::Unmatched,
+        (false, OfferKind::Song, _) => ArtistBasis::Unmatched,
+        (false, _, _) if upload_names(w.artist, w.album, o.title) => ArtistBasis::NamedInTitle,
+        (false, _, SongOrigin::Video) => ArtistBasis::VideoOrigin,
+        (false, _, SongOrigin::Release) => ArtistBasis::Unmatched,
     }
 }
 
@@ -423,7 +439,10 @@ fn kin(w: &Wanted<'_>, o: &Offer<'_>, s: &StreamScore) -> Kin {
     }
     // Without a length only the whole title tells: "(Lake Hall Sessions)" is not the album's take.
     let alike = s.length_ok(MatchProfile::Stream).unwrap_or_else(|| NameKey::text(w.title) == NameKey::text(o.title));
-    if alike && s.version != VersionAgreement::Conflicting { Kin::Same } else { Kin::Version }
+    if matches!(s.other, Some(Thing::Cover | Thing::Tribute | Thing::Karaoke)) {
+        return Kin::Cover;
+    }
+    if alike && s.version != VersionAgreement::Conflicting && s.other.is_none() { Kin::Same } else { Kin::Version }
 }
 
 /// The rows of the same song (same title, the artist's), for a song's "other versions" list: the

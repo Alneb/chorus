@@ -162,7 +162,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Resumable listen imports | `imports`, `import_listens` |  |  |
 | Hand a playlist over | `hand_over` |  |  |
 | Browse albums and their editions | `albums`, `page`, `editions` |  |  |
-| Artist pages (discography, credits) | `page`, `popular`, `elsewhere`, `related`, `wrote` |  |  |
+| Artist pages (discography, credits) | `page`, `popular`, `elsewhere`, `discography`, `related`, `ties`, `wrote` |  |  |
 | A song's details, its copies and its other versions at the providers | `details`, `told`, `choose_copy`, `versions` |  |  |
 | Library totals (files per codec) | `totals` |  |  |
 | A random mix (the user's shuffler over the library) | `play` |  |  |
@@ -184,10 +184,10 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Play the audio CD in the computer's own drive | web only: a phone has no drive; the desktop app shows the web pages |  |  |
 | Copy the audio CD in the computer's own drive into the library | web only: a phone has no drive; the desktop app shows the web pages |  |  |
 | Upload music from a computer or phone into one's library, with covers and lyrics | `begin_upload`, `send_upload`, `add` |  |  |
-| Bring what one bought on Bandcamp into one's library | web only: the sign-in is copied from a browser on a computer; what comes is in the library everywhere |  |  |
+| Bring what one bought on Bandcamp into one's library | `bandcamp`, `set_bandcamp`, `fetch_purchases` |  | The account is connected and disconnected on the web: the sign-in is copied from a browser on a computer |
 | Discover home: new releases, artists for you, albums you don't have, albums magazines praise, songs to try, songs to rediscover; "not interested" | `discover`, `dismiss` |  | An article opens on the web only |
 | Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | `far_album`, `far_artist`, `whole_album`, `save_far` |  |  |
-| Own a streamed song: its file comes into the library | `own`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches` |  |  |
+| Own a streamed song: its file comes into the library | `own`, `own_far`, `ownEvery`, `arriving`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches` |  |  |
 | An album or a playlist as one archive, a song as its file | web only: a ZIP is for a computer; the phone keeps songs by itself |  |  |
 | Download folder, name pattern preview and format | web only: administration stays on the web |  |  |
 | How a playing stream is loading (resolving, bytes, buffering, failure reason) | `loading` |  |  |
@@ -269,6 +269,34 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Server settings, with undo (admin) | web only: administration stays on the web |  |  |
 | Libraries, one's own for a person (admin) | web only: administration stays on the web |  |  |
 | Library folders (admin) | web only: administration stays on the web |  |  |
+
+## 11. The web's menus and small parts, one by one
+
+What the matrix doesn't name: the entries of the web's menus (`web/src/lib/actions/model.ts`, `foundMenu.ts`) and parts
+of its pages. The entries that have the same name on both aren't listed. Android is the name there, `—` when it is
+missing, or "web only" with the reason.
+
+| On the web | Android | What is left |
+|---|---|---|
+| Copy link | Copy link |  |
+| Download all their albums… | Download all their albums |  |
+| The menu of what isn't in the library | the same, on the page and by holding a cover or a line |  |
+| Make it their playlist… | Sharing, on the person: hand it over |  |
+| Undo a change… | Changes, on the playlist's page |  |
+| Label | About, on the album's page |  |
+| Rate | the stars in the menu |  |
+| Keep out of shuffle; a song: Don’t play this again | the same |  |
+| Hate this song | the same |  |
+| Copy, Paste songs | web only: for a keyboard; Pick several, then Add to a playlist, does it on the phone |  |
+| Save its files (ZIP), Save its file | web only: a ZIP is for a computer; the phone keeps songs by itself |  |
+| Correct it… | web only: curating the library stays on the web; the phone changes an artist's genres |  |
+| Edit the tags in the files… | web only: curating the library stays on the web |  |
+| Put into another library… | web only: administration stays on the web |  |
+| Tidy up | web only: curating the library stays on the web |  |
+| Hidden genres | web only: curating the library stays on the web |  |
+| Say which song it is… (a listen no song is linked to) | — | Such a listen offers “Find and play this song”. Linking it needs a call in `chorus-client-core`, a search and a question first: about a day |
+| Tidy folders (playlists) | — | One question and the web's `tidying` in Rust: a few hours |
+| “Nothing is written so, this comes close” over a search | — | The server says it already; a word through `chorus-client-core`: an hour |
 
 ## Limitations
 

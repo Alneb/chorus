@@ -105,6 +105,8 @@ export interface Player extends Snapshot {
   stopsAfterSong: boolean;
   /** The answer to `wantsPress`: play it here, or leave it. */
   pressed: (play: boolean) => void;
+  /** The file of the song that is on came to the server: what is said of it is read again; the sound goes on. */
+  facts: () => Promise<void>;
   /** Hand the music to another device, or bring it here. */
   transfer: (to: DeviceId) => void;
 }

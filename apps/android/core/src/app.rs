@@ -21,6 +21,7 @@ use tokio::runtime::Runtime;
 use tokio::task::AbortHandle;
 
 use crate::browse::Sorting;
+use crate::kept;
 use crate::live::Live;
 use crate::marks;
 use crate::shelf::{self, cover_of};
@@ -28,7 +29,7 @@ use crate::sign_in;
 use crate::steer::{self, Ask, entry};
 use crate::views::{
     Account, Album, Artist, At, Found, Listener, Now, Page, Place, PlayedBefore, Playlist, Prompt, Queued, Song,
-    Status, Taker, Trouble, Way, Ways, Weight, Where, Words,
+    Status, Sung, Taker, Trouble, Way, Ways, Weight, Where, Words,
 };
 use crate::words;
 
@@ -235,7 +236,10 @@ impl Chorus {
             let mode = if away { Mode::Offline } else { Mode::Auto };
             let answer =
                 search::search(&live.session.client, &shelf.library, &words, mode).await.map_err(Trouble::of)?;
-            Ok(shelf.found(answer.hits, away))
+            let mut found = shelf.found(answer.hits, away);
+            let sung = answer.sung.into_iter().filter_map(|(t, line)| Some(Sung { song: shelf.song(t)?, line }));
+            found.sung = sung.collect();
+            Ok(found)
         })
         .await
     }
@@ -505,6 +509,11 @@ async fn keep(live: &Live, pins: &[Pin], on: bool) -> Result<(), Trouble> {
             live.mark(|s| s.unpin(&pins[i..], &held));
             return Err(Trouble::of(e));
         }
+    }
+    if let (true, [pin]) = (on, pins)
+        && let Some(says) = kept::at_once(&live.shelf(), *pin)
+    {
+        live.tell(says);
     }
     Ok(())
 }

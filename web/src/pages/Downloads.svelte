@@ -4,8 +4,9 @@
   // when the list changed (lib/downloading); nothing is asked for on a timer.
   import { api, type Schemas } from "../lib/api/client";
   import { must } from "../lib/data";
-  import { again, clear, formatLabel, forget, STEPS } from "../lib/downloads";
+  import { again, clear, formatLabel, forget } from "../lib/downloads";
   import { amount, elapsed, left, parts, progress } from "../lib/downloadProgress";
+  import { stepSays } from "../lib/downloadMark";
   import { downloading } from "../lib/downloading.svelte";
   import { count, size } from "../lib/format";
   import { live } from "../lib/live.svelte";
@@ -116,7 +117,7 @@
               {#if row?.track !== null && row?.track !== undefined}<small>{row.track.artist} · {formatLabel(row.format)}</small>{/if}
             </span>
             <span class="status" role="status">
-              {STEPS[now.step]}{#if now.step === "fetching" || now.bytes > 0} · {amount(now.bytes, now.total)}{#if pct !== undefined} ({pct}%){/if}{/if} · {elapsed(live.connected ? since(now) : (now.elapsed_ms ?? 0))}
+              {stepSays(now, row?.from)}{#if now.step === "fetching" && pct !== undefined} · {amount(now.bytes, now.total)}{/if} · {elapsed(live.connected ? since(now) : (now.elapsed_ms ?? 0))}
             </span>
             <progress max="100" value={pct} aria-label="Download progress"></progress>
             <button type="button" class="quiet" onclick={() => { notices.attempt(takeOff([now])); }}>Cancel</button>

@@ -1,23 +1,25 @@
 //! Which stream is the song a playlist entry (or a listen) names [G-318]: search the providers for
 //! its artist and title, and judge every row by title, artist, length and version with the shared
 //! matcher (`chorus_domain::stream_match`, streaming rules). A sure row is taken without asking;
-//! the rest are offered for a person to choose from, the likeliest first.
+//! the rest are offered for a person to choose from, the likeliest first. Only a service's own page of the song or the
+//! artist's own channel is ever sure: somebody else's upload is a guess at most ([`best_guessed`]).
 
 use std::time::Duration;
 
 use chorus_domain::matching::CLEAR_LENGTH_MS;
 use chorus_domain::playlist::EntryHints;
-use chorus_domain::stream::{ProviderId, RemoteRef, TrackKind};
+use chorus_domain::stream::{ProviderId, RemoteRef};
 use chorus_domain::stream_evidence::Reading;
 use chorus_domain::stream_match::{
-    AliasRelation, AliasSource, Aliases, ArtistBasis, Kin, MatchProfile, Offer, OfferKind, Pick, SongOrigin,
-    StreamScore, VersionAgreement, Wanted, could_be, played_by_many, player_is_known, rank_versions, rank_with,
-    read_as, same_artist_with, same_but_for_script,
+    AliasRelation, AliasSource, Aliases, ArtistBasis, Kin, MatchProfile, Offer, OfferKind, Pick, Poster, SongOrigin,
+    StreamScore, VersionAgreement, Wanted, could_be, kind_of, may_be_guessed, played_by_many, player_is_known,
+    rank_versions, rank_with, read_as, same_but_for_script, score_with,
 };
 use chorus_providers::stream::{Kinds, RemoteHit, Tongue};
 use chorus_store::{Store, StoreError};
 
 use super::readings::other_words;
+use super::search::ProviderOutcome;
 use super::{Discover, SearchStatus};
 use crate::error::Result;
 
@@ -34,6 +36,15 @@ pub(crate) async fn add_library_names(store: &Store, artist: &str, names: &mut A
         names.add(artist, &other, AliasRelation::Same, AliasSource::Library);
     }
     Ok(())
+}
+
+/// What the library calls the artist `hints` name.
+pub(crate) async fn names_of(store: &Store, hints: &EntryHints) -> Result<Aliases, StoreError> {
+    let mut names = Aliases::default();
+    if let Some(artist) = &hints.artist {
+        add_library_names(store, artist, &mut names).await?;
+    }
+    Ok(names)
 }
 
 /// What the providers have for a song.
@@ -63,14 +74,18 @@ pub enum NotFound {
 }
 
 fn offer(h: &RemoteHit) -> Offer<'_> {
-    let song = matches!(h.target, RemoteRef::Track { kind: TrackKind::Song, .. });
+    // Albums and artists aren't judged.
+    let kind = match &h.target {
+        RemoteRef::Track { stream, kind } => kind_of(stream.provider(), *kind, !h.pages.is_empty()),
+        RemoteRef::Album(_) | RemoteRef::Artist(_) => OfferKind::Upload,
+    };
     Offer {
         title: &h.title,
         artists: &h.artists,
         album: h.album.as_deref(),
         duration_ms: h.duration_ms,
         version: h.version,
-        kind: if song { OfferKind::Song } else { OfferKind::Video },
+        kind,
     }
 }
 
@@ -210,11 +225,17 @@ fn named(hints: &EntryHints) -> Option<(&str, &str)> {
 
 /// [`judge_as`] for the song `hints` name, which is also called as `readings` say.
 pub(super) fn judge_read(hints: &EntryHints, readings: &[Reading], names: &Aliases, rows: &[RemoteHit]) -> Identified {
-    let Some((title, artist)) = named(hints) else {
-        return Identified::NotFound(NotFound::NoName);
-    };
+    match wanted_of(hints) {
+        Some(wanted) => judge_as(&wanted, readings, names, rows),
+        None => Identified::NotFound(NotFound::NoName),
+    }
+}
+
+/// The song `hints` name, to match rows against; `None`: they name none.
+pub(crate) fn wanted_of(hints: &EntryHints) -> Option<Wanted<'_>> {
+    let (title, artist) = named(hints)?;
     let (album, duration_ms) = (said(hints.album.as_deref()), hints.duration_ms);
-    judge_as(&Wanted { title, artist, album, duration_ms, origin: SongOrigin::Release }, readings, names, rows)
+    Some(Wanted { title, artist, album, duration_ms, origin: SongOrigin::Release })
 }
 
 /// The verdict over the rows (playable ones; albums and artists are not asked for). `names`: what else
@@ -226,14 +247,18 @@ fn judge_as(wanted: &Wanted<'_>, readings: &[Reading], names: &Aliases, hits: &[
     let mut ranked = rank_with(wanted, readings, &offers, names);
     let read: Vec<Wanted<'_>> = readings.iter().filter_map(|r| read_as(wanted, r)).collect();
     ranked.retain(|(i, s)| std::iter::once(wanted).chain(&read).any(|w| could_be(w, &offers[*i], s)));
-    let sure = ranked.iter().find(|(_, s)| s.pick(MatchProfile::Stream) == Pick::Take).map(|(i, _)| *i);
+    // A service's own page before the artist's channel, whichever fits a little better.
+    let takes = ranked.iter().filter(|(_, s)| s.pick(MatchProfile::Stream) == Pick::Take);
+    let sure = takes.min_by_key(|(_, s)| s.poster).map(|(i, _)| *i);
     // Without a length to compare, a same-titled other recording can't be told apart, unless there is none.
     let sure = match wanted.duration_ms {
         Some(_) => sure,
         None => sure.filter(|_| wanted.album.is_some()).or_else(|| agreed(&ranked, &offers)),
     };
-    let sure =
-        sure.or_else(|| ranked.iter().find(|(i, s)| same_but_for_script(wanted, &offers[*i], s)).map(|(i, _)| *i));
+    let told = |i: usize| matches!(offers[i].kind, OfferKind::Song | OfferKind::Page);
+    let sure = sure.or_else(|| {
+        ranked.iter().find(|(i, s)| told(*i) && same_but_for_script(wanted, &offers[*i], s)).map(|(i, _)| *i)
+    });
     // Of a piece only its composer's name is known: any orchestra's would do, and be wrong.
     let rows: Vec<_> = ranked.iter().map(|(i, s)| (&offers[*i], s)).collect();
     let many = sure.is_some() && played_by_many(wanted, &rows, names);
@@ -245,6 +270,26 @@ fn judge_as(wanted: &Wanted<'_>, readings: &[Reading], names: &Aliases, hits: &[
         None if ranked.is_empty() => Identified::NotFound(NotFound::NoResult),
         None => Identified::Unsure { hits: offered(&ranked, &playable), partly: false },
     }
+}
+
+/// The row of `hits` that plays for the song until a person says which it is: of those that may ([`may_be_guessed`])
+/// the best trusted, then the first. `asked`: what it was looked for as, one way or another.
+pub(crate) fn best_guessed<'a>(asked: &[EntryHints], names: &Aliases, hits: &'a [RemoteHit]) -> Option<&'a RemoteHit> {
+    let poster = |hit: &RemoteHit| {
+        let offer = offer(hit);
+        let scores = asked.iter().filter_map(wanted_of).map(|w| score_with(&w, &offer, names));
+        scores.filter(|s| may_be_guessed(&offer, s)).map(|s| s.poster).min()
+    };
+    let tracks = hits.iter().filter(|h| matches!(h.target, RemoteRef::Track { .. }));
+    tracks.filter_map(|h| Some((poster(h)?, h))).min_by_key(|(poster, _)| *poster).map(|(_, hit)| hit)
+}
+
+/// What a service's own search gave for a song that an upload plays.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Official {
+    pub hit: Option<RemoteHit>,
+    /// Every service answered: when there is no row, none has it.
+    pub whole: bool,
 }
 
 /// One of a song's versions at a provider, called as the song is.
@@ -288,32 +333,51 @@ impl Discover {
 
     /// Which row is the song `hints` name, knowing what the library calls its artist.
     pub async fn identify(&self, store: &Store, hints: &EntryHints) -> Result<Identified> {
-        let mut names = Aliases::default();
-        if let Some(artist) = &hints.artist {
-            add_library_names(store, artist, &mut names).await?;
-        }
-        self.identify_as(hints, &names).await
+        self.identify_as(hints, &names_of(store, hints).await?).await
     }
 
-    /// YouTube Music's own row of the song `hints` name, by its artist: never an upload. The outer `None`: it didn't
-    /// answer.
-    pub(crate) async fn official_row(&self, hints: &EntryHints, names: &Aliases) -> Result<Option<Option<RemoteHit>>> {
-        let Some((title, artist)) = named(hints) else { return Ok(Some(None)) };
-        let words = format!("{artist} {title}");
-        let answer = self.search_at(|p| p == ProviderId::YtMusic, &words, Kinds::TRACKS, ROWS, DEADLINE).await?;
-        if !answer.providers.iter().any(|p| matches!(p.status, SearchStatus::Ok { .. })) {
+    /// YouTube Music's or Bandcamp's own row of the song `hints` name, by its artist: never an upload. `None`: YouTube
+    /// Music, which has most songs, didn't answer.
+    pub(crate) async fn official_row(&self, hints: &EntryHints, names: &Aliases) -> Result<Option<Official>> {
+        let Some(wanted) = wanted_of(hints) else { return Ok(Some(Official { hit: None, whole: false })) };
+        let words = format!("{} {}", wanted.artist, wanted.title);
+        let shops = |p| matches!(p, ProviderId::YtMusic | ProviderId::Bandcamp);
+        let answer = self.search_at(shops, &words, Kinds::TRACKS, ROWS, DEADLINE).await?;
+        let answered = |p: &ProviderOutcome| matches!(p.status, SearchStatus::Ok { .. });
+        if !answer.providers.iter().any(|p| p.provider == ProviderId::YtMusic && answered(p)) {
             return Ok(None);
         }
-        let theirs = |h: &RemoteHit| {
-            matches!(h.target, RemoteRef::Track { kind: TrackKind::Song, .. })
-                && same_artist_with(artist, &h.artists, names)
+        let own = |h: &RemoteHit| {
+            let s = score_with(&wanted, &offer(h), names);
+            s.poster == Poster::Service && s.basis == ArtistBasis::Credited
         };
-        let rows: Vec<RemoteHit> = answer.hits.into_iter().filter(theirs).collect();
+        let mut rows: Vec<RemoteHit> = answer.hits.iter().filter(|h| own(h)).cloned().collect();
         let readings = self.readings(hints, names).await;
-        Ok(Some(match judge_read(hints, &readings, names, &rows) {
+        let mut found = judge_read(hints, &readings, names, &rows);
+        if !matches!(found, Identified::Sure(_)) {
+            self.learn_length(&wanted, names, &mut rows).await;
+            found = judge_read(hints, &readings, names, &rows);
+        }
+        let hit = match found {
             Identified::Sure(hit) => Some(*hit),
             Identified::Unsure { .. } | Identified::NotFound(_) => None,
-        }))
+        };
+        Ok(Some(Official { hit, whole: answer.providers.iter().all(answered) }))
+    }
+
+    /// Learn the length of the first of `rows` that is the song in all but that: Bandcamp's search tells none, its page does.
+    pub(super) async fn learn_length(&self, wanted: &Wanted<'_>, names: &Aliases, rows: &mut [RemoteHit]) {
+        let is_it = |h: &RemoteHit| {
+            let s = score_with(wanted, &offer(h), names);
+            s.exact && s.poster == Poster::Service
+        };
+        let row = rows.iter_mut().find(|h| h.duration_ms.is_none() && is_it(h));
+        if let Some(row) = row
+            && let RemoteRef::Track { stream, .. } = &row.target
+            && let Ok(audio) = self.audio(stream).await
+        {
+            row.duration_ms = audio.resolved().duration_ms;
+        }
     }
 
     /// The verdict over rows kept from an earlier search: no provider is asked.
@@ -368,6 +432,7 @@ impl Discover {
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::stream::TrackKind;
     use chorus_domain::title::RecordingVersion;
 
     use super::*;
@@ -435,6 +500,49 @@ mod tests {
         assert_eq!(titles, ["East Hastings", "East Hastings (Live)"], "without the artist an upload writes before it");
         assert_eq!(found.hits[0].artists, ["Godspeed You! Black Emperor"]);
         assert_eq!(found.hits.iter().map(|h| h.kin).collect::<Vec<_>>(), [Kin::Same, Kin::Version]);
+    }
+
+    /// "Mala Vida" by Mano Negra was a stranger's mashup at SoundCloud, though YouTube Music has the song (owner,
+    /// 2026-12-26).
+    #[test]
+    fn a_services_own_row_is_taken_and_a_strangers_is_a_guess_at_most() {
+        let at = |stream: &str, title: &str, by: &str| RemoteHit {
+            target: RemoteRef::Track { stream: stream.parse().unwrap(), kind: TrackKind::Upload },
+            ..row(title, by, 264_000, RecordingVersion::Unknown)
+        };
+        let video = |id: &str, title: &str, by: &str| RemoteHit {
+            target: RemoteRef::Track { stream: format!("youtube:{id}").parse().unwrap(), kind: TrackKind::Video },
+            ..at("soundcloud:1", title, by)
+        };
+        let mashup = at("soundcloud:2", "Radiohead Vs Moth - Karma Police", "DJ Somebody");
+        let fan = at("soundcloud:3", "Radiohead - Karma Police", "Somebody");
+        let named = at("soundcloud:4", "Karma Police", "Radiohead");
+        let channel = video("aaaaaaaaaaa", "Karma Police", "Radiohead");
+        // Longer by two seconds: the others fit better.
+        let own = row("Karma Police", "Radiohead", 266_000, RecordingVersion::Original);
+        let none = Aliases::default();
+        let sure = |rows: &[&RemoteHit]| {
+            let rows: Vec<RemoteHit> = rows.iter().map(|h| (*h).clone()).collect();
+            match judge(&WANTED, &none, &rows) {
+                Identified::Sure(hit) => Some(hit.target.provider()),
+                _ => None,
+            }
+        };
+        assert_eq!(sure(&[&mashup, &fan, &named, &channel, &own]), Some(ProviderId::YtMusic));
+        assert_eq!(sure(&[&mashup, &fan, &named, &channel]), Some(ProviderId::YouTube), "the artist's channel");
+        assert_eq!(sure(&[&mashup, &fan, &named]), None, "anybody may take a band's name there");
+        let asked = [EntryHints {
+            title: Some("Karma Police".into()),
+            artist: Some("Radiohead".into()),
+            duration_ms: Some(264_000),
+            ..EntryHints::default()
+        }];
+        assert_eq!(best_guessed(&asked, &none, &[mashup.clone(), fan.clone()]), Some(&fan));
+        assert_eq!(best_guessed(&asked, &none, &[fan.clone(), own.clone()]), Some(&own));
+        assert_eq!(best_guessed(&asked, &none, &[mashup]), None);
+        // An account SoundCloud vouches for is the artist's.
+        let vouched = RemoteHit { pages: vec!["77".into()], ..named };
+        assert_eq!(sure(&[&fan, &vouched]), Some(ProviderId::SoundCloud));
     }
 
     #[test]

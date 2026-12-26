@@ -2,11 +2,14 @@
 //! indexed query, and a record of every scan's counts (the scanner narrates itself; this is the
 //! durable part of that narration).
 
+use std::collections::HashMap;
+
 use chorus_domain::change::Change;
 use chorus_domain::id::{Id, LibraryDirId};
+use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
-use crate::{Result, Store, WriteTx, now};
+use crate::{FileFingerprint, Result, Store, WriteTx, now};
 
 /// One scan run (and the `seen_scan` generation it stamps on files).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -51,7 +54,22 @@ pub struct ScanFound {
     pub looked_in: Option<i64>,
 }
 
+/// The files the index has, by their path in the directory.
+pub type IndexedFiles = HashMap<String, FileFingerprint>;
+
 impl Store {
+    /// The files of this directory that are there, as they were when they were read; not those to read again.
+    pub async fn indexed_files(&self, dir: LibraryDirId) -> Result<IndexedFiles> {
+        let rows: Vec<(String, i64, i64)> = sqlx::query_as(
+            "SELECT path, size, mtime_ms FROM file WHERE dir_id = ? AND missing_since IS NULL AND NOT reread",
+        )
+        .bind(dir.raw())
+        .fetch_all(self.reader())
+        .await?;
+        let fp = |size, mtime| FileFingerprint { size: u64::try_from(size).unwrap_or(0), mtime: UnixMs(mtime) };
+        Ok(rows.into_iter().map(|(path, size, mtime)| (path, fp(size, mtime))).collect())
+    }
+
     /// The library the unlinked listens were last looked for in, by whichever scan.
     pub async fn listens_looked_in(&self) -> Result<Option<i64>> {
         let last = "SELECT json_extract(found, '$.looked_in') FROM scan
@@ -113,6 +131,15 @@ impl Store {
 }
 
 impl WriteTx {
+    /// The last scan begun of this directory, over or not.
+    pub async fn last_scan(&mut self, dir: LibraryDirId) -> Result<Option<ScanId>> {
+        let last: Option<i64> = sqlx::query_scalar("SELECT max(id) FROM scan WHERE dir_id = ?")
+            .bind(dir.raw())
+            .fetch_one(self.conn())
+            .await?;
+        Ok(last.map(ScanId))
+    }
+
     /// The directory a scan walks.
     pub(crate) async fn scan_dir(&mut self, scan: ScanId) -> Result<i64> {
         let id = scan.0;
@@ -223,7 +250,6 @@ impl WriteTx {
 mod tests {
     use chorus_domain::audio::Codec;
     use chorus_domain::path::LibPath;
-    use chorus_domain::time::UnixMs;
 
     use super::*;
     use crate::library::{EditionFacts, NewLocalFile, TagArtist, TagFacts};

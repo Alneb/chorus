@@ -3,14 +3,15 @@
 //! materialised and its cover kept, so the next view shows the song (cover, album, length) at once.
 //! Shared by playlist entries and listen texts.
 
-use chorus_domain::id::RecordingId;
+use chorus_domain::id::{RecordingId, TrackId};
 use chorus_domain::playlist::EntryHints;
+use chorus_domain::stream_match::Aliases;
 use chorus_providers::stream::RemoteHit;
 use chorus_store::{KeptGuess, Store};
 
 use crate::discover::cover::keep_cover_soon;
 use crate::discover::hits::{Wished, hit_cover, keep_hits, sign_found};
-use crate::discover::identify::{Identified, NotFound};
+use crate::discover::identify::{Identified, NotFound, best_guessed};
 use crate::discover::on_album::OnAlbum;
 use crate::error::Result;
 use crate::playlists::{Finder, FoundEntry};
@@ -35,12 +36,18 @@ async fn place_as(
 ) -> Result<Option<RecordingId>> {
     let Some(signed) = sign_found(with.key, hit, wanted, with.now) else { return Ok(None) };
     let placed = with.discover.materialise(store, with.key, &signed, with.now, known).await?;
-    if let Some(cover) = hit_cover(with.key, &signed, with.now)
-        && let Some(track) = store.track(placed.track).await?
+    keep_picture(store, with, &signed, placed.track).await?;
+    Ok(Some(placed.recording))
+}
+
+/// Keep the picture `signed` came with for the album of `track`, unless it has one.
+pub(crate) async fn keep_picture(store: &Store, with: Finder<'_>, signed: &str, track: TrackId) -> Result<()> {
+    if let Some(cover) = hit_cover(with.key, signed, with.now)
+        && let Some(track) = store.track(track).await?
     {
         keep_cover_soon(store, with.art, track.album_id, cover).await;
     }
-    Ok(Some(placed.recording))
+    Ok(())
 }
 
 /// Look for a stream of `recording`, a song that is known and that nothing plays for whoever asks. A sure one becomes a
@@ -67,18 +74,16 @@ pub(crate) fn wished(hints: &EntryHints) -> Wished<'_> {
     Wished { title: hints.title.as_deref().unwrap_or_default(), artist: hints.artist.as_deref().unwrap_or_default() }
 }
 
-/// The best guess among `hits` (the likeliest first), placed, with every row kept to choose from.
-/// `None` when there is no row that is a song.
+/// The best guess among `hits` (the likeliest first), placed, with every row kept to choose from. `asked`: the names
+/// and lengths it was looked for by; `names`: what else its artist is called. `None` when no row may stand for it.
 pub(crate) async fn best_guess(
     store: &Store,
     with: Finder<'_>,
     hits: &[RemoteHit],
-    wanted: Wished<'_>,
+    asked: &[EntryHints],
+    names: &Aliases,
 ) -> Result<Option<KeptGuess>> {
-    for hit in hits {
-        if let Some(recording) = place(store, with, hit, wanted).await? {
-            return Ok(Some(KeptGuess { recording, others: keep_hits(hits) }));
-        }
-    }
-    Ok(None)
+    let (Some(first), Some(hit)) = (asked.first(), best_guessed(asked, names, hits)) else { return Ok(None) };
+    let placed = place(store, with, hit, wished(first)).await?;
+    Ok(placed.map(|recording| KeptGuess { recording, others: keep_hits(hits) }))
 }

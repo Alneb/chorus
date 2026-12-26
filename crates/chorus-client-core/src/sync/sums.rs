@@ -13,14 +13,35 @@ use chorus_domain::change::SumKind;
 use tracing::{debug, info};
 
 use super::fetch::retrying;
-use super::{MIRROR_SHAPES, Plan, SyncEngine, SyncError, both, list};
-use crate::mirror::{Doc, DocKey, DocKind};
+use super::{
+    Batch, MIRROR_SHAPES, PassReport, Place, Plan, QueueNews, SnapshotKind, SyncEngine, SyncError, both, list,
+};
+use crate::mirror::{Doc, DocKey, DocKind, Shapes};
 
 /// How long a look at the mirror is good for.
 const LOOK_EVERY_MS: i64 = 24 * 60 * 60 * 1000;
 
+/// More of one kind to read again than this, and the whole kind is copied by its bulk route: 500 come in one answer
+/// there, 64 when each is asked for by name.
+const COPY_OVER: usize = 2_000;
+
 /// Documents summed at once here: the text of a few hundred is read in one go.
 const SUMMED_AT_ONCE: u32 = 200;
+
+/// What [`SyncEngine::compare`] found of one kind.
+#[derive(Debug, Default)]
+struct Differing {
+    /// Missing here, or reading otherwise.
+    read: Vec<DocKey>,
+    /// Held here and not listed there: gone, or merged into another, which asking for it tells.
+    unlisted: Vec<DocKey>,
+}
+
+/// Whether the server and this app know the same fields of the kind at `at`: only then do its sums say anything.
+fn same_form(theirs: Option<Shapes>, at: usize) -> bool {
+    let ours = list(MIRROR_SHAPES)[at];
+    theirs.is_some_and(|s| s[at] == both(ours, ours))
+}
 
 /// Each kind of catalogue document: how the server's sums and the mirror name it, and its place in
 /// [`crate::mirror::Shapes`].
@@ -61,15 +82,14 @@ impl SyncEngine {
     /// of them is newer) says nothing by its sums and is left out; so is everything with a server that has none.
     pub async fn look_over(&self) -> Result<Suspects, SyncError> {
         let shapes = self.mirror.state().await?.shapes;
-        let ours = list(MIRROR_SHAPES);
         let mut suspects = BTreeSet::new();
         for (kind, held, at) in KINDS {
-            if shapes.is_none_or(|s| s[at] != both(ours[at], ours[at])) {
+            if !same_form(shapes, at) {
                 debug!(%kind, "sync: another form than the server's; not compared");
                 continue;
             }
             match self.compare(kind, held).await {
-                Ok(found) => suspects.extend(found),
+                Ok(found) => suspects.extend(found.read.into_iter().chain(found.unlisted)),
                 // A server from before the sums, or an account without a library.
                 Err(SyncError::Api(f)) if f.is_not_found() || f.is_closed() => break,
                 Err(e) => return Err(e),
@@ -78,7 +98,7 @@ impl SyncEngine {
         Ok(Suspects(suspects))
     }
 
-    async fn compare(&self, kind: SumKind, held: DocKind) -> Result<Vec<DocKey>, SyncError> {
+    async fn compare(&self, kind: SumKind, held: DocKind) -> Result<Differing, SyncError> {
         let mut here: HashMap<String, u32> = HashMap::new();
         let mut last = String::new();
         loop {
@@ -87,13 +107,13 @@ impl SyncEngine {
             last.clone_from(id);
             here.extend(some);
         }
-        let mut suspects = Vec::new();
+        let mut found = Differing::default();
         let mut after = 0;
         loop {
             let page = retrying(|| self.api.sync_sums(kind, after, self.list_page)).await?;
             for there in page.items {
                 if here.remove(&there.id) != Some(there.sum) {
-                    suspects.push(DocKey::parse(held.as_str(), &there.id)?);
+                    found.read.push(DocKey::parse(held.as_str(), &there.id)?);
                 }
             }
             match page.next {
@@ -101,23 +121,68 @@ impl SyncEngine {
                 None => break,
             }
         }
-        // What the server didn't list: gone, or merged into another, which asking for it tells.
         for id in here.into_keys() {
-            suspects.push(DocKey::parse(held.as_str(), &id)?);
+            found.unlisted.push(DocKey::parse(held.as_str(), &id)?);
         }
-        Ok(suspects)
+        Ok(found)
     }
 
-    /// Fetch what a look found again, and the person's own lists with it (they are few, and show songs too).
-    /// Not while a pass runs. Answers how many documents were put right.
-    pub async fn mend(&self, suspects: Suspects) -> Result<u32, SyncError> {
-        let mut batch = self.refetch(&Plan { docs: suspects.0, ..Plan::default() }).await?;
-        let mut lists = BTreeSet::new();
-        for doc in self.fetch_own().await? {
-            // The queue goes to the player and the settings may ask for a new copy: a pass sees to both.
-            if matches!(doc, Doc::Queue(_) | Doc::Settings(_)) {
-                continue;
+    /// Bring the kinds `which` (in the order of [`Shapes`], the first left out) to what the server has now, reading
+    /// only what differs. In place: the library stays whole and usable meanwhile, and broken off it starts over.
+    /// `to`: where the log goes on afterwards, read before this began; `None` leaves the cursor. `false`: this
+    /// server can't say what differs.
+    pub(super) async fn level(
+        &self,
+        which: [bool; 6],
+        now: Place,
+        to: Option<Place>,
+        report: &mut PassReport,
+    ) -> Result<bool, SyncError> {
+        let asked = self.mirror.sent().mark();
+        // Before the catalogue: "show hidden" switched meanwhile is then found by the log, which starts before it.
+        let own = if which[5] { self.fetch_own().await? } else { Vec::new() };
+        let mut docs = BTreeSet::new();
+        for (((sums, held, at), kind), _) in KINDS.into_iter().zip(SnapshotKind::ALL).zip(which).filter(|(_, on)| *on) {
+            let found = match self.compare(sums, held).await {
+                Ok(found) => found,
+                Err(SyncError::Api(f)) if f.is_not_found() => return Ok(false),
+                Err(SyncError::Api(f)) if f.is_closed() => continue,
+                Err(e) => return Err(e),
+            };
+            info!(%sums, differ = found.read.len(), unlisted = found.unlisted.len(), "sync: compared");
+            if !same_form(now.shapes, at) || found.read.len() > COPY_OVER {
+                self.copy_kind(kind, &self.api, self.list_page).await?;
+                report.refetched += u32::try_from(found.read.len()).unwrap_or(u32::MAX);
+                report.library |= !found.read.is_empty();
+            } else {
+                docs.extend(found.read);
             }
+            docs.extend(found.unlisted);
+        }
+        let mut batch = self.refetch(&Plan { docs, ..Plan::default() }).await?;
+        batch.asked = asked;
+        self.add_own(own, &mut batch).await?;
+        report.refetched += batch.len();
+        report.library |= batch.beyond_the_queue();
+        if batch.put.iter().any(|d| matches!(d, Doc::Queue(_))) {
+            report.queue = report.queue.max(QueueNews::Changed);
+        }
+        let mut tx = self.write_batch(&batch).await?;
+        tx.set_shape(now.shape, now.shapes).await?;
+        if let Some(to) = to {
+            tx.set_cursor(to.cursor).await?;
+            tx.set_mark(to.mark).await?;
+            tx.set_checked_at(crate::writes::now().0).await?;
+            report.alerts = true;
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Of the person's lists just read, those that differ, and what they no longer name.
+    async fn add_own(&self, own: Vec<Doc>, batch: &mut Batch) -> Result<(), SyncError> {
+        let mut lists = BTreeSet::new();
+        for doc in own {
             lists.insert(doc.key());
             if self.mirror.differs(&doc).await? {
                 batch.put.push(doc);
@@ -132,7 +197,18 @@ impl SyncEngine {
                 }
             }
         }
-        let mended = u32::try_from(batch.put.len() + batch.gone.len() + batch.moved.len()).unwrap_or(u32::MAX);
+        Ok(())
+    }
+
+    /// Fetch what a look found again, and the person's own lists with it (they are few, and show songs too).
+    /// Not while a pass runs. Answers how many documents were put right.
+    pub async fn mend(&self, suspects: Suspects) -> Result<u32, SyncError> {
+        let mut batch = self.refetch(&Plan { docs: suspects.0, ..Plan::default() }).await?;
+        let mut own = self.fetch_own().await?;
+        // The queue goes to the player and the settings may ask for a new copy: a pass sees to both.
+        own.retain(|doc| !matches!(doc, Doc::Queue(_) | Doc::Settings(_)));
+        self.add_own(own, &mut batch).await?;
+        let mended = batch.len();
         let mut tx = self.write_batch(&batch).await?;
         tx.set_checked_at(crate::writes::now().0).await?;
         tx.commit().await?;

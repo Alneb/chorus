@@ -64,6 +64,7 @@ fun SettingsScreen() {
       Subject("Your listening") {
         Goes("Scrobbling", "Send your listens to ListenBrainz or Last.fm") { nav.go(Screen.Aside(Side.SCROBBLERS)) }
         Goes("Bring in your listens", "From Spotify, Last.fm and others") { nav.go(Screen.Aside(Side.IMPORTS)) }
+        if (model.core.adds()) ToBandcamp()
         Goes("Loved and rated", "Hearts, stars and hidden things, with undo") { nav.go(Screen.Aside(Side.MARKS)) }
       }
       Subject("Account", "${account.user} on ${account.server}") {
@@ -186,7 +187,7 @@ private fun Files() {
 }
 
 /** A page of the server itself: only a signed-in browser may change devices and passwords, never an app. */
-private fun Model.webPage(pages: UriHandler, path: String) {
+internal fun Model.webPage(pages: UriHandler, path: String) {
   val server = core.account()?.server ?: return
   runCatching { pages.openUri("${server.trimEnd('/')}/$path") }.onFailure { said.value = "No browser opened." }
 }

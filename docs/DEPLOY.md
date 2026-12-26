@@ -375,7 +375,7 @@ secret, keep it to yourself with `chmod 600`.
 ### Songs from streaming services
 | Flag | Variable | Default | What it does |
 |---|---|---|---|
-| `--discover` | `CHORUS_DISCOVER` | `true` | Search and play YouTube Music, SoundCloud, Bandcamp and YouTube |
+| `--discover` | `CHORUS_DISCOVER` | `true` | Search and play YouTube Music, Bandcamp, YouTube and SoundCloud |
 | `--discover-pre-resolve` | `CHORUS_DISCOVER_PRE_RESOLVE` | `true` | Get a search's top song ready before it is played |
 | `--ytm-native-search` | `CHORUS_YTM_NATIVE_SEARCH` | `true` | Search YouTube Music without the extractor, which is faster |
 | `--extract-env` | `CHORUS_EXTRACT_ENV` | found by itself | The extractor's Python environment |
@@ -518,7 +518,7 @@ No service is sent your listens unless somebody connects an account for that.
 | Wikimedia (Wikidata, Wikipedia, Commons) | Ids of articles. For an artist without one, the artist's name with up to three album titles | By default |
 | LRCLIB | Artist, title, album and length of songs without lyrics | By default |
 | Genius | Artist and title of songs that are looked at and have no lyrics elsewhere | By default |
-| YouTube Music, SoundCloud, Bandcamp, YouTube | What people search for and play there. When chorus looks for a stream of a song, its title and artist | By default |
+| YouTube Music, Bandcamp, YouTube, SoundCloud | What people search for and play there. When chorus looks for a stream of a song, its title and artist | By default |
 | The Invidious sites you list | The ids of the YouTube videos people play or download through them | When listed, and only while YouTube refuses the server |
 | PyPI | A request for new versions of the extractor | By default |
 | Cover Art Archive | MusicBrainz ids of albums without a cover | By default |

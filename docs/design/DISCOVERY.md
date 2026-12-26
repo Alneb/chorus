@@ -13,8 +13,17 @@ server and its clients. Source code refers to the section numbers, so they stay 
 
 chorus uses no account at any service. <a id="a7"></a>In particular, YouTube Music is asked without one (A7).
 
-<a id="q3"></a>**Order of the services (Q3).** When several services have a song, chorus takes the first of YouTube Music,
-SoundCloud, Bandcamp and YouTube.
+<a id="q3"></a>**Order of the services (Q3).** When several services have a song, chorus takes the first of these.
+
+1. A file of one's own, unless a person's [rule or pin](COPY-RULES.md) says otherwise.
+2. YouTube Music's own song, or Bandcamp's page of the artist. Of the two the one with the better sound plays.
+3. The artist's own channel: called as the artist and nothing else, such as "Kite", "KiteVEVO" or "Kite - Topic". An
+   account at SoundCloud counts as one only when SoundCloud has verified it and it is called as the artist.
+4. Any other video on YouTube.
+5. Anything else at SoundCloud.
+
+**Why SoundCloud is last:** anybody can post a cover or a mashup there under the song's name, and the credits are written by
+who posts it. In 4 and 5 a song is only a guess until a person confirms it ([§10](#uploads-by-others)).
 
 ## 2. Architecture
 
@@ -73,6 +82,7 @@ still starts.
 | Kept in the database | Table |
 |---|---|
 | A stream somebody played or kept, as a copy of a recording | `copy` with `kind = remote`, `provider` and `provider_ref` |
+| Who posted it, and an upload's own title and channel | `copy.poster` (`service`, `artist`, `other`), `posted_as`, `posted_by` |
 | Songs to download | `download` |
 | Look-ups for playlist songs and listens, and their best guesses | `playlist_entry_lookup`, `listen_lookup`, `entry_guess`, `text_guess` |
 | Which artists belong or sound together | `artist_edge` |
@@ -336,7 +346,8 @@ A background job looks for streams of the playlist songs that the library lacks,
 - An artist is also known by the page YouTube Music links, which is the same in every language (`artist_page.rs`). A name
   nobody has here, with a known page, is another name of that artist. A name somebody has stays theirs; two artists with one
   page are judged like others that may be one ([IDENTITY](IDENTITY.md#5-artists-one-entity-many-names)).
-- After an update the kept guesses are judged once more from the rows they came from. No service is asked.
+- After an update the kept guesses are judged once more from the rows they came from. One that may no longer be a guess
+  goes, or gives way to a better row. No service is asked.
 - A pass runs every hour and looks up 12 songs, with 4 minutes between two.
 - A song that wasn't found is tried again after 60 days, or after a day when not every service answered.
 
@@ -388,7 +399,7 @@ too.
 | State | Means |
 |---|---|
 | `waiting` | in the queue |
-| `filed` | the file is in its folder; a scan has still to add it |
+| `filed` | the file is in its folder and joins the library in a moment; where that fails, a scan adds it |
 | `done` | the song has its file |
 | `failed` | with the reason; it can be asked for again |
 
@@ -398,7 +409,9 @@ too.
 - Title, artists, album, date, numbers, genre and cover are written into the file, with the service's address as the
   comment.
 - An existing file is never overwritten.
-- When the queue is empty, one scan adds the files.
+- The file joins the library as soon as it is in its folder, without a scan, and the song people have stays the same one. When
+  the queue is empty, one scan puts the new files' albums together.
+- Whoever asks (a button, a heart with "download what I love", another app) wakes the downloads at once.
 
 **Where files go.** The server settings `download_dir` and `download_pattern` decide. `download_dir` must be inside a library
 directory; unset, it is the first one. The default pattern is:
@@ -492,7 +505,7 @@ below them as they come.
   same song when the title without version words, the first artist and the version agree, and the lengths differ by 6 s or
   2.5 % at most. A concert or another cut stays a row of its own. Albums and artists are compared by name.
 - **Order:** first what the words name exactly, then rows with every word, then the rest, each in the services' own order. A
-  song's page comes before a video of it.
+  song's page comes before a video of it, and SoundCloud last.
 - Songs that only the catalogue knows aren't listed, because nothing can play them.
 
 ## 10. Matching a song to a stream
@@ -518,6 +531,7 @@ of another length or version is another recording and is left out: one ISRC is n
 for a stream that replaces a refused one the services aren't asked a second time; the names count for the rows that came.
 
 A score of 0.92 without a conflict is a sure match and is taken. Anything less is offered to a person, the likeliest first.
+Of several sure rows the first in the [order of the services](#q3) is taken.
 A piece named only by its composer is offered too: when the rows credit the composer beside quite different players, only
 the album or the player's name says which recording is meant.
 
@@ -527,6 +541,31 @@ the album or the player's name says which recording is meant.
 | Owning (`MatchProfile::Own`) | 3 s or 1 %, whichever is larger |
 
 **Why owning is stricter:** a wrong file costs more than a wrong play.
+
+### Uploads by others
+
+A video or an upload is sure only when the artist's own channel posted it. Somebody else's is shown and played as a guess,
+with a "?", and only when all of this holds:
+
+- No own page of the song and no channel of the artist was found.
+- It names the title and the artist, and its length is within the narrower limit above (owning).
+- Its title and channel say nothing that the wanted song doesn't: cover, tribute, karaoke, live, remix, sped up, slowed,
+  nightcore, "vs", mashup, medley, instrumental, acoustic, demo, 8-bit, music box, lesson, backing track, reaction and
+  the like, in several languages (`Thing` in `crates/chorus-domain/src/words.rs`).
+
+It never stands in for a stream that was refused, since nobody would see that it is a guess.
+
+**Uploads that play already.** A background job looks for the official stream of songs that somebody heard, loves or has in
+a playlist and that only an upload of somebody else plays. It starts with uploads that say they are something else, then
+goes by how often a song was played. YouTube Music and Bandcamp are asked, for 12 songs an hour like the other look-ups.
+
+- **Found:** the song plays from it, and the upload is retired. Listens, loves, playlist entries and pins are the song's
+  and stay. When the stream is here as another song, the two become one, unless MusicBrainz knows them as two.
+- **Not found:** the upload stays and the song is asked for again after a week, then after longer times. An upload that says
+  it is something else is retired once both services have answered: the song is silent then.
+- **Left alone:** what a person pinned, linked to a listen or matched to a playlist entry by hand. A retired upload that
+  somebody picks again plays again and is left alone from then on.
+- Each change is in the server's log. A restart goes on where the job was.
 
 `POST /api/discover/find` looks for a listed song this way. It changes nothing and never chooses when it isn't sure.
 
@@ -963,6 +1002,7 @@ can't be had ends with the last such reason.
 | Services, pauses, budget, addresses | `crates/chorus-providers/src/stream/` |
 | The sidecar's supervisor and updates | `crates/chorus-providers/src/extract/`; Python in `extract/src/chorus_extract/` |
 | Search, hits, stream cache | `crates/chorus-services/src/discover/` |
+| Who posted a stream; uploads that give way | `chorus_domain::stream_match` (`poster.rs`); `crates/chorus-services/src/official.rs`, `crates/chorus-store/src/uploads.rs` |
 | Downloads; patterns and formats | `crates/chorus-services/src/downloads.rs`; `chorus_domain::naming`, `chorus_domain::download` |
 | Taste and blending; daily lists; releases | `chorus_domain::recommend`; `crates/chorus-services/src/recommend.rs`, `artists_to_try.rs`, `suggestions.rs`, `releases.rs` |
 | The wanted list | `crates/chorus-services/src/wanted.rs`, `crates/chorus-store/src/wanted.rs` |

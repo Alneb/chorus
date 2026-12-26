@@ -73,7 +73,7 @@
   {@render places(mainPlaces())}
   {#if !offline.away}
     <h2>Your library</h2>
-    {@render places(sidePlaces.library)}
+    {@render places(sidePlaces.library())}
     <!-- As it was left; whoever comes to a page in it finds it open. -->
     <details class="rest" open={prefs.morePlaces}>
       <summary onclick={(e) => { e.preventDefault(); prefs.morePlaces = !prefs.morePlaces; }}><Icon name="more" />More<span class="turn"><Icon name="forth" size={16} /></span></summary>

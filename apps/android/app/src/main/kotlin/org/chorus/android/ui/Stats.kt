@@ -180,12 +180,18 @@ fun StatisticsView() {
 
 @Composable
 internal fun Top(title: String, rows: List<Ranked>, round: Boolean = false, times: String = "play", over: @Composable () -> Unit = {}) {
+  Section(title)
+  over()
+  if (rows.isEmpty()) Text("Nothing yet.", Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft)
+  Ranks(rows, round, times)
+}
+
+/** What was played most, a line each, as long as its share of the first. */
+@Composable
+internal fun Ranks(rows: List<Ranked>, round: Boolean = false, times: String = "play") {
   val model = LocalModel.current
   val nav = LocalNav.current
   val colours = LocalColours.current
-  Section(title)
-  over()
-  if (rows.isEmpty()) Text("Nothing yet.", Modifier.padding(horizontal = GUTTER), color = colours.soft)
   val most = rows.firstOrNull()?.plays?.toFloat() ?: 1f
   for (row in rows) {
     val open = {

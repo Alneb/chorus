@@ -23,13 +23,14 @@ use crate::provider::ProviderRef;
 crate::wire_enum! {
     /// A service chorus streams from (`copy.provider` for remote copies). The order is the
     /// owner's preference when one song is on several (DISCOVERY.md Q3): YouTube Music, then
-    /// SoundCloud, then Bandcamp, then a YouTube video.
+    /// Bandcamp, then a YouTube video, and last SoundCloud, where most of what has a known name is a stranger's
+    /// (owner, 2026-12-26). Who posted a stream counts too ([`crate::stream_match::Poster`]).
     #[derive(PartialOrd, Ord)]
     pub enum ProviderId {
         YtMusic = "ytmusic",
-        SoundCloud = "soundcloud",
         Bandcamp = "bandcamp",
         YouTube = "youtube",
+        SoundCloud = "soundcloud",
     }
 }
 
@@ -698,9 +699,9 @@ mod tests {
     #[test]
     fn provider_names_are_the_schema_check_values() {
         let names: Vec<_> = ProviderId::ALL.iter().map(|p| p.as_str()).collect();
-        assert_eq!(names, ["ytmusic", "soundcloud", "bandcamp", "youtube"]);
+        assert_eq!(names, ["ytmusic", "bandcamp", "youtube", "soundcloud"]);
         // The owner's order (Q3) is the enum order.
-        assert!(ProviderId::YtMusic < ProviderId::SoundCloud && ProviderId::Bandcamp < ProviderId::YouTube);
+        assert!(ProviderId::Bandcamp < ProviderId::YouTube && ProviderId::YouTube < ProviderId::SoundCloud);
     }
 
     #[test]

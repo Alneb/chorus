@@ -9,6 +9,7 @@ use std::time::Duration;
 use chorus_auth::{ServerKey, open_token, sign_token};
 use chorus_domain::id::Isrc;
 use chorus_domain::stream::{RemoteRef, StreamRef, TrackKind};
+use chorus_domain::stream_match::{Aliases, Poster, kind_of, poster_of};
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_domain::title::album_key;
 use chorus_domain::upload::{as_wanted, as_written, of_topic, one_spaced, tidied, unposted};
@@ -59,6 +60,9 @@ struct Claims {
     /// The service marks it as explicit.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     e: bool,
+    /// An upload's own text and channel, where `t` and `a` are the song's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    u: Option<(String, String)>,
     /// Issued at (Unix ms).
     i: i64,
 }
@@ -72,6 +76,7 @@ pub fn sign_hit(key: &ServerKey, h: &RemoteHit, now: UnixMs) -> Option<String> {
 /// song, whichever way round it is written ([`chorus_domain::upload`]).
 pub(crate) fn sign_found(key: &ServerKey, h: &RemoteHit, wanted: Wished<'_>, now: UnixMs) -> Option<String> {
     let mut claims = claims_of(h, &Listing::default(), now)?;
+    claims.u = said(&claims);
     let (title, artists) = names(claims.k, claims.t, claims.a, Some(wanted));
     (claims.t, claims.a, claims.o) = (title, artists, true);
     Some(sign_token(key, PURPOSE, &serde_json::to_vec(&claims).ok()?))
@@ -118,6 +123,7 @@ fn claims_of(h: &RemoteHit, at: &Listing, now: UnixMs) -> Option<Claims> {
         g: h.pages.clone(),
         r: h.isrc.clone(),
         e: h.explicit,
+        u: None,
         i: now.0,
     })
 }
@@ -191,6 +197,20 @@ pub(crate) fn hit_says(key: &ServerKey, id: &str, now: UnixMs) -> Option<StreamS
     // An upload's text is no title.
     let title = (claims.k == TrackKind::Song).then_some(claims.t);
     Some(StreamSays { stream, isrc: claims.r, title, album: claims.l, year: claims.y })
+}
+
+/// What an upload is called at its service, and its channel.
+fn said(claims: &Claims) -> Option<(String, String)> {
+    (claims.k != TrackKind::Song).then(|| (claims.t.clone(), claims.a.first().cloned().unwrap_or_default()))
+}
+
+/// Who put a hit's stream there, for a song by `artists`, and what an upload is called.
+fn posted(claims: &Claims, stream: &StreamRef, artists: &[TagArtist]) -> (Poster, Option<(String, String)>) {
+    let kind = kind_of(stream.provider(), claims.k, !claims.g.is_empty());
+    let said = claims.u.clone().or_else(|| said(claims));
+    let channel: Vec<String> = said.iter().map(|s| s.1.clone()).collect();
+    let artist: String = artists.iter().flat_map(|a| [a.name.as_str(), a.join.as_str()]).collect();
+    (poster_of(kind, &channel, &artist, &Aliases::default()), said)
 }
 
 /// The picture a hit came with.
@@ -274,6 +294,7 @@ impl Discover {
         }
         let pages = artist_pages(key, hit, now)?;
         let says = hit_says(key, hit, now);
+        let (poster, said) = posted(&claims(key, hit, now)?, &new.stream, &new.artists);
         let done = crate::services::write(store, async |tx| {
             // Before, so that an artist known by another name is found; after, for one who is new.
             tx.know_artist_pages(&pages).await?;
@@ -282,6 +303,8 @@ impl Discover {
                 None => tx.materialise_stream(&new).await?,
             };
             tx.know_artist_pages(&pages).await?;
+            let said = said.as_ref().map(|(title, channel)| (title.as_str(), channel.as_str()));
+            tx.keep_poster(&new.stream, poster, said).await?;
             if let Some(says) = &says {
                 tx.keep_stream_says(says).await?;
             }

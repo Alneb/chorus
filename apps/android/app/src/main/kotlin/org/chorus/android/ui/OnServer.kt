@@ -1,7 +1,6 @@
 package org.chorus.android.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -56,7 +55,10 @@ fun OnServer() {
       item("summary") { Text(summary(f, waiting, failed), Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft) }
       item("upload") { Uploading() }
       item("holes") {
-        Box(Modifier.padding(horizontal = GUTTER)) { Goes("Missing songs", "What the albums here lack") { nav.go(Screen.Aside(Side.HOLES)) } }
+        Column(Modifier.padding(horizontal = GUTTER)) {
+          Goes("Missing songs", "What the albums here lack") { nav.go(Screen.Aside(Side.HOLES)) }
+          ToBandcamp()
+        }
       }
       if (f.readOnly) item("read only") {
         Soft("The server can’t write to its music folders. An admin changes that on the web.")

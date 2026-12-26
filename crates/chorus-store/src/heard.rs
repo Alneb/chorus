@@ -1,8 +1,11 @@
 //! Recently and most played albums and songs [G-116]: the user's listens, through the links that
 //! say which recording a text is. What all of them add up to is `listen_stats.rs`.
 
+use std::collections::HashMap;
+
 use chorus_domain::id::{ArtistId, RecordingId, UserId};
 use chorus_domain::time::UnixMs;
+use sqlx::AssertSqlSafe;
 
 use crate::browse::{id_list, u32_of};
 use crate::{AlbumRow, ArtistRow, Result, Store, TrackRow};
@@ -62,6 +65,15 @@ pub struct Forgotten {
     pub plays: u32,
     pub last: UnixMs,
 }
+
+/// The track a heard song (`h.rec`) is shown as: on what the library has, an album before a single, the oldest first.
+const SHOWN_ON: &str = "SELECT t.id FROM track t JOIN release r ON r.id = t.release_id
+        JOIN release_group g ON g.id = r.release_group_id
+        WHERE t.recording_id = h.rec AND r.hidden = 0
+        ORDER BY r.owned DESC, g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id LIMIT 1";
+
+/// Of more than this many the newest listens alone aren't asked.
+const MOST_LATEST: i64 = 500;
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct Counted {
@@ -245,41 +257,98 @@ impl Store {
         Ok(joined(&counted, rows, |t| t.id.raw()))
     }
 
-    /// Plays per release (`albums`) or per track. Counted per text first, from an index alone: the joins
-    /// then run once a text, not once a listen (0.28 s became 0.11 s with 106,000 of them, 2026-12-16).
+    /// Plays per release (`albums`) or per track.
     async fn counted(&self, user: UserId, albums: bool, q: HeardQuery) -> Result<Vec<Counted>> {
-        if q.order == HeardOrder::Skipped {
-            return self.skipped(user, albums, q).await;
+        match q.order {
+            HeardOrder::Skipped => return self.skipped(user, albums, q).await,
+            HeardOrder::Recent => {
+                if let Some(latest) = self.latest(user, albums, q).await? {
+                    return Ok(latest);
+                }
+            }
+            HeardOrder::Most => {}
         }
-        let (user, most) = (user.raw(), q.order == HeardOrder::Most);
-        let (limit, offset) = (i64::from(q.limit), i64::from(q.offset));
-        Ok(sqlx::query_as!(
-            Counted,
-            r#"WITH keyed AS MATERIALIZED (
+        self.counted_all(user, albums, q).await
+    }
+
+    /// The things played last, read from the newest listens alone: all of somebody's took 0.2 s for the six albums a
+    /// home screen begins with, and seconds on a busy server (2026-12-25). `None`: too few things are in those.
+    async fn latest(&self, user: UserId, albums: bool, q: HeardQuery) -> Result<Option<Vec<Counted>>> {
+        let wanted = i64::from(q.limit) + i64::from(q.offset);
+        if wanted > MOST_LATEST {
+            return Ok(None);
+        }
+        let from: Option<i64> = sqlx::query_scalar(
+            "SELECT listened_at FROM listen WHERE user_id = ?1 AND listened_at >= ?2 AND listened_at <= ?3
+             ORDER BY listened_at DESC LIMIT 1 OFFSET ?4",
+        )
+        .bind(user.raw())
+        .bind(q.since.0)
+        .bind(q.until.0)
+        .bind(500 + 20 * wanted)
+        .fetch_optional(self.reader())
+        .await?;
+        // There are no more than that: counting them all is as quick.
+        let Some(from) = from else { return Ok(None) };
+        let mut found = self.counted_all(user, albums, HeardQuery { since: UnixMs(from), ..q }).await?;
+        if found.len() < q.limit as usize {
+            return Ok(None);
+        }
+        let which = if albums { "release_id" } else { "id" };
+        // From the few songs to their listens; SQLite would begin at the listens.
+        let plays: Vec<(i64, i64)> = sqlx::query_as(AssertSqlSafe(format!(
+            "WITH near AS MATERIALIZED (
+                   SELECT DISTINCT recording_id AS rec FROM track WHERE {which} IN (SELECT value FROM json_each(?2))),
+               heard AS MATERIALIZED (
+                   SELECT n.rec, count(*) AS plays
+                   FROM near n CROSS JOIN listen_link k ON k.recording_id = n.rec AND k.user_id = ?1
+                   CROSS JOIN listen l ON l.user_id = ?1 AND l.messy_key = k.messy_key
+                   WHERE l.listened_at >= ?3 AND l.listened_at <= ?4 GROUP BY n.rec),
+               placed AS MATERIALIZED (SELECT ({SHOWN_ON}) AS track, h.plays FROM heard h)
+               SELECT t.{which}, sum(p.plays) FROM placed p JOIN track t ON t.id = p.track GROUP BY 1"
+        )))
+        .bind(user.raw())
+        .bind(id_list(&ids(&found))?)
+        .bind(q.since.0)
+        .bind(q.until.0)
+        .fetch_all(self.reader())
+        .await?;
+        let plays: HashMap<i64, i64> = plays.into_iter().collect();
+        for one in &mut found {
+            one.plays = plays.get(&one.id).copied().unwrap_or(one.plays);
+        }
+        Ok(Some(found))
+    }
+
+    /// Counted per text first, from an index alone: the joins then run once a text, not once a listen (0.28 s became
+    /// 0.11 s with 106,000 of them, 2026-12-16).
+    async fn counted_all(&self, user: UserId, albums: bool, q: HeardQuery) -> Result<Vec<Counted>> {
+        // Of a stretch of time its listens are found by when they were. Of all time, they are read text by text from
+        // the index that has them in that order (the `+` hides the time from SQLite): 0.18 s became 0.11 s.
+        let by_text = if q.since.0 <= 0 { "+" } else { "" };
+        let which = if albums { "release_id" } else { "id" };
+        Ok(sqlx::query_as(AssertSqlSafe(format!(
+            "WITH keyed AS MATERIALIZED (
                    SELECT messy_key, count(*) AS plays, max(listened_at) AS last
-                   FROM listen WHERE user_id = ?1 AND listened_at >= ?2 AND listened_at <= ?8 GROUP BY messy_key),
+                   FROM listen WHERE user_id = ?1 AND {by_text}listened_at >= ?2 AND {by_text}listened_at <= ?3
+                   GROUP BY messy_key),
                heard AS MATERIALIZED (
                    SELECT k.recording_id AS rec, sum(l.plays) AS plays, max(l.last) AS last
                    FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key
                    JOIN recording c ON c.id = k.recording_id AND c.hidden = 0
-                   WHERE ?7 IS NULL OR c.owned = ?7 GROUP BY k.recording_id),
-               placed AS MATERIALIZED (
-                   SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id JOIN release_group g ON g.id = r.release_group_id
-                           WHERE t.recording_id = h.rec AND r.hidden = 0
-                           ORDER BY r.owned DESC, g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id LIMIT 1) AS track, h.plays, h.last
-                   FROM heard h)
-               SELECT CASE WHEN ?3 THEN t.release_id ELSE t.id END AS "id!: i64", sum(p.plays) AS "plays!: i64", max(p.last) AS "last!: i64"
+                   WHERE ?4 IS NULL OR c.owned = ?4 GROUP BY k.recording_id),
+               placed AS MATERIALIZED (SELECT ({SHOWN_ON}) AS track, h.plays, h.last FROM heard h)
+               SELECT t.{which} AS id, sum(p.plays) AS plays, max(p.last) AS last
                FROM placed p JOIN track t ON t.id = p.track
-               GROUP BY 1 ORDER BY CASE WHEN ?4 THEN sum(p.plays) END DESC, max(p.last) DESC, 1 LIMIT ?5 OFFSET ?6"#,
-            user,
-            q.since.0,
-            albums,
-            most,
-            limit,
-            offset,
-            q.owned,
-            q.until.0
-        )
+               GROUP BY 1 ORDER BY CASE WHEN ?5 THEN sum(p.plays) END DESC, max(p.last) DESC, 1 LIMIT ?6 OFFSET ?7"
+        )))
+        .bind(user.raw())
+        .bind(q.since.0)
+        .bind(q.until.0)
+        .bind(q.owned)
+        .bind(q.order == HeardOrder::Most)
+        .bind(i64::from(q.limit))
+        .bind(i64::from(q.offset))
         .fetch_all(self.reader())
         .await?)
     }
@@ -442,5 +511,59 @@ mod tests {
         assert_eq!((albums[0].plays, albums[0].last), (3, UnixMs(1_700_000_000_000 + 100 * DAY)));
         let counts = store.album_play_counts(&store.play_counts(user).await.unwrap()).await.unwrap();
         assert_eq!(counts.get(&albums[0].item.id.raw()), Some(&(3, albums[0].last)), "added up from its songs");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+    use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
+
+    use super::*;
+    use crate::testutil::{add_file, file, scrobbler, store};
+
+    /// The things played last are read from the newest listens, and say what all of them say.
+    #[tokio::test]
+    async fn the_newest_listens_name_the_same_as_all_of_them() {
+        let (store, _dir) = store().await;
+        let mut songs = Vec::new();
+        for i in 0..14 {
+            let mut f = file(&format!("Sync/{i}.opus"), &format!("Song {i}"), 1, Codec::Opus);
+            f.tags.album = format!("Album {}", i / 2);
+            songs.push(add_file(&store, &f).await.0);
+        }
+        let mut tx = store.write().await.unwrap();
+        let (user, client) = scrobbler(&mut tx).await;
+        for n in 0..900_i64 {
+            // The last songs were only heard long ago.
+            let i = usize::try_from(n * 7 % if n < 100 { 14 } else { 11 }).unwrap();
+            let l = NewListen {
+                user,
+                at: UnixMs(1_700_000_000_000 + n * 60_000),
+                text: ListenText::new("Burial", &format!("Song {i}"), None).unwrap(),
+                origin: ListenOrigin::External { client },
+                recording: Some(songs[i]),
+            };
+            tx.insert_listen(&l, None, None).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+
+        let all = |limit, offset| HeardQuery {
+            order: HeardOrder::Recent,
+            since: UnixMs(0),
+            until: UnixMs(i64::MAX),
+            owned: None,
+            limit,
+            offset,
+        };
+        let told = |c: &[Counted]| c.iter().map(|c| (c.id, c.plays, c.last)).collect::<Vec<_>>();
+        for albums in [true, false] {
+            for q in [all(3, 0), all(2, 1), HeardQuery { owned: Some(true), ..all(3, 0) }] {
+                let latest = store.latest(user, albums, q).await.unwrap().expect("there are enough of them");
+                assert_eq!(told(&latest), told(&store.counted_all(user, albums, q).await.unwrap()), "{q:?}");
+            }
+        }
+        assert!(store.latest(user, false, all(13, 0)).await.unwrap().is_none(), "too few in the newest");
+        assert_eq!(store.heard_songs(user, all(14, 0)).await.unwrap().len(), 14);
     }
 }

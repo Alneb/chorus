@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,15 +23,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uniffi.chorus.About
+import uniffi.chorus.Cards
 import uniffi.chorus.Far
-import uniffi.chorus.Listed
 import uniffi.chorus.To
 import uniffi.chorus.Trouble
 
@@ -92,15 +90,15 @@ private fun Coming(screen: Screen.Far) {
 private fun Opened(screen: Screen.Far, page: Far, list: LazyListState, changed: () -> Unit) {
   val model = LocalModel.current
   val playing = playingSong()
-  var all by rememberSaveable { mutableStateOf(false) }
   // Asked once the page is answered: by its albums the server tells an artist from a namesake.
   val about = asked<About?>(screen, null, "about ${screen.text()}") { model.core.aboutFar(page.at, screen.album) }
-  // An artist's songs take longer than the albums; `null`: not told yet.
-  var silent by remember(screen) { mutableStateOf<String?>(null) }
-  val known = if (screen.album) null else asked<List<Listed>?>(screen, null, "songs ${screen.text()}", { silent = it }) { model.core.farSongs(screen.at) }
-  val far = if (screen.album) page else page.copy(songs = known.orEmpty())
+  // An artist's songs take longer than the albums.
+  val known = if (screen.album) null else rememberPopular(screen.at) { model.core.farSongs(screen.at) }
+  val far = if (known == null) page else page.copy(songs = known.songs.orEmpty())
+  val songs = known?.let { rememberArtistSongs(screen, it, emptyList(), 0) }
+  val records = rememberDiscography(null, null, page.albums)
   BoxWithConstraints(Modifier.fillMaxSize()) {
-    val (_, tile) = tiles(maxWidth)
+    val (columns, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 20.dp)) {
       item("head") { Head(screen, far, changed) }
       if (screen.album) {
@@ -109,18 +107,13 @@ private fun Opened(screen: Screen.Far, page: Far, list: LazyListState, changed: 
           ListedLine(s, playing, number = true, under = if (s.artist == by) "" else s.artist) { model.playListed(far.songs, i, false) }
         }
       } else {
-        val why = silent
-        if (known == null && why != null) item("silent") { Soft(why) }
-        else if (known == null) item("coming") { Asking(true, "Looking up their songs", Modifier.padding(GUTTER, 8.dp)) }
-        popular(far.songs, all, playing, { all = true }) { model.playListed(far.songs, it, false) }
+        if (songs != null) artistSongs(far.title, songs, playing, model) { }
+        discography(records, far.title, columns, tile)
       }
-      if (!screen.album && known?.isEmpty() == true && far.shelves.isEmpty()) item("nothing") {
-        Soft("Nobody has songs or albums of theirs right now.")
-      }
-      items(far.shelves, { "shelf ${it.title}" }) { CardShelf(it, tile) }
-      if (!screen.album) item("concerts") { Concerts(page.title) }
-      about?.let { item("about") { AboutIt(it, (far.by.map { w -> w.name } + far.title).joinToString(" ")) } }
       if (far.foot != "") item("foot") { Text(far.foot, Modifier.padding(GUTTER), style = Type.small, color = LocalColours.current.soft) }
+      if (far.near.isNotEmpty()) item("near") { CardShelf(Cards("Near artists you have", far.near, true), tile) }
+      about?.ties?.takeIf { it.isNotEmpty() }?.let { item("ties") { Ties(it) } }
+      about?.let { item("about") { AboutIt(it, (far.by.map { w -> w.name } + far.title).joinToString(" ")) } }
     }
   }
 }
@@ -132,13 +125,8 @@ private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
   val nav = LocalNav.current
   val menus = LocalMenus.current
   fun more() = menus.open(
-    if (screen.album) far.title else "Popular songs of ${far.title}", far.by.joinToString(", ") { it.name }, far.cover,
-    listOf(
-      Choice(Glyph.QUEUE, "Play next", group = Group.QUICK) { model.placeAll(far.songs) { model.enqueue(it, true, far.title) } },
-      Choice(Glyph.LIST, "Add to queue", group = Group.QUICK) { model.placeAll(far.songs) { model.enqueue(it, false, far.title) } },
-      Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { model.placeAll(far.songs) { menus.ask(Question.Which(far.title, it)) } },
-      wantChoice(if (screen.album) To.Album(far.at) else To.Artist(far.at), far.title, !screen.album, model),
-    ),
+    far.title, if (screen.album) far.by.joinToString(", ") { it.name } else "Their popular songs", far.cover,
+    farChoices(if (screen.album) To.Album(far.at) else To.Artist(far.at), far.title, model, menus, far.songs.takeIf { it.isNotEmpty() }),
   )
   Tinted(far.cover, Modifier.fillMaxWidth()) {
     val colours = LocalColours.current
@@ -150,12 +138,12 @@ private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
       }
       Text(far.facts, color = colours.soft)
       far.saved?.let { Text(it, style = Type.small, color = colours.soft) }
-      if (far.songs.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+      if (far.songs.isNotEmpty() || !screen.album) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         if (screen.album && far.saved == null) Press(Glyph.HEART, "Save to your library", { model.save(far, changed) }, Modifier.offset(x = (-12).dp))
         Press(Glyph.MORE, "More about ${far.title}", ::more, Modifier.offset(x = (-12).dp))
         Spacer(Modifier.weight(1f))
-        Press(Glyph.SHUFFLE, "Shuffle", { model.playListed(far.songs, null, true) })
-        RoundPlay(54.dp, false, { model.playListed(far.songs, null, false) })
+        Press(Glyph.SHUFFLE, "Shuffle", { model.playListed(far.songs, null, true) }, enabled = far.songs.isNotEmpty())
+        RoundPlay(54.dp, false, { model.playListed(far.songs, null, false) }, enabled = far.songs.isNotEmpty())
       }
     }
   }

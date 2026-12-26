@@ -13,7 +13,7 @@
 use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::Playlist;
 use chorus_domain::id::{Id, PlaylistFolderId, PlaylistId, PlaylistUid, RecordingId, Uid, UserId};
-use chorus_domain::playlist::{Access, Generator, PlaylistKind};
+use chorus_domain::playlist::{Access, Generator, PlaylistKind, made_by_its_name};
 use chorus_domain::time::UnixMs;
 
 use crate::browse::{u32_of, uid_of};
@@ -59,6 +59,19 @@ pub(crate) fn name_ok(name: &str) -> Result<&str> {
         return Err(StoreError::Refused(format!("a playlist or folder name can't be empty or hold '/': {name:?}")));
     }
     Ok(n)
+}
+
+/// When a playlist was made, and when a song was last added to it. The day it was imported is neither, where its
+/// oldest song or its name knows better.
+fn dated(kind: &str, name: &str, created: i64, added: Option<(i64, i64)>) -> (UnixMs, Option<UnixMs>) {
+    let made = UnixMs(added.map_or(created, |(first, _)| first.min(created)));
+    let last = added.map(|(_, last)| UnixMs(last));
+    let theirs = kind == PlaylistKind::External.as_str();
+    match made_by_its_name(name).filter(|at| theirs && *at < made) {
+        // Its songs came with it, all at once.
+        Some(at) => (at, if added.is_some_and(|(first, last)| first == last) { Some(at) } else { last }),
+        None => (made, last),
+    }
 }
 
 impl Store {
@@ -110,6 +123,7 @@ impl Store {
         rows.into_iter()
             .map(|r| {
                 let access = access_of(user, r.owner_id, r.role.as_deref())?.unwrap_or(Access::Viewer);
+                let (made, last_added) = dated(&r.kind, &r.name, r.created_at, r.first_added.zip(r.last_added));
                 Ok(PlaylistRow {
                     id: Id::from_raw(r.id),
                     uid: uid_of("playlist", r.uuid)?,
@@ -126,9 +140,9 @@ impl Store {
                     entries: u32_of(r.entries),
                     unresolved: u32_of(r.unresolved),
                     revision: u64::try_from(r.revision).unwrap_or(0),
-                    created_at: UnixMs(r.first_added.map_or(r.created_at, |f| f.min(r.created_at))),
+                    created_at: made,
                     updated_at: UnixMs(r.updated_at),
-                    last_added_at: r.last_added.map(UnixMs),
+                    last_added_at: last_added,
                 })
             })
             .collect()

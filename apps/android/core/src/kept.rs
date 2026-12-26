@@ -108,6 +108,19 @@ fn shown(shelf: &Shelf, v: &OfflineView) -> Downloads {
             size: size_label(k.bytes),
         }
     };
+    // Asked for a moment ago: the downloads look at the library first, which takes them seconds.
+    let new = shelf.pins.iter().filter(|p| !v.kept.iter().any(|k| k.pin == **p)).map(|pin| {
+        let place = shelf::pinned(*pin);
+        let weight = shelf.weigh(std::slice::from_ref(&place));
+        KeptHere {
+            covers: shelf.playing(&place).map(|p| shelf.covers(&p.tracks)).unwrap_or_default(),
+            place,
+            title: pin.title(&shelf.library),
+            songs: weight.songs,
+            here: weight.songs - weight.to_phone,
+            size: size_label(0),
+        }
+    });
     let failed = |(track, why): &(_, String)| Failed {
         title: shelf.song(*track).map_or_else(|| "A song".to_owned(), |s| s.title),
         why: why.clone(),
@@ -117,7 +130,7 @@ fn shown(shelf: &Shelf, v: &OfflineView) -> Downloads {
     Downloads {
         line: v.line(),
         songs: count(v.files),
-        kept: v.kept.iter().map(one).collect(),
+        kept: v.kept.iter().map(one).chain(new).collect(),
         loved: shelf.pins.contains(&Pin::Loved),
         loose: size_label(v.loose_bytes),
         smart: settings.smart,
@@ -127,6 +140,19 @@ fn shown(shelf: &Shelf, v: &OfflineView) -> Downloads {
         quality: count(OPUS.iter().position(|q| *q == settings.quality).unwrap_or(0)),
         failed: v.failed.iter().map(failed).collect(),
         problem: v.problem.clone(),
+    }
+}
+
+/// What a press on "keep" comes to when no song has to come for it: nothing would be seen to happen. `None`: some have.
+pub fn at_once(shelf: &Shelf, pin: Pin) -> Option<String> {
+    let place = shelf::pinned(pin);
+    let weight = shelf.weigh(std::slice::from_ref(&place));
+    match (weight.songs, weight.to_phone, pin) {
+        (0, _, Pin::Loved) => Some("You love no song yet. Each one you love from now on is kept.".to_owned()),
+        (0, ..) => Some("There is no song in it yet. Those that come are kept.".to_owned()),
+        (1, 0, _) => Some("It is on this phone already, and stays.".to_owned()),
+        (n, 0, _) => Some(format!("All {n} songs are on this phone already, and stay.")),
+        _ => None,
     }
 }
 
@@ -145,6 +171,24 @@ mod tests {
         assert!(loved(&shelf));
         shelf.pin(&[Pin::Loved], false);
         assert!(!loved(&shelf));
+    }
+
+    /// The page said "Nothing you chose yet" under a switch that was on, until the downloads had read the library.
+    #[test]
+    fn what_was_just_asked_for_is_listed_and_counted_at_once() {
+        let mut shelf = crate::shelf::tests::shelf();
+        shelf.pin(&[Pin::Loved], true);
+        let d = shown(&shelf, &OfflineView::default());
+        assert_eq!((d.kept.len(), d.kept[0].title.as_str()), (1, "Loved songs"));
+        assert_eq!((d.kept[0].songs, d.kept[0].here), (1, 0));
+        assert_eq!(at_once(&shelf, Pin::Loved), None, "a song has to come");
+        let looked = vec![Kept { pin: Pin::Loved, title: "Loved songs".into(), songs: 1, here: 1, bytes: 4_000_000 }];
+        assert_eq!(shown(&shelf, &OfflineView { kept: looked, ..OfflineView::default() }).kept.len(), 1, "once");
+
+        let here: std::collections::HashSet<_> = shelf.songs_of(&[Place::Loved]).into_iter().collect();
+        shelf.here = Arc::new(here);
+        assert!(at_once(&shelf, Pin::Loved).unwrap().contains("already"));
+        assert!(at_once(&Shelf::default(), Pin::Loved).unwrap().contains("no song yet"));
     }
 
     #[test]

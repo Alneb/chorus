@@ -191,7 +191,7 @@ pub(crate) async fn recording_candidates(
         linked.entry(id).or_default().push(mbid);
     }
     let mut named = credited(&mut *conn, only.as_deref()).await?;
-    let misplaced = misplaced(&mut *conn).await?;
+    let misplaced = misplaced(&mut *conn, only.as_deref()).await?;
     let rows = sqlx::query!(
             r#"SELECT r.id AS "id!: i64", r.uuid AS "uuid!: String", r.duration_ms,
                       (SELECT text FROM recording_alias a WHERE a.recording_id = r.id AND a.is_primary = 1) AS "title?: String",

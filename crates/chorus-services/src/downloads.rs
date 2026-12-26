@@ -5,13 +5,14 @@
 //! container without re-encoding (or re-encoded when the chosen [`DownloadFormat`] asks for
 //! another kind), tagged, and moved to where the server's download settings put it: the folder
 //! `download_dir` (inside a library directory) and the name pattern `download_pattern`
-//! ([`chorus_domain::naming`]). When nothing is left to fetch a scan adds the files, which finds the
-//! song they are by what their tags say. The [`Board`] tells which song is being fetched and how far
+//! ([`chorus_domain::naming`]), and joins the library at once (`arrival`). When nothing is left to fetch one scan
+//! puts the new files' albums together. The [`Board`] tells which song is being fetched and how far
 //! it is, and stops it when it is cancelled. Who shows any of it is told when it changes
 //! ([`Downloads::changes`], [`Board::subscribe`]).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
@@ -19,16 +20,12 @@ use chorus_domain::asset::Service;
 use chorus_domain::download::{DownloadFormat, Kind, Making, source_folder};
 use chorus_domain::entity::{Recording, Release};
 use chorus_domain::id::{Id, LibraryId, UserId};
-use chorus_domain::identity::Evidence;
 use chorus_domain::naming::Placed;
 use chorus_domain::settings::ServerSettings;
 use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::StreamError;
-use chorus_store::{
-    Actor, Decision, Download, DownloadFacts, DownloadRow, DownloadState, Filed, FiledAt, LibraryDirRow, MergeKind,
-    PlaySource, Store, TrackRow,
-};
+use chorus_store::{Download, DownloadFacts, DownloadRow, DownloadState, FiledAt, PlaySource, Store, TrackRow};
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFile, TaggedFileExt};
 use lofty::picture::{MimeType, Picture, PictureType};
@@ -47,9 +44,11 @@ use crate::metadata::Metadata;
 use crate::scans::Scans;
 use crate::transcode::{Source, Transcoder};
 
+mod arrival;
 pub(crate) mod filing;
 mod plainly;
 mod shared;
+pub(crate) use arrival::Looked;
 pub use filing::{Folder, NoFolder, folder};
 use filing::{Made, put_off, settle};
 pub(crate) use filing::{named, place};
@@ -62,9 +61,6 @@ const AGAIN_MS: i64 = 10 * 60 * 1000;
 const LISTED: u32 = 500;
 /// Free on the music disk before a song is fetched: no song's file is as large.
 const ROOM: u64 = 200 * 1024 * 1024;
-/// A file a scan was to add is looked for again after this long, this often: the scan was stopped, say.
-const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(60 * 60);
-const LOOKS: u8 = 3;
 /// A download waits this long for a song's number on its album.
 const NUMBER_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 /// A file may be this much shorter or longer than the song is said to be.
@@ -130,8 +126,8 @@ enum Watch {
     Nothing,
     /// Fetched whole into the stream cache.
     Stream(StreamRef),
-    /// Written by ffmpeg.
-    File(PathBuf),
+    /// Written here, with its size when it is known.
+    File(PathBuf, Option<u64>),
 }
 
 #[derive(Debug, Clone)]
@@ -252,7 +248,7 @@ impl Board {
         let (bytes, total) = match &now.watch {
             Watch::Nothing => (0, None),
             Watch::Stream(s) => cache.and_then(|c| c.fetched(s)).map_or((0, None), |(w, t)| (w, Some(t))),
-            Watch::File(p) => (std::fs::metadata(p).map_or(0, |m| m.len()), None),
+            Watch::File(p, whole) => (size_of(p).unwrap_or(0), *whole),
         };
         let elapsed_ms = u64::try_from(now.began.elapsed().as_millis()).unwrap_or(u64::MAX);
         Some(Progress { song: now.song, step: now.step, bytes, total, started: now.started, elapsed_ms })
@@ -303,35 +299,13 @@ struct Ready {
     stream: Option<StreamRef>,
 }
 
+fn size_of(file: &Path) -> Option<u64> {
+    std::fs::metadata(file).ok().map(|m| m.len())
+}
+
 /// What a provider sends, by what it says; AAC when it doesn't say (the HLS streams).
 fn kind_of(said: Option<&str>) -> Kind {
     said.and_then(Kind::of_stream).unwrap_or(Kind::Aac)
-}
-
-/// Whether a filed song's file is gone while its library directory is there (not unmounted).
-fn is_gone(dirs: &[LibraryDirRow], filed: &Filed) -> bool {
-    let file = Path::new(&filed.path);
-    matches!(file.try_exists(), Ok(false))
-        && dirs.iter().any(|d| file.starts_with(&d.path) && Path::new(&d.path).is_dir())
-}
-
-/// The scans asked for since a file was last written: when the last was, and how many.
-#[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct Looked {
-    last: Option<Instant>,
-    times: u8,
-}
-
-impl Looked {
-    /// A scan was started for them at `now`.
-    pub(crate) const fn once_more(self, now: Instant) -> Self {
-        Self { last: Some(now), times: self.times.saturating_add(1) }
-    }
-
-    /// Whether files that wait for a scan need another.
-    pub(crate) fn is_due(&self, now: Instant) -> bool {
-        self.last.is_none_or(|l| self.times < LOOKS && now.saturating_duration_since(l) >= LOOK_AGAIN)
-    }
 }
 
 /// What fetches them (`chorusd`'s sweep, woken by [`Discover::downloads_wake`]).
@@ -345,12 +319,14 @@ pub struct Fetcher {
     /// Knows the number of a song that came without one.
     metadata: Option<Metadata>,
     looked: Arc<Mutex<Looked>>,
+    /// Files joined the library since the last scan: their albums may be two yet.
+    untidy: Arc<AtomicBool>,
 }
 
 impl Fetcher {
     pub fn new(store: Store, discover: Discover, transcoder: Transcoder, art: ArtCache, scans: Scans) -> Self {
         // A stopped server may have left files no scan has seen.
-        Self { store, discover, transcoder, art, scans, metadata: None, looked: Arc::default() }
+        Self { store, discover, transcoder, art, scans, metadata: None, looked: Arc::default(), untidy: Arc::default() }
     }
 
     /// Songs without a number get it from their album's list before their file is named and tagged.
@@ -432,7 +408,7 @@ impl Fetcher {
         .await;
         if matches!(kept, Ok(true)) {
             info!(stage = "download", file = %at.path, service = ?at.service, "song filed in the library");
-            *self.looked() = Looked::default();
+            self.arrived(song, at).await;
         } else if self.store.knows_file(at.dir, &at.file).await? {
             // It was there before this download, which found it: not ours to remove.
             info!(stage = "download", file = %at.path, "its song is not waited for any more: its file was here already");
@@ -461,74 +437,6 @@ impl Fetcher {
         tx.download_failed(next.recording, &why.to_string(), at).await?;
         tx.commit().await?;
         Ok(())
-    }
-
-    /// Have the filed songs of every library scanned.
-    async fn take_in(&self) -> crate::error::Result<()> {
-        if !self.store.has_libraries() {
-            return self.take_in_here().await;
-        }
-        for library in self.store.libraries().await? {
-            chorus_store::within(self.store.work_of(library.id), self.take_in_here()).await?;
-        }
-        Ok(())
-    }
-
-    /// Have the filed songs scanned. A file the scan took for another song is joined with the one it
-    /// was made from: it is the same audio, whatever the names look like.
-    async fn take_in_here(&self) -> crate::error::Result<()> {
-        let filed = self.store.filed_downloads().await?;
-        if filed.is_empty() {
-            return Ok(());
-        }
-        let dirs = self.store.library_dirs().await?;
-        let (found, waiting): (Vec<_>, Vec<_>) = filed.into_iter().partition(|f| f.found.is_some());
-        let (gone, waiting): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|f| is_gone(&dirs, f));
-        let due = !waiting.is_empty() && self.looked().is_due(Instant::now());
-        if due && self.scans.start().is_ok() {
-            let mut looked = self.looked();
-            *looked = looked.once_more(Instant::now());
-        }
-        for f in gone {
-            warn!(stage = "download", file = %f.path, "a downloaded file is gone before a scan saw it");
-            let mut tx = self.store.write().await?;
-            tx.download_failed(f.song, "its file was moved or deleted before a scan saw it", None).await?;
-            tx.commit().await?;
-        }
-        // A song joined with another here is that other one for the rest of the list.
-        let mut joined: HashMap<Id<Recording>, Id<Recording>> = HashMap::new();
-        for f in found {
-            let song = now_in(&joined, f.song);
-            let other = f.found.map(|file| now_in(&joined, file)).filter(|file| *file != song);
-            // One that can't be joined must not keep the others out.
-            match self.come_in(song, other).await {
-                Ok(()) => joined.extend(other.map(|file| (song, file))),
-                Err(e) => warn!(stage = "download", file = %f.path, "can't join its song yet: {e}"),
-            }
-        }
-        Ok(())
-    }
-
-    /// The library has the file of `song`; `file`: the other song a scan made of it.
-    async fn come_in(&self, song: Id<Recording>, file: Option<Id<Recording>>) -> crate::error::Result<()> {
-        let mut tx = self.store.write().await?;
-        tx.download_done(song).await?;
-        if let Some(file) = file {
-            let why = Decision {
-                actor: Actor::Auto,
-                evidence: vec![Evidence::Download],
-                confidence: Some(1.0),
-                scorer: None,
-                features: None,
-            };
-            tx.merge(MergeKind::Recording, song.raw(), file.raw(), &why).await?;
-        }
-        tx.commit().await?;
-        Ok(())
-    }
-
-    fn looked(&self) -> MutexGuard<'_, Looked> {
-        self.looked.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The song's audio, made and ready to be filed.
@@ -651,7 +559,8 @@ impl Fetcher {
             audio.keep().await.map_err(later)?
         };
         if let Some(k) = kept {
-            return self.make(Source::File(&k.path), kind_of(Some(k.content_type)), folder, name, format).await;
+            let (kind, whole) = (kind_of(Some(k.content_type)), size_of(&k.path));
+            return self.make(Source::File(&k.path), whole, kind, folder, name, format).await;
         }
         // Not kept (no stream cache, or a stream in pieces): ffmpeg reads the provider.
         let audio = self.discover.audio(stream).await.map_err(unanswered)?;
@@ -661,16 +570,18 @@ impl Fetcher {
         if r.mirror.is_some() {
             // Only chorus's own client keeps to public addresses.
             let whole = Part(folder.join(format!(".{name}.whole.part")));
+            board.step(Step::Fetching, Watch::File(whole.0.clone(), r.size));
             save(audio, &whole.0).await?;
-            return self.make(Source::File(&whole.0), kind, folder, name, format).await;
+            return self.make(Source::File(&whole.0), size_of(&whole.0), kind, folder, name, format).await;
         }
-        self.make(Source::Url { url: &r.url, headers: &r.headers }, kind, folder, name, format).await
+        self.make(Source::Url { url: &r.url, headers: &r.headers }, r.size, kind, folder, name, format).await
     }
 
-    /// `source`, a stream of `kind`, written as `format`: copied, or re-encoded when it is another kind.
+    /// `source`, a stream of `kind` and `size`, written as `format`: copied, or re-encoded when it is another kind.
     async fn make(
         &self,
         source: Source<'_>,
+        size: Option<u64>,
         kind: Kind,
         folder: &Path,
         name: &str,
@@ -678,11 +589,12 @@ impl Fetcher {
     ) -> Result<(Part, Kind), Trouble> {
         let making = format.making(kind);
         let out = Part(folder.join(format!(".{name}.{}.part", making.kind().ending())));
-        let (step, kbps) = match making {
-            Making::Copy(_) => (Step::Fetching, None),
-            Making::Encode(_, kbps) => (Step::Converting, Some(kbps)),
+        // How large another kind comes out nobody knows before.
+        let (step, kbps, whole) = match making {
+            Making::Copy(_) => (Step::Fetching, None, size),
+            Making::Encode(_, kbps) => (Step::Converting, Some(kbps), None),
         };
-        self.discover.downloads_board().step(step, Watch::File(out.0.clone()));
+        self.discover.downloads_board().step(step, Watch::File(out.0.clone(), whole));
         self.transcoder.refile(source, &out.0, making.kind(), kbps).await.map_err(later)?;
         Ok((out, making.kind()))
     }
@@ -778,29 +690,9 @@ fn tag(
     tag.save_to_path(path, WriteOptions::default()).map_err(later)
 }
 
-/// The song `song` is after these joins.
-fn now_in(joined: &HashMap<Id<Recording>, Id<Recording>>, mut song: Id<Recording>) -> Id<Recording> {
-    while let Some(into) = joined.get(&song) {
-        song = *into;
-    }
-    song
-}
-
 #[cfg(test)]
 mod tests {
-    use chorus_domain::path::LibPath;
-
     use super::*;
-
-    /// A scan that was stopped, or couldn't read the file yet, is asked for again, but not for ever.
-    #[test]
-    fn a_file_no_scan_took_in_is_looked_for_again() {
-        let now = Instant::now();
-        assert!(Looked::default().is_due(now), "a new file, or a new server");
-        let after = |times| Looked { last: Some(now), times };
-        assert!(!after(1).is_due(now) && after(1).is_due(now + LOOK_AGAIN));
-        assert!(!after(LOOKS).is_due(now + LOOK_AGAIN));
-    }
 
     /// Needs ffmpeg. Skips without it on a person's machine; in CI that is a failure, so it never
     /// passes there without having looked at a file.
@@ -867,62 +759,6 @@ mod tests {
         assert_eq!(placed(Some(2)), format!("{folder}/1-04 What is Life.opus"), "the first disc of two");
     }
 
-    /// A scan took a downloaded file for a song whose own downloaded file it took for a third one:
-    /// the first join takes away what the second one was to join with, and every later pass did the same.
-    #[tokio::test]
-    async fn filed_songs_found_as_one_another_all_come_in() {
-        use chorus_domain::audio::Codec;
-        use chorus_store::testutil::{DIR, add_file, artist, file, store};
-
-        let (store, dir) = store().await;
-        let mut tx = store.write().await.unwrap();
-        let user = tx.create_user(&chorus_domain::user::UserName::parse("me").unwrap(), false).await.unwrap();
-        let mut songs = Vec::new();
-        for (id, title) in [("4IJI6soiQhI", "Middle"), ("tIOBLlehkpA", "First")] {
-            let new = chorus_store::NewStream {
-                stream: format!("ytmusic:{id}").parse().unwrap(),
-                title: title.into(),
-                artists: vec![artist("Nobody")],
-                album: None,
-                year: None,
-                duration: None,
-                place: chorus_store::TrackPlace::default(),
-                explicit: false,
-            };
-            songs.push(tx.materialise_stream(&new).await.unwrap().recording);
-        }
-        assert_eq!(tx.ask_downloads(user, &songs, None).await.unwrap(), 2);
-        tx.commit().await.unwrap();
-        let (middle, first) = (songs[0], songs[1]);
-        let (taken, _) = add_file(&store, &file("a.opus", "One", 1, Codec::Opus)).await;
-        let (third, _) = add_file(&store, &file("b.opus", "Two", 2, Codec::Opus)).await;
-        let mut tx = store.write().await.unwrap();
-        let why = Decision { actor: Actor::Auto, evidence: Vec::new(), confidence: None, scorer: None, features: None };
-        tx.merge(MergeKind::Recording, taken.raw(), middle.raw(), &why).await.unwrap();
-        for (song, name) in [(middle, "b.opus"), (first, "a.opus")] {
-            let path = dir.path().join(name).to_string_lossy().into_owned();
-            let at = FiledAt {
-                dir: DIR,
-                file: LibPath::existing(name).unwrap(),
-                path,
-                service: Some(Service::YouTubeMusic),
-            };
-            assert!(tx.download_filed(song, &at).await.unwrap());
-        }
-        tx.commit().await.unwrap();
-        let found = store.filed_downloads().await.unwrap().into_iter().map(|f| (f.song, f.found));
-        assert_eq!(found.collect::<Vec<_>>(), [(middle, Some(third)), (first, Some(middle))]);
-
-        let transcoder = Transcoder::new("ffmpeg", dir.path().join("transcodes"), 0).unwrap();
-        let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
-        let fetcher =
-            Fetcher::new(store.clone(), Discover::new(Vec::new(), None), transcoder, art, Scans::new(store.clone()));
-        fetcher.take_in().await.unwrap();
-        assert_eq!(store.filed_downloads().await.unwrap(), []);
-        let rows = store.downloads(10).await.unwrap();
-        assert!(rows.iter().all(|r| (r.recording, r.state) == (third, DownloadState::Done)), "{rows:?}");
-    }
-
     #[tokio::test]
     async fn the_board_tells_how_far_a_song_is_and_stops_only_that_one() {
         let board = Board::default();
@@ -935,10 +771,13 @@ mod tests {
         std::fs::write(&part, [0u8; 300]).unwrap();
         assert!(steps.has_changed().unwrap(), "who shows it is told that it began");
         steps.mark_unchanged();
-        board.step(Step::Converting, Watch::File(part.clone()));
+        board.step(Step::Converting, Watch::File(part.clone(), None));
         assert!(steps.has_changed().unwrap(), "and of every step");
         let p = board.progress(None).unwrap();
         assert_eq!((p.song, p.step, p.bytes, p.total, p.started), (song, Step::Converting, 300, None, UnixMs(5)));
+        board.step(Step::Fetching, Watch::File(part.clone(), Some(1200)));
+        let p = board.progress(None).unwrap();
+        assert_eq!((p.bytes, p.total), (300, Some(1200)), "a quarter of it");
         assert!(!board.stop(other));
         assert!(board.stop(song));
         // the permit is kept: the fetch sees it even if it waits only afterwards

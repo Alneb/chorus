@@ -165,7 +165,7 @@ async fn a_text_comes_through_the_item_musicbrainz_names_and_is_asked_for_once()
         assert_eq!(text.page.as_deref(), Some("https://en.wikipedia.org/wiki/Burial"));
         assert_eq!((text.language.as_deref(), text.licence), (Some("en"), Some("CC BY-SA 4.0")));
         let kinds: Vec<_> = about.links.iter().map(|l| l.kind.as_str()).collect();
-        assert_eq!(kinds, ["official homepage", "wikipedia", "wikidata"]);
+        assert_eq!(kinds, ["official homepage", "wikipedia"], "the item itself says nothing to a person");
         assert_eq!(about.mbid.as_deref(), Some(BURIAL));
     }
     assert_eq!((musicbrainz.asked().len(), wikidata.asked().len()), (1, 1), "the records are kept");

@@ -5,6 +5,7 @@
 //! The queue stays a queue: a person can move, add and take out songs as in any other. The radio only ever takes
 //! away songs it placed itself.
 
+mod alone;
 mod taste;
 mod world;
 
@@ -246,9 +247,13 @@ impl Radio<'_> {
         let controls = controls.unwrap_or(self.kept(user).await?.controls()).checked();
         let seed = fresh_seed().0;
         let Some(begun) = self.begun(map, user, from, seed, with).await? else {
-            // Nothing known around it, and no service that has more: a mix of what is alike, that nothing steers.
-            let mix = Recommend { store: self.store }.mix_around(user, from, MIX, None).await?;
-            let tracks: Vec<TrackUid> = mix.tracks.iter().map(|t| t.uid).collect();
+            let tracks = self.alone(user, from, with).await?;
+            info!(
+                user = user.raw(),
+                from = kind.as_str(),
+                songs = tracks.len(),
+                "nobody is known near a radio's start"
+            );
             return Ok((!tracks.is_empty()).then_some(Planned { of, controls, tracks }));
         };
         self.set_up(user, of, controls, begun, with.now).await.map(Some)

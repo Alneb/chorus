@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import uniffi.chorus.Arrival
 import uniffi.chorus.Own
 import uniffi.chorus.Page
 import uniffi.chorus.Song
@@ -125,46 +126,61 @@ fun Chips(says: List<String>, on: Int, modifier: Modifier = Modifier, choose: (I
   }
 }
 
-/** "Download to the server" in one press: waiting, how far it is, then a still mark. Its place is kept whatever the
- *  songs are, so nothing beside it moves. Being on this phone is something else (its own arrow). */
+/** How far the downloads of `songs` to the server are; read again with everything the server says of them. */
 @Composable
-fun ServerButton(songs: List<Song>, name: String, own: () -> Unit) {
+fun arrival(songs: List<Song>): Arrival? {
   val model = LocalModel.current
+  val turn by model.fetchTurn.collectAsStateWithLifecycle()
+  return remember(turn, songs) { if (songs.isEmpty()) null else model.core.arriving(songs.map { it.id }) }
+}
+
+/** "Download to the server" for the song that plays: one press, then what goes on and how far it is, then a still mark; one
+ *  that failed says why. Its place is kept whatever the song is, so nothing beside it moves. Being on this phone is
+ *  something else (its own arrow). */
+@Composable
+fun ServerButton(song: Song, own: () -> Unit) {
   val colours = LocalColours.current
-  val coming = songs.filter { it.own == Own.COMING }
-  val missing = songs.count { it.own == Own.CAN }
+  val menus = LocalMenus.current
+  val on = arrival(if (song.own == Own.COMING || song.own == Own.FAILED) listOf(song) else emptyList())
   Box(Modifier.size(48.dp), Alignment.Center) {
     when {
-      missing > 0 && (songs.size == 1 || coming.isEmpty()) -> Press(Glyph.GET, "Download $name to the server", own)
-      coming.isNotEmpty() -> {
-        val turn by model.fetchTurn.collectAsStateWithLifecycle()
-        val part = remember(turn, coming) { coming.firstNotNullOfOrNull { model.core.arriving(it.id) } }
-        val far = part?.let { it.toInt() / 100f }
-        Arriving(far, "Downloading $name to the server" + if (part == null) "" else ", $part percent")
-      }
-      songs.isNotEmpty() && songs.all { it.streams == null } -> Drawn(Glyph.GOT, "$name is on the server", size = 24.dp, tint = colours.soft)
+      song.own == Own.CAN -> Press(Glyph.GET, "Download ${song.title} to the server", own)
+      song.own == Own.COMING -> Arriving(on.far(), "Downloading ${song.title} to the server. ${on?.says.orEmpty()}")
+      song.own == Own.FAILED -> Press(Glyph.CLOSE, "${song.title}: ${on?.says ?: "Couldn’t be downloaded."}", {
+        menus.ask(Question.Sure("Download ${song.title} again?", on?.says ?: "Couldn’t be downloaded.", "Try again", own))
+      }, tint = colours.accent)
+      song.streams == null -> Drawn(Glyph.GOT, "${song.title} is on the server", size = 24.dp, tint = colours.soft)
     }
   }
 }
 
+fun Arrival?.far(): Float? = this?.part?.let { it.toInt() / 100f }
+
+/** Of a list's songs on their way to the server: those that are files, and the share of the one that comes; `null` while
+ *  there is nothing to tell. */
+fun serverShare(files: Int, all: Int, part: Float?): Float? =
+  if (all == 0 || files == 0 && (part ?: 0f) == 0f) null else ((files + (part ?: 0f)) / all).coerceAtMost(1f)
+
 /** A ring that fills as songs come in; it turns while nobody can say how far they are. Its words belong to the button
  *  around it: an indicator of its own would leave that one without a name. */
 @Composable
-fun Arriving(far: Float?, says: String) {
+fun Arriving(far: Float?, says: String, size: Dp = 28.dp) {
   val colours = LocalColours.current
-  val ring = Modifier.size(28.dp).clearAndSetSemantics { contentDescription = says }
+  val ring = Modifier.size(size).clearAndSetSemantics { contentDescription = says }
   if (far == null) CircularProgressIndicator(ring, colours.accent, 2.dp)
-  else CircularProgressIndicator({ far }, ring, colours.accent, 2.dp, colours.hover)
-  Drawn(Glyph.DOWN, null, size = 14.dp, tint = colours.accent)
+  // An empty ring looked as if nothing had happened.
+  else CircularProgressIndicator({ maxOf(far, 0.08f) }, ring, colours.accent, 2.dp, colours.hover)
+  // In a row it is too small to hold one.
+  if (size >= 28.dp) Drawn(Glyph.DOWN, null, size = 14.dp, tint = colours.accent)
 }
 
 /** What a page's one download button says: where its `all` songs are, or are on their way to. `coming`: some are, to
- *  the server. */
-fun downloadSays(kept: Boolean, here: Int, all: Int, coming: Boolean, away: Boolean): String = when {
+ *  the server, and `step` is what goes on there. */
+fun downloadSays(kept: Boolean, here: Int, all: Int, coming: Boolean, away: Boolean, step: String? = null): String = when {
   kept && here >= all -> "Kept on this phone"
   kept && away -> "Waiting for your server: $here of $all are on this phone"
   kept -> "Downloading to this phone: $here of $all"
-  coming -> "Downloading to the server"
+  coming -> if (step == null) "Downloading to the server" else "Downloading to the server. $step"
   else -> "Download"
 }
 
@@ -180,13 +196,20 @@ fun arrivingSays(here: Int, all: Int, missed: Int, away: Boolean): String = when
 fun DownloadButton(page: Page, choose: () -> Unit) {
   val colours = LocalColours.current
   val (here, all) = page.here.toInt() to page.songs.size
-  val coming = page.songs.any { it.own == Own.COMING }
-  val says = downloadSays(page.kept, here, all, coming, LocalAway.current)
+  val under = page.songs.filter { it.own == Own.COMING }
+  val coming = under.isNotEmpty()
+  val on = arrival(if (page.kept) emptyList() else under)
+  val says = downloadSays(page.kept, here, all, coming, LocalAway.current, on?.says)
   when {
     page.kept && here >= all -> Press(Glyph.KEPT, says, choose, tint = colours.accent)
     page.kept || coming -> Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = choose), Alignment.Center) {
       // It turns until the first song is here: an empty ring looked as if nothing had happened.
-      Arriving(if (page.kept && (here > 0 || LocalAway.current)) here.toFloat() / all else null, says)
+      val far = when {
+        !page.kept -> serverShare(page.songs.count { it.streams == null }, all, on.far())
+        here > 0 || LocalAway.current -> here.toFloat() / all
+        else -> null
+      }
+      Arriving(far, says)
     }
     else -> Press(Glyph.KEEP, says, choose, enabled = all > 0)
   }

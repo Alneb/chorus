@@ -40,18 +40,26 @@ fn misplaced_on(tracks: &[Placed]) -> HashSet<i64> {
     }
 }
 
-/// Every misplaced track. Only the releases with two songs at one place are read whole.
-pub(crate) async fn misplaced(conn: &mut SqliteConnection) -> Result<HashSet<TrackKey>> {
-    let rows: Vec<(i64, i64, i64, i64, String)> = sqlx::query_as(
+/// Every misplaced track; `only`: of the releases these recordings (ids in JSON) are on. Only the releases with two
+/// songs at one place are read whole.
+pub(crate) async fn misplaced(conn: &mut SqliteConnection, only: Option<&str>) -> Result<HashSet<TrackKey>> {
+    // A stream placed under the writer asks for a few songs: the whole library isn't read for them.
+    let those = if only.is_some() {
+        "AND release_id IN (SELECT release_id FROM track WHERE recording_id IN (SELECT value FROM json_each(?1)))"
+    } else {
+        ""
+    };
+    let sql = format!(
         "SELECT t.release_id, t.recording_id, m.position, t.position, n.text
            FROM track t JOIN medium m ON m.id = t.medium_id
            JOIN recording_alias n ON n.recording_id = t.recording_id AND n.is_primary = 1
           WHERE t.position IS NOT NULL AND t.release_id IN
-            (SELECT release_id FROM track WHERE position IS NOT NULL
-              GROUP BY medium_id, position HAVING COUNT(DISTINCT recording_id) > 1)",
-    )
-    .fetch_all(conn)
-    .await?;
+            (SELECT release_id FROM track WHERE position IS NOT NULL {those}
+              GROUP BY medium_id, position HAVING COUNT(DISTINCT recording_id) > 1)"
+    );
+    let read = sqlx::query_as(sqlx::AssertSqlSafe(sql));
+    let rows: Vec<(i64, i64, i64, i64, String)> =
+        if only.is_some() { read.bind(only) } else { read }.fetch_all(conn).await?;
     let mut releases: HashMap<i64, Vec<Placed>> = HashMap::new();
     for (release, recording, disc, number, title) in rows {
         let song = Title::parse(&title).core_key().into_string();

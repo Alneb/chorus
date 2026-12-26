@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { chromium, type APIResponse, type Browser, type Page } from "playwright";
+import { everyKind, listed, type Known } from "./downloads.ts";
 
 const URL = process.env["CHORUS_E2E_URL"] ?? "http://127.0.0.1:4610";
 const SHOTS = process.env["CHORUS_E2E_SHOTS"] ?? "e2e/shots";
@@ -122,7 +123,7 @@ async function faults(page: Page): Promise<string[]> {
     }
     for (const e of document.querySelectorAll(".failed")) found.push(`it says “${(e.textContent).trim().slice(0, 90)}”`);
     for (const h of document.querySelectorAll("main h1")) if (h.scrollWidth > h.clientWidth + 1) found.push(`its title “${h.textContent}” is cut short`);
-    for (const c of document.querySelectorAll("main li .cover")) if (c.clientWidth > innerWidth / 2) found.push(`a cover in a list is ${String(c.clientWidth)} px wide`);
+    for (const c of document.querySelectorAll("main li .cover")) if (c.clientWidth > (c.closest(".settings") === null ? innerWidth / 2 : 120)) found.push(`a cover in a list is ${String(c.clientWidth)} px wide`);
     if (/undefined|\[object|NaN/.test(document.body.innerText)) found.push(`it says “${/.{0,30}(undefined|\[object|NaN).{0,30}/.exec(document.body.innerText)?.[0] ?? ""}”`);
     return found;
   });
@@ -157,6 +158,33 @@ for (const [screen, size] of Object.entries(SCREENS)) {
         if (PICTURES) await page.screenshot({ path: `${SHOTS}/${screen}${at.replaceAll("/", "-")}.png` });
       }
       assert.deepEqual(wrong, []);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+// One waiting download's cover filled the whole page (2026-12-26): no test had a download on the list.
+for (const [screen, size] of Object.entries(SCREENS)) {
+  void test(`covers in the lists of downloads are small on a ${screen}`, async () => {
+    const context = await browser.newContext({ ...size, baseURL: URL });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    try {
+      await signIn(page);
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the test names the shape
+      const { items }: { items: Known[] } = await (await page.context().request.get("/api/library/tracks?limit=50")).json();
+      const rows = everyKind(items);
+      await listed(page, () => rows);
+      await page.goto("/downloads");
+      await page.getByRole("heading", { name: /^Waiting/ }).waitFor();
+      await page.getByRole("button", { name: "Show their files" }).click();
+      for (let closed = page.locator("main [aria-expanded=false].more"); await closed.count() > 0;) await closed.first().click();
+      const widths = await page.locator("main li .cover").evaluateAll((all) => all.map((c) => c.clientWidth));
+      assert.ok(widths.length >= 4, `a waiting, a filed, a failed and a finished one each have a cover: ${String(widths.length)}`);
+      assert.ok(widths.every((w) => w >= 20 && w <= 120), `covers in rows are ${widths.join(", ")} px wide`);
+      assert.deepEqual(await faults(page), []);
+      if (PICTURES) await page.screenshot({ path: `${SHOTS}/downloads-${screen}.png`, fullPage: true });
     } finally {
       await context.close();
     }

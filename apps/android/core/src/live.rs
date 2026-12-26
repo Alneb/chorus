@@ -19,9 +19,9 @@ use chorus_client_core::session::{self, Account, Audio, Options, Session, Stream
 use chorus_client_core::sorting::Order;
 use chorus_client_core::sound_choice;
 use chorus_client_core::sync::SnapshotKind;
-use chorus_domain::id::{RecordingUid, TrackUid};
+use chorus_domain::id::TrackUid;
 use chorus_domain::time::UnixMs;
-use chorus_wire::downloads::{DownloadDto, DownloadStateDto};
+use chorus_wire::downloads::DownloadNowDto;
 use chorus_wire::library::TrackDto;
 use chorus_wire::sync::{Push, SyncPush};
 use tokio::sync::broadcast::error::RecvError;
@@ -52,12 +52,6 @@ struct HeardAt {
     song: Option<String>,
 }
 
-/// A download that ended this lately may not be in the copy of the library yet.
-const JUST_CAME_MS: i64 = 10 * 60_000;
-
-/// A song the server downloads now, and how far it is in percent when that is known.
-type Arriving = (RecordingUid, Option<u8>);
-
 /// The library is read by several at once, and the one that began last knows most.
 #[derive(Debug, Default)]
 struct LibraryReads {
@@ -65,6 +59,8 @@ struct LibraryReads {
     begun: AtomicU64,
     /// Which one is on the screen. Held while another is put there.
     shown: tokio::sync::Mutex<u64>,
+    /// Held while the marks are read and put on the screen: of two readings the later one is shown.
+    marks: tokio::sync::Mutex<()>,
 }
 
 #[derive(Clone)]
@@ -80,8 +76,8 @@ pub struct Live {
     tasks: Arc<Mutex<Vec<AbortHandle>>>,
     /// Tells a list or radio still being looked for that another was started.
     pub starts: Starts,
-    /// What the server downloads now, and how far it is in percent when that is known.
-    pub arriving: Arc<Mutex<Option<Arriving>>>,
+    /// What the server downloads now, and how far it is.
+    pub arriving: Arc<Mutex<Option<DownloadNowDto>>>,
     reads: Arc<LibraryReads>,
     /// When what was played was read last.
     heard_at: Arc<tokio::sync::Mutex<Option<HeardAt>>>,
@@ -141,8 +137,7 @@ impl Live {
             loop {
                 match pushes.recv().await {
                     Ok(Push::Sync(SyncPush::Downloads { changed, now })) => {
-                        *here.arriving.lock().unwrap_or_else(PoisonError::into_inner) =
-                            now.as_ref().map(|n| (n.recording, crate::fetched::part(n)));
+                        *here.arriving.lock().unwrap_or_else(PoisonError::into_inner) = now;
                         if changed {
                             fetched.send_replace(());
                         }
@@ -224,6 +219,7 @@ impl Live {
             // One that was begun later is on the screen already.
             return;
         }
+        let first = *shown == 0;
         *shown = turn;
         match read {
             // Sorting thousands of names is work of its own, so the lock isn't held for it.
@@ -244,11 +240,15 @@ impl Live {
                     shelf.groups = now.groups.clone();
                     shelf.sorts = now.sorts.clone();
                     shelf.plays = now.plays.clone();
+                    if !first {
+                        shelf.keep_marks(now);
+                    }
                     shelf.cover_pins();
                     *now = shelf;
                 });
-                // Reading it takes seconds: a playlist made meanwhile isn't in it.
+                // Reading it takes seconds: a playlist made or a heart given meanwhile isn't in it.
                 self.put_playlists().await;
+                self.read_marks().await;
             }
             Err(e) => tracing::warn!(error = %e, "the library couldn't be read"),
         }
@@ -352,6 +352,7 @@ impl Live {
 
     /// Hearts and the other marks, read again after one was given.
     pub async fn read_marks(&self) {
+        let _turn = self.reads.marks.lock().await;
         let reads = self.session.client.reads();
         match (library::likes(reads).await, library::marks(reads).await) {
             (Ok(likes), Ok(marks)) => {
@@ -362,6 +363,11 @@ impl Live {
             }
             (Err(e), _) | (_, Err(e)) => tracing::warn!(error = %e, "the marks couldn't be read"),
         }
+    }
+
+    /// Say something to the person.
+    pub fn tell(&self, says: String) {
+        self.listener.news(News::Said { says });
     }
 
     /// Say which changes made without the server it didn't take afterwards.
@@ -378,16 +384,7 @@ impl Live {
         let coming = match self.session.client.api().downloads().await {
             // Its music folders can't be written: nothing would come of asking.
             Ok(all) if all.read_only => None,
-            Ok(all) => {
-                // Its file is there, and the copy of the library here doesn't say so yet.
-                let just = |at: Option<UnixMs>| at.is_some_and(|at| unix_now().0 - at.0 < JUST_CAME_MS);
-                let on = |d: &&DownloadDto| match d.state {
-                    DownloadStateDto::Waiting | DownloadStateDto::Filed => true,
-                    DownloadStateDto::Done => just(d.finished_at),
-                    DownloadStateDto::Failed => false,
-                };
-                Some(all.items.iter().filter(on).map(|d| d.recording).collect::<HashSet<_>>())
-            }
+            Ok(all) => Some(crate::fetched::ways(&all, unix_now())),
             // Who may not add files.
             Err(Failure::Status { status, .. }) if status.as_u16() == 403 => None,
             Err(e) => {

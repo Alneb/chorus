@@ -77,6 +77,15 @@ pub enum Own {
     Can,
     /// Its download waits or runs.
     Coming,
+    /// Its last download failed; it can be asked for again.
+    Failed,
+}
+
+impl Own {
+    /// The server can be asked for its file.
+    pub const fn asks(self) -> bool {
+        matches!(self, Self::Can | Self::Failed)
+    }
 }
 
 /// What downloading some places would come to, before anybody is asked.
@@ -462,6 +471,15 @@ pub struct Found {
     pub albums: Vec<Album>,
     pub playlists: Vec<Playlist>,
     pub songs: Vec<Song>,
+    /// Songs with the words in their lyrics; none without the server.
+    pub sung: Vec<Sung>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Sung {
+    pub song: Song,
+    /// The line that has the words.
+    pub line: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]

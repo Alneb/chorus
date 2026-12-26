@@ -3,7 +3,8 @@
 //! directory is watched recursively; a burst of changes (a download, a move, a reorganisation)
 //! becomes one scan once the library has been quiet for a moment, so a copy of 6,000 files is not
 //! 6,000 scans. Scans never overlap: a change seen while one runs gets one more after it, since the
-//! walk may have passed the file already.
+//! walk may have passed the file already. What the index has as it is on the disk (a song chorus downloaded and took in
+//! itself, the folder it made for one) asks for none ([`is_no_news`]).
 //!
 //! What counts ([`Scope::signal`]): a file a scan reads once it is closed after writing, moved in or
 //! removed; any directory created, moved or removed (its name says nothing: "Vol. 2" and "R.E.M."
@@ -24,12 +25,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use chorus_services::background::kept_alive;
 use chorus_services::playlist_files::places::Places;
-use chorus_services::scanner::{Entry, watched};
+use chorus_services::scanner::{Entry, is_no_news, watched};
 use chorus_services::scans::Scans;
 use chorus_store::Store;
 use notify::event::{AccessKind, AccessMode, CreateKind, ModifyKind, RemoveKind};
@@ -104,17 +105,17 @@ async fn run(store: Store, scans: Scans, times: Times, shared: Arc<Shared>, mut 
         };
         // Before the scan: a folder made while its watch was missing is then watched or scanned.
         if (due || shared.any_afresh()) && watched_roots.sync(&store, &shared).await {
-            shared.dirty.store(true, Ordering::Release);
+            shared.anything();
         }
         if !shared.dirty.load(Ordering::Acquire) {
             continue;
         }
-        if !settle(&shared, times, &mut stopped).await || !scan(&scans, &mut stopped).await {
+        if !settle(&shared, times, &mut stopped).await || !scan(&store, &scans, &shared, &mut stopped).await {
             return;
         }
         // A directory may have come or gone while the scan ran.
         if watched_roots.sync(&store, &shared).await {
-            shared.dirty.store(true, Ordering::Release);
+            shared.anything();
             shared.wake.notify_one();
         }
     }
@@ -145,9 +146,14 @@ async fn settle(shared: &Shared, times: Times, stopped: &mut watch::Receiver<boo
 
 /// One scan for this burst, then wait for it to end. A scan already running (a person's, a
 /// download's) is waited out first: the changes may have come after its walk passed them.
-/// `false`: the watcher was stopped meanwhile.
-async fn scan(scans: &Scans, stopped: &mut watch::Receiver<bool>) -> bool {
+/// None when the index has it all by then. `false`: the watcher was stopped meanwhile.
+async fn scan(store: &Store, scans: &Scans, shared: &Shared, stopped: &mut watch::Receiver<bool>) -> bool {
+    let news = std::mem::take(&mut *shared.news());
     loop {
+        if scans.progress().is_none() && news.is_old(store).await {
+            debug!("the index has what changed: no scan");
+            return true;
+        }
         let started = scans.start().is_ok();
         if started {
             info!("the library changed: a scan started");
@@ -169,11 +175,50 @@ async fn scan(scans: &Scans, stopped: &mut watch::Receiver<bool>) -> bool {
     }
 }
 
+/// Paths kept of a burst; with more of them a scan is worth it anyway.
+const KEPT: usize = 200;
+
+/// What changed since the last scan.
+#[derive(Debug, Default)]
+struct News {
+    /// By the library directory they are in.
+    at: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
+    /// More than that, or nobody knows what.
+    anything: bool,
+}
+
+impl News {
+    fn add(&mut self, root: &Path, paths: &[PathBuf]) {
+        let of = self.at.entry(root.to_owned()).or_default();
+        of.extend(paths.iter().cloned());
+        self.anything |= of.len() > KEPT;
+    }
+
+    /// Whether the index has it all as it is now.
+    async fn is_old(&self, store: &Store) -> bool {
+        if self.anything || self.at.is_empty() {
+            return false;
+        }
+        for (root, paths) in &self.at {
+            match is_no_news(store, root, paths.iter().cloned().collect()).await {
+                Ok(true) => {}
+                Ok(false) => return false,
+                Err(e) => {
+                    warn!(error = %e, "can't tell whether the index has what changed: a scan does");
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}
+
 /// What notify's threads and the loop share.
 #[derive(Debug, Default)]
 struct Shared {
     /// A change a scan must see came since the last look.
     dirty: AtomicBool,
+    news: Mutex<News>,
     /// A file a scan reads was being written since the last look: a burst isn't over yet.
     growing: AtomicBool,
     /// The library directories whose watch can't be trusted any more: watched afresh at once.
@@ -204,6 +249,7 @@ impl Shared {
             }
             Some(Signal::Change) => {
                 debug!(paths = ?event.paths, kind = ?event.kind, "the library changed");
+                self.news().add(root, &event.paths);
                 self.dirty.store(true, Ordering::Release);
             }
             Some(Signal::Root) => {
@@ -213,10 +259,20 @@ impl Shared {
             Some(Signal::Lost) => {
                 warn!(dir = %root.display(), "changes came faster than they were read: watching afresh, then a scan");
                 self.distrust(root);
-                self.dirty.store(true, Ordering::Release);
+                self.anything();
             }
         }
         self.wake.notify_one();
+    }
+
+    fn news(&self) -> MutexGuard<'_, News> {
+        self.news.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Something changed, and only a scan finds out what.
+    fn anything(&self) {
+        self.news().anything = true;
+        self.dirty.store(true, Ordering::Release);
     }
 
     fn distrust(&self, root: &Path) {
@@ -502,6 +558,7 @@ fn rewatch(
 #[cfg(test)]
 mod tests {
     use chorus_services::hearing::Ears;
+    use chorus_services::scanner::Scanner;
     use chorus_services::scans::Scans;
     use chorus_services::testutil::wav;
     use chorus_store::StoreOptions;
@@ -556,7 +613,7 @@ mod tests {
     /// Review of session 026 (nit on 6b2b072a): a burst of files is one scan once it is quiet,
     /// and a change during a scan gets one more scan after it, never one beside it.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_burst_is_one_scan_and_a_change_during_a_scan_gets_one_more() {
+    async fn a_burst_is_one_scan_and_what_the_index_has_is_none() {
         let tmp = tempfile::tempdir().unwrap();
         let (store, scans, music) = library(tmp.path()).await;
         std::fs::create_dir_all(music.join("Artist/Album")).unwrap();
@@ -574,19 +631,48 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(1_500)).await; // room for a wrong second scan
         assert_eq!(ran.lock().unwrap().len(), 1, "one scan for the burst");
 
-        // A scan a person started, and a file written while it runs: the watcher's scan comes after.
-        scans.start().unwrap();
-        wav(&music.join("Artist/Album/06 Foxtrot.wav"));
+        // A song chorus takes in itself, as a download is.
+        let root = chorus_domain::path::LibRoot::new(&music).unwrap();
+        let dir = store.library_dirs().await.unwrap()[0].id;
+        let own = music.join("Artist/New/06 Foxtrot.wav");
+        wav(&own);
+        let file = root.relativise(&own).unwrap();
+        assert!(Scanner::new(store.clone(), root).take_in(dir, &file).await.unwrap());
         until_songs(&store, &scans, 6).await;
-        let settled = tokio::time::timeout(Duration::from_secs(20), async {
-            while ran.lock().unwrap().len() < 3 || scans.progress().is_some() {
-                tokio::time::sleep(Duration::from_millis(50)).await;
-            }
-        })
-        .await;
+        tokio::time::sleep(Duration::from_millis(2_500)).await; // room for a wrong scan
+        assert_eq!(ran.lock().unwrap().len(), 1, "nothing for a scan to find");
+
+        // One that somebody puts there gets its scan, whatever ran before.
+        wav(&music.join("Artist/Album/07 Golf.wav"));
+        until_songs(&store, &scans, 7).await;
         watcher.stop().await;
-        assert!(settled.is_ok(), "the change during the scan got no scan of its own: {:?}", ran.lock().unwrap());
-        assert_eq!(ran.lock().unwrap().len(), 3, "the person's scan, then exactly one more");
+        assert_eq!(ran.lock().unwrap().len(), 2);
+    }
+
+    /// A file written while a scan runs, which its walk may have passed: the scan is waited out, then another one runs
+    /// unless that one had the file.
+    #[tokio::test]
+    async fn a_change_during_a_scan_gets_one_more() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, scans, music) = library(tmp.path()).await;
+        wav(&music.join("Artist/Album/01 Alpha.wav"));
+        let ran = record_scans(&scans);
+        scans.start().unwrap();
+        let (shared, (_stop, mut stopped)) = (Shared::default(), watch::channel(false));
+        let late = music.join("Artist/Album/02 Bravo.wav");
+        until_songs(&store, &scans, 1).await;
+        wav(&late);
+        shared.news().add(&music, std::slice::from_ref(&late));
+        assert!(scan(&store, &scans, &shared, &mut stopped).await);
+        until_songs(&store, &scans, 2).await;
+        let scanned = ran.lock().unwrap().len();
+        shared.news().add(&music, &[late]);
+        assert!(scan(&store, &scans, &shared, &mut stopped).await);
+        assert_eq!(ran.lock().unwrap().len(), scanned, "the index has it");
+        shared.anything();
+        assert!(scan(&store, &scans, &shared, &mut stopped).await);
+        until_songs(&store, &scans, 2).await;
+        assert_eq!(ran.lock().unwrap().len(), scanned + 1, "nobody knows what changed");
     }
 
     /// Review of session 026, risk 4: stopping while a burst settles returns at once. The loop is
