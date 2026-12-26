@@ -85,8 +85,8 @@ mod tests {
         let fresh = Uploaded { at: UnixMs(0), accepted: true, everyday: false, uses: Uses::default() };
         assert!(!is_idle(&fresh, UnixMs(IDLE_MS - 1)));
         assert!(is_idle(&fresh, UnixMs(IDLE_MS)));
-        let used = Uploaded { uses: uses(IDLE_MS), ..fresh.clone() };
-        assert!(!is_idle(&used, UnixMs(IDLE_MS + 1)));
+        let in_use = Uploaded { uses: uses(IDLE_MS), ..fresh.clone() };
+        assert!(!is_idle(&in_use, UnixMs(IDLE_MS + 1)));
         let ended = Uploaded { accepted: false, ..fresh };
         assert!(!is_idle(&ended, UnixMs(IDLE_MS * 9)));
     }

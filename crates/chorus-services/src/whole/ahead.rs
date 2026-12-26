@@ -37,7 +37,7 @@ impl Whole<'_> {
                 }
             }
         };
-        extract::background(budget::asked_by(Who::Later, load)).await;
+        extract::background(budget::asked_by(Who::Later, Box::pin(load))).await;
     }
 }
 
