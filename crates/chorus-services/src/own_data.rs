@@ -216,3 +216,73 @@ fn listen(l: &StoredListen) -> Value {
         },
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::listen::{ImportFormat, ListenOrigin, ListenText, NewListen};
+    use chorus_domain::playlist::EntryMatch;
+    use chorus_domain::user::UserName;
+    use chorus_store::testutil::{owner, store};
+    use chorus_store::{NewEntry, Place};
+
+    use super::*;
+    use crate::playlist_files::exports::{found, history_in};
+
+    /// All of it comes out, nothing of anybody else, and another chorus reads it back.
+    #[tokio::test]
+    async fn what_is_taken_away_can_be_brought_back() {
+        let (store, dir) = store().await;
+        let me = owner(&store).await;
+        let mut tx = store.write().await.unwrap();
+        let other = tx.create_user(&UserName::parse("other").unwrap(), false).await.unwrap();
+        // More of one moment than a page would end between, over two years.
+        let at = |i: i64| UnixMs(1_703_980_800_000 + i / 3 * 60_000);
+        let listens = i64::from(PAGE) + 500;
+        for (user, i) in (0..listens).map(|i| (me, i)).chain([(other, 0)]) {
+            let text = ListenText::new("A \"Band\", quoted", &format!("Song {i}"), None).unwrap();
+            let source = chorus_domain::listen::ImportSource::Maloja;
+            let l = NewListen { user, at: at(i), text, origin: ListenOrigin::Imported { source }, recording: None };
+            tx.insert_listen(&l, None, None).await.unwrap();
+        }
+        let song = |title: &str| NewEntry {
+            matched: EntryMatch::Unresolved,
+            hints: EntryHints {
+                title: Some(title.into()),
+                artist: Some("A Band".into()),
+                location: Some("Sync/A Band/1.flac".into()),
+                ..EntryHints::default()
+            },
+        };
+        let mine = tx.create_playlist(me, None, "Night, bus").await.unwrap();
+        tx.add_playlist_entries(me, mine, Place::End, &[song("One"), song("Two")]).await.unwrap();
+        let theirs = tx.create_playlist(other, None, "Not mine").await.unwrap();
+        tx.add_playlist_entries(other, theirs, Place::End, &[song("Three")]).await.unwrap();
+        tx.commit().await.unwrap();
+
+        let mut bytes = Vec::new();
+        let mut pieces = OwnData::of(&store, me).await.unwrap().send();
+        while let Some(piece) = pieces.recv().await {
+            bytes.extend(piece.unwrap());
+        }
+        let path = dir.path().join("chorus-data.zip");
+        std::fs::write(&path, &bytes).unwrap();
+
+        let lists = found("chorus-data.zip", &path).unwrap();
+        let named: Vec<_> = lists.iter().map(|l| (l.name.as_str(), l.doc.entries.len())).collect();
+        assert_eq!(named, [("Night, bus", 2)], "once, though in two formats");
+        assert_eq!(lists[0].doc.entries[0].hints.title.as_deref(), Some("One"));
+        assert_eq!(lists[0].doc.entries[0].hints.location, None, "no path of this server");
+        assert_eq!(history_in("chorus-data.zip", &path), Some(ImportFormat::ListenBrainz));
+        let mut titles = HashSet::new();
+        let r = chorus_providers::import::listenbrainz::parse_path(&path, &mut |l| {
+            assert_eq!(l.artist, "A \"Band\", quoted");
+            assert!(titles.insert(l.title), "each once");
+        })
+        .unwrap();
+        assert_eq!((r.rows, r.listens), (listens.unsigned_abs(), listens.unsigned_abs()));
+        let zip = zip::ZipArchive::new(io::Cursor::new(bytes)).unwrap();
+        for name in ["listens/2023.jsonl", "listens/2024.jsonl", "playlists/Night, bus.csv", "loved-songs.csv"] {
+            assert!(zip.index_for_name(name).is_some(), "{name}");
+        }
+    }
+}

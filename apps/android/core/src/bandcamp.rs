@@ -178,9 +178,11 @@ mod tests {
 
     #[test]
     fn only_what_still_streams_is_marked_as_from_there() {
-        let at = |album: &str, state| PurchaseDto { album: Some(album.into()), ..bought(state, None) };
-        let all = vec![at("a", PurchaseState::There), at("b", PurchaseState::Done), bought(PurchaseState::There, None)];
-        assert_eq!(shown(mine(all), 0).albums, ["a"]);
+        let [streams, here] = ["0190f3a4-7b2c-7d3e-8f40-123456789abc", "0190f3a4-7b2c-7d3e-8f40-123456789abd"];
+        let at = |album: &str, state| PurchaseDto { album: Some(album.parse().unwrap()), ..bought(state, None) };
+        let all =
+            [at(streams, PurchaseState::There), at(here, PurchaseState::Done), bought(PurchaseState::There, None)];
+        assert_eq!(shown(mine(all.into()), 0).albums, [streams]);
     }
 
     #[test]

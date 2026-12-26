@@ -236,6 +236,14 @@ fn the_same_play_from_two_sources_is_one_listen() {
 }
 
 #[test]
+fn one_song_under_two_names_is_known() {
+    assert!(named_alike("Two Minutes", "Two Minutes - 2015 Remaster"));
+    assert!(named_alike("Two Minutes (feat. Somebody)", "Two minutes [Live]"));
+    assert!(!named_alike("Two Minutes", "Three Minutes - 2015 Remaster"));
+    assert!(!named_alike("(Intro)", " [Outro]"));
+}
+
+#[test]
 fn a_tombstone_buries_only_the_same_text_within_the_window() {
     let key = MessyKey::of("Burial", "Archangel", Some("Untrue"));
     let bare = MessyKey::of("Burial", "Archangel", None);

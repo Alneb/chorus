@@ -322,7 +322,6 @@ async fn call_services(api: &chorus_client_core::api::Api, seen: &mut Seen) {
     seen.note(&api.set_sink_enabled(fake.cast(), false).await);
     seen.note(&api.retry_sink(fake.cast()).await);
     seen.note(&api.send_past(fake.cast()).await);
-    seen.note(&api.own_data().await);
     seen.note(&api.remove_sink(fake.cast()).await);
     let started = api.start_import(de(json!("listenbrainz")), vec![("x.json".into(), b"[]".to_vec())]).await;
     seen.note(&started);
@@ -333,6 +332,7 @@ async fn call_services(api: &chorus_client_core::api::Api, seen: &mut Seen) {
     seen.note(&api.import(fake.cast()).await);
     seen.note(&api.look_at_export(vec![("mine.m3u8".into(), b"#EXTM3U\nA Band/A Song.mp3\n".to_vec())]).await);
     seen.note(&api.look_at_playlist_link("nowhere").await);
+    seen.note(&api.own_data().await);
     seen.note(&api.bring_playlist("nothing", 0).await);
 }
 

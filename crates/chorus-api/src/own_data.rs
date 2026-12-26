@@ -7,6 +7,7 @@ use axum::response::Response;
 use chorus_domain::scope::{Scope, ScrobbleScope};
 use chorus_services::own_data::OwnData;
 
+use crate::library::store_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 /// One's listening history, playlists and loves in one ZIP, made while it is sent (no `Range`, no length). A device's
@@ -19,5 +20,5 @@ pub async fn own_data(auth: Authed<ScrobbleScope>, State(state): State<Arc<ApiSt
     if !auth.principal.allows(Scope::Playlists) {
         return Err(ApiError::Forbidden(Scope::Playlists));
     }
-    Ok(OwnData::of(&state.store, auth.principal.user().id).await?.answer())
+    Ok(OwnData::of(&state.store, auth.principal.user().id).await.map_err(|e| store_err(&e))?.answer())
 }

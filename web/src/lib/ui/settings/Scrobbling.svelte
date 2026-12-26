@@ -219,7 +219,7 @@
   </fieldset>
   <fieldset>
     <legend>Download your data</legend>
-    <p>Your listening history, your playlists and what you love, in one ZIP file that other music programs and another chorus can read. It holds no music.</p>
+    <p>Your listening history, your playlists and what you love, in one ZIP file that other music programs and another chorus can read. It holds no music and no passwords.</p>
     <button type="button" class="quiet" onclick={() => { notices.attempt(takeAlong(), "Putting your data together…"); }}>Download</button>
   </fieldset>
 </Load>

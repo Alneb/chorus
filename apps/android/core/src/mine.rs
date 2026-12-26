@@ -205,12 +205,6 @@ impl Chorus {
         .await
     }
 
-    /// One's history, playlists and loves in one ZIP.
-    pub async fn own_data(self: Arc<Self>) -> Result<Vec<u8>, Trouble> {
-        let live = self.signed_in()?;
-        self.on_core(async move { live.session.client.api().own_data().await.map_err(Trouble::of) }).await
-    }
-
     /// Forget an account, and what waits for it.
     pub async fn remove_scrobbler(self: Arc<Self>, account: String) -> Result<Scrobblers, Trouble> {
         let live = self.signed_in()?;

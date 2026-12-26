@@ -95,28 +95,6 @@ fun ImportsScreen() {
   }
 }
 
-/** Asks where to, then writes one's history, playlists and loves there as one ZIP. */
-@Composable
-fun rememberDataSaver(): () -> Unit {
-  val model = LocalModel.current
-  val context = LocalContext.current.applicationContext
-  val choose = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { place ->
-    if (place != null) model.slowly("Putting your data together…") {
-      val zip = model.core.ownData()
-      model.said.value = if (written(context, place, zip)) "Your data is saved" else "It can’t be saved there."
-    }
-  }
-  return { choose.launch("chorus-data.zip") }
-}
-
-private suspend fun written(context: Context, place: Uri, bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
-  try {
-    context.contentResolver.openOutputStream(place, "wt")?.use { it.write(bytes) } != null
-  } catch (_: IOException) {
-    false
-  }
-}
-
 /** How the files come out of the other service, and the page where that begins. */
 @Composable
 fun Steps(of: ExportSteps) {

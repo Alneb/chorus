@@ -684,6 +684,17 @@ pub fn same_listen(a: &ListenFacts<'_>, b: &ListenFacts<'_>) -> bool {
     gap < a.duration.or(b.duration).unwrap_or(UNKNOWN_LENGTH).0
 }
 
+/// Whether two services name one song: "Song" and "Song - 2015 Remaster", whoever they credit. Only for listens that
+/// began at the same moment, when nobody hears two songs.
+pub fn named_alike(a: &str, b: &str) -> bool {
+    let song = |title: &str| {
+        let end = [" - ", " (", " ["].iter().filter_map(|mark| title.find(mark)).min().unwrap_or(title.len());
+        crate::matching::title_key(&title[..end])
+    };
+    let (a, b) = (song(a), song(b));
+    !a.is_empty() && a == b
+}
+
 /// A deleted listen's mark (SCROBBLES.md Q15): what a resubmission is compared with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tombstone<'a> {
