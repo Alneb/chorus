@@ -12,7 +12,7 @@ use chorus_domain::time::UnixMs;
 use chorus_services::ServiceError;
 use chorus_services::model::{HiddenThing, StoredQueue};
 use chorus_services::playlists::Finder;
-use chorus_services::radio::{GoesOn, Map, RadioOf};
+use chorus_services::radio::{GoesOn, Look, Map, RadioOf};
 use chorus_wire::radio::{
     HiddenDto, RadioDto, RadioOfDto, RadioPlan, RadioSongDto, RadioStart, RadioState, SayGenreIn, SayIn, TasteArtist,
     TasteDto, TasteGenre,
@@ -73,20 +73,20 @@ fn of(o: RadioOf) -> RadioOfDto {
     RadioOfDto { kind: o.kind, item: o.item, name: o.name }
 }
 
-/// Something happened that a radio cares about (a song ended, the queue was edited, somebody was hidden): choose its
-/// later songs again, or go on when the queue is at its end. The whole library, shuffled, gets its next songs. In the
+/// Something happened that a radio cares about (a song ended, the queue was edited, somebody was hidden): see to its
+/// later songs, as `look` says, or go on when the queue is at its end. The whole library, shuffled, gets its next songs. In the
 /// background; every device hears of the new queue like of any other edit.
-pub fn follow(state: &Arc<ApiState>, user: UserId) {
+pub fn follow(state: &Arc<ApiState>, user: UserId, look: Look) {
     let state = state.clone();
     tokio::spawn(async move {
-        let went = state.svc().as_seen_by(user, Box::pin(followed(&state, user))).await;
+        let went = state.svc().as_seen_by(user, Box::pin(followed(&state, user, look))).await;
         if let Err(e) = went.and_then(|r| r) {
             tracing::warn!(error = %e, "the radio could not go on");
         }
     });
 }
 
-async fn followed(state: &Arc<ApiState>, user: UserId) -> Result<(), ServiceError> {
+async fn followed(state: &Arc<ApiState>, user: UserId, look: Look) -> Result<(), ServiceError> {
     let desk = &state.ports.radio;
     let (map, turns) = (desk.map.as_ref(), desk.turns(user));
     let radio = state.svc().radio();
@@ -96,9 +96,9 @@ async fn followed(state: &Arc<ApiState>, user: UserId) -> Result<(), ServiceErro
             crate::queue::told(state, user, &q);
         }
     }
-    let choose = async |looked: bool| -> Result<bool, ServiceError> {
+    let choose = async |looked: bool, look: Look| -> Result<bool, ServiceError> {
         let _mine = turns.choose.lock().await;
-        let changed = match radio.steer(map, user, now()).await? {
+        let changed = match radio.steer(map, user, look, now()).await? {
             Some(q) => q,
             None => match radio.go_on(map, user, looked, now()).await? {
                 GoesOn::With(q) => *q,
@@ -109,12 +109,12 @@ async fn followed(state: &Arc<ApiState>, user: UserId) -> Result<(), ServiceErro
         crate::queue::told(state, user, &changed);
         Ok(false)
     };
-    if choose(false).await? {
+    if choose(false, look).await? {
         {
             let _mine = turns.look.lock().await;
             radio.gather(map, user, finder(state)).await?;
         }
-        choose(true).await?;
+        choose(true, look).await?;
     }
     // New music comes in while the songs before it play; most of all when what is known there runs out.
     let found = {
@@ -122,7 +122,7 @@ async fn followed(state: &Arc<ApiState>, user: UserId) -> Result<(), ServiceErro
         radio.stock(map, user, finder(state)).await?
     };
     if found {
-        choose(true).await?;
+        choose(true, Look::Found).await?;
     }
     Ok(())
 }
@@ -212,7 +212,7 @@ pub async fn control(
         told(&state, user, changed);
     }
     // More new music may be wanted now.
-    follow(&state, user);
+    follow(&state, user, Look::Asked);
     state_of(&state, user).await
 }
 
@@ -299,7 +299,7 @@ pub async fn say_artist(
     let user = auth.principal.user().id;
     let artist = live(&state, id).await?;
     state.svc().radio().say_artist(user, artist, body.say).await.map_err(service_err)?;
-    follow(&state, user);
+    follow(&state, user, Look::Asked);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -316,7 +316,7 @@ pub async fn forget_artist(
     let user = auth.principal.user().id;
     let artist = live(&state, id).await?;
     state.svc().radio().forget_artist(user, artist).await.map_err(service_err)?;
-    follow(&state, user);
+    follow(&state, user, Look::Asked);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -334,6 +334,6 @@ pub async fn say_genre(
     }
     let user = auth.principal.user().id;
     state.svc().radio().say_genre(user, &body.genre, body.say).await.map_err(service_err)?;
-    follow(&state, user);
+    follow(&state, user, Look::Asked);
     Ok(StatusCode::NO_CONTENT)
 }

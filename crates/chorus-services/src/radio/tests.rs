@@ -49,6 +49,7 @@ fn what_the_last_radios_began_with_is_remembered_and_the_oldest_forgotten() {
         back: false,
         why: Reason::Back { to: String::new() },
         known: Known::New,
+        moved: None,
     };
     let mut kept = Kept::default();
     for radio in 0..7 {
@@ -89,6 +90,7 @@ fn a_planned_radio_is_not_the_one_that_plays_the_same_songs_in_another_order() {
             back: false,
             why: Reason::Back { to: String::new() },
             known: Known::New,
+            moved: None,
         });
     }
     let plays = |tracks: &[u128]| {
@@ -102,4 +104,86 @@ fn a_planned_radio_is_not_the_one_that_plays_the_same_songs_in_another_order() {
     assert_eq!(plays(&[9, 3, 1, 5, 2, 6, 4]), None, "another radio");
     assert_eq!(plays(&[1, 2, 3]), None, "too few of them");
     assert_eq!(plays(&[2, 3, 4, 5, 6]), None, "it doesn't begin with its song");
+}
+
+/// A radio of eight songs in a queue that plays the first, and their entries.
+fn playing() -> (Running, Queue, Vec<EntryId>) {
+    let of = RadioOf { kind: RadioFrom::Artist, item: Uuid::nil(), name: "Alder".to_owned() };
+    let mut radio = Running::new(of, Controls::default(), 1, UnixMs(0));
+    let mut queue = Queue::default();
+    let tracks = (1..=8).map(TrackUid::from_u128).collect();
+    queue.apply(QueueOp::Replace { tracks, start: 0 }).unwrap();
+    for (e, recording) in queue.entries().iter().zip(1..) {
+        radio.placed.push(Placed {
+            entry: e.id,
+            track: e.track,
+            recording,
+            back: false,
+            why: Reason::Back { to: String::new() },
+            known: Known::New,
+            moved: None,
+        });
+    }
+    let entries = queue.entries().iter().map(|e| e.id).collect();
+    (radio, queue, entries)
+}
+
+fn put(radio: &mut Running, queue: &mut Queue, entry: EntryId, beside: EntryId) {
+    let op = QueueOp::Arrange { entries: vec![entry], beside, after: true };
+    let entries = moves(&op);
+    queue.apply(op).unwrap();
+    radio.arranged(queue, &entries);
+}
+
+/// Owner, 2026-12-26: "it was constantly changing and at some point the move would not be applied".
+#[test]
+fn what_a_person_placed_stays_with_all_before_it() {
+    let (mut radio, mut queue, e) = playing();
+    assert_eq!(radio.stay(&queue), FIXED);
+    put(&mut radio, &mut queue, e[7], e[4]);
+    assert_eq!(radio.stay(&queue), 5, "2 3 4 5 and the one moved");
+    assert_eq!(radio.held(&queue, &[]), Some(e[7]));
+    assert_eq!(radio.held(&queue, &[e[7]]), None, "it was hidden");
+    // New songs come behind it.
+    let QueueOp::Insert { after, .. } = follows(&queue, radio.held(&queue, &[]), &[e[5], e[6]], Vec::new()) else {
+        panic!("not into the list");
+    };
+    assert_eq!(after, e[7]);
+    assert!(!radio.chooses_again(Look::Found, &queue, 0) && !radio.chooses_again(Look::Happened, &queue, 0));
+    assert!(radio.chooses_again(Look::Happened, &queue, 1), "a song was skipped");
+    // A song of their own holds what is before it too.
+    queue.apply(QueueOp::Fill { tracks: vec![TrackUid::from_u128(99)], beside: e[6], after: true }).unwrap();
+    assert_eq!(radio.stay(&queue), 7);
+}
+
+/// Owner, 2026-12-26: a song moved nearer "could be good".
+#[test]
+fn a_move_says_something_of_the_song_that_was_moved_only() {
+    let (mut radio, mut queue, e) = playing();
+    let said =
+        |radio: &Running| -> Vec<Option<Went>> { radio.placed.iter().map(|p| p.moved.map(Moved::went)).collect() };
+    put(&mut radio, &mut queue, e[6], e[1]);
+    put(&mut radio, &mut queue, e[2], e[7]);
+    let mut expected = vec![None; 8];
+    expected[6] = Some(Went::Raised);
+    expected[2] = Some(Went::Lowered);
+    assert_eq!(said(&radio), expected);
+    // Moved again it counts once, from where the radio had it.
+    put(&mut radio, &mut queue, e[6], e[7]);
+    expected[6] = Some(Went::Open);
+    assert_eq!(said(&radio), expected, "the seventh again");
+    put(&mut radio, &mut queue, e[6], e[2]);
+    expected[6] = Some(Went::Lowered);
+    assert_eq!(said(&radio), expected);
+}
+
+/// Songs are chosen beside the listener's edits: what they moved meanwhile isn't forgotten.
+#[test]
+fn a_move_made_while_songs_were_chosen_is_kept() {
+    let (mut radio, mut queue, e) = playing();
+    let mut chosen = radio.clone();
+    put(&mut radio, &mut queue, e[7], e[4]);
+    let mut kept = Kept { running: Some(radio), ..Kept::default() };
+    kept.take_up(&mut chosen);
+    assert_eq!(kept.running.unwrap().stay(&queue), 5);
 }

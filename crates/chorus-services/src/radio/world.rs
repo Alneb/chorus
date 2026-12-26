@@ -6,7 +6,7 @@ use std::hash::{Hash as _, Hasher as _};
 
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{Id, Mbid, TrackUid, UserId};
-use chorus_domain::radio::{self, Around, Song, World};
+use chorus_domain::radio::{self, Around, Song, Went, World};
 use chorus_domain::rating::{ExclusionScope, Target};
 use chorus_domain::shuffle::FOND_ONE;
 use chorus_domain::time::UnixMs;
@@ -83,6 +83,14 @@ impl Here {
         let names: HashSet<u64> = songs.iter().zip(&self.songs).filter(|(_, c)| had(c)).map(|(s, _)| s.name).collect();
         for song in songs.iter_mut().filter(|s| names.contains(&s.name)) {
             song.weight = 0.0;
+        }
+    }
+
+    /// What a person says of a song by moving it: its artist counts a little more or less in this radio.
+    pub(super) fn hint(&mut self, song: usize, went: Went) {
+        let artist = self.world.songs.get(song).map(|s| s.artist);
+        if let Some(a) = artist.and_then(|a| self.world.artists.get_mut(a)) {
+            a.lean += went.says();
         }
     }
 

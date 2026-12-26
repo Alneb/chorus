@@ -83,7 +83,7 @@ pub async fn patch(
         state.background.run_now(chorus_services::background::REVIEWS);
     }
     if body.keep_playing == Some(true) {
-        crate::radio::follow(&state, user);
+        crate::radio::follow(&state, user, chorus_services::radio::Look::Happened);
     }
     Ok(Json(dto(s)))
 }

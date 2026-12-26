@@ -227,6 +227,10 @@ pub enum Went {
     Skipped,
     /// Taken out before it played.
     Removed,
+    /// Moved nearer by hand, and it hasn't played yet: it could be good.
+    Raised,
+    /// Moved further away by hand, and it hasn't played yet.
+    Lowered,
 }
 
 impl Went {
@@ -238,7 +242,14 @@ impl Went {
             Self::Heard => 0.5,
             Self::Left | Self::Removed => -0.5,
             Self::Skipped => -1.0,
+            Self::Raised => 0.2,
+            Self::Lowered => -0.1,
         }
+    }
+
+    /// Whether the song had its chance: it played, or was turned away.
+    const fn is_an_answer(self) -> bool {
+        !matches!(self, Self::Open | Self::Raised | Self::Lowered)
     }
 }
 
@@ -413,7 +424,7 @@ pub fn plan(world: &World, controls: Controls, past: &[Step], keep: &[Pick], mos
 pub fn genres(world: &World, past: &[Step]) -> BTreeMap<String, GenreWent> {
     // Each artist speaks once, with how they went last.
     let mut said: BTreeMap<usize, bool> = BTreeMap::new();
-    for s in past.iter().filter(|s| s.went != Went::Open) {
+    for s in past.iter().filter(|s| s.went.is_an_answer()) {
         if let Some(song) = world.songs.get(s.song).filter(|g| !world.start.contains(&g.artist)) {
             said.insert(song.artist, s.went.says() > 0.0);
         }
