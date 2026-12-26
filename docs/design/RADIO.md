@@ -141,6 +141,10 @@ If Discogs doesn't answer, the map is made without them.
 two more ways fill it up. One is the artists the listener played within twenty minutes of it, at two times or more. The
 other is the artists whose songs have the same genres; a rare genre counts more than a common one.
 
+**A song that only streams, and nobody near its artist:** the radio plays the artist's own songs, from the library and
+from the streaming services. When there are none either, the server answers 404 and the apps say that no other music like
+it was found.
+
 ## Where it is kept
 
 | Table | Holds |

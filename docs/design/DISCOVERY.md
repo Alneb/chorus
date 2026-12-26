@@ -914,6 +914,10 @@ https://music.youtube.com/watch?v=<video id>
 JSPF and XSPF carry the same value in their extension fields. When a file is read, `remote=` or a known address (YouTube,
 SoundCloud, Bandcamp) gives the entry its stream. No service is asked until it plays.
 
+A playlist is as old as its oldest song's date in the file, or as the `date` the JSPF gives; a list ListenBrainz made is as
+old as the week or year in its name. The day it was imported counts only when nothing older is known. The apps sort by this
+date and don't show it.
+
 ## 15. API
 
 Exact fields are in the [OpenAPI document](OPENAPI.md).

@@ -103,7 +103,8 @@ server's schema.
 
 ### Snapshot
 
-A client without a mirror, or one that is far behind, copies the library in bulk: `GET /api/sync/snapshot/{kind}` in
+A client without a mirror copies the library in bulk (one that is far behind
+[compares](MIRROR.md#looking-itself-over) instead): `GET /api/sync/snapshot/{kind}` in
 pages of 500. Pages follow ids, not offsets, so a row deleted between two pages can't shift the next one. Rows the walk
 didn't see are removed at its end.
 
@@ -111,7 +112,7 @@ didn't see are removed at its end.
 
 One pass of `sync` does this:
 
-1. It asks for what changed: `GET /api/sync?since=<cursor>&limit=500`.
+1. It asks for what changed: `GET /api/sync?since=<cursor>&limit=2000`.
 2. It maps each change to the documents that show it, through one exhaustive `match` on `Change`.
 3. It fetches those documents, up to 64 in one `POST /api/batch` and two batches at a time.
 4. It writes the documents and the new cursor in one transaction. After a crash the pass repeats, and nothing is half
@@ -120,7 +121,7 @@ One pass of `sync` does this:
 
 | Limit | Value |
 |---|---|
-| Behind by more than this, the client takes a snapshot instead | 10,000 changes, at most once an hour |
+| Behind by more than this, the client compares its copy instead | 2,000 changes |
 | Single requests at a time | 8 |
 | A failed request is asked again | 7 times, from 500 ms doubling to 30 s |
 | Wait the server may ask for (`Retry-After`) | 60 s at most |
