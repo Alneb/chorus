@@ -1398,6 +1398,7 @@ def keep_what_plays(p: Phone, on_it: bool) -> None:
     library(p)
     p.tap("Downloads")
     p.button("This phone")
+    p.settled()  # what is downloaded comes in above it
     p.scroll_tap("Keep what plays")
     if on_it:
         p.reach("Room for them")
@@ -1589,7 +1590,7 @@ def everything_shown(p: Phone, name: str) -> dict[str, set[str]]:
     p.back()
     p.tap("Home", last=True)
     p.tap("Settings")
-    for _ in range(5):
+    for _ in range(8):  # to its end
         note("Settings")
         p.shell("input swipe 500 1500 500 700 400")
     p.back()
