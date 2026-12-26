@@ -406,8 +406,8 @@ async fn deliver_somehow(
         }
     }
     let source = PlaySource::Stream(stream.clone());
-    let mut own = std::pin::pin!(deliver(store, media, &source, user, wish, watch));
-    let mut search = std::pin::pin!(elsewhere(store, media, track, &stream.stream));
+    let mut own = Box::pin(deliver(store, media, &source, user, wish, watch));
+    let mut search = Box::pin(elsewhere(store, media, track, &stream.stream));
     let (done, found) = match sooner(own.as_mut(), search.as_mut(), wish.at_start).await {
         Ok(done) => (done, None),
         Err(found) => {
