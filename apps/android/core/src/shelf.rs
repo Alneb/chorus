@@ -853,7 +853,7 @@ pub mod tests {
     fn whatever_can_be_added_to_is_in_the_list() {
         let mut library = (*shelf().library).clone();
         for t in library.tracks.values_mut() {
-            t.streamed = Some(chorus_domain::provider::ProviderId::YtMusic);
+            t.streamed = Some(chorus_domain::stream::ProviderId::YtMusic);
         }
         library.playlists = vec![mix(1, vec![n(1), n(2)]), mix(2, Vec::new()), mix(3, vec![n(2)])];
         let mut s = Shelf::default();
