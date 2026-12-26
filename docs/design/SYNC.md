@@ -4,6 +4,26 @@ How a client keeps a copy of the library and of a person's own data up to date: 
 that tells it when to pull. It is for client developers; the copy that chorus's own apps keep is described in
 [Local copy and offline](MIRROR.md).
 
+## What always holds
+
+Every client keeps to these, and `tests/it/storm.rs` of `chorus-client-core` looks at them after every step while answers
+are lost, late or overtaken, passes break off, and apps are killed.
+
+1. **What a person did shows from that moment on,** until the server's state that includes it is here. A pass, a copy
+   of everything or a restart in between changes nothing about it.
+2. **No answer covers a newer one.** What was asked for first never replaces what was asked for later, whichever comes
+   last. This counts from asking, since nobody knows when the server read it.
+3. **A write counts once,** however often it is sent. Sent again after its answer was lost, it doesn't undo what somebody
+   did in between.
+4. **After a quiet moment the copy is the server's.** What a client only supposes (a write the server took, one it
+   refused) is noted in the copy itself, and stays noted until it was read from the server afterwards. No client relies
+   on a change in the log for that: the server logs none when nothing changed there.
+5. **Nothing is dropped unsaid.** A write is waiting, taken, or refused with the reason, and a person is told of the last.
+6. **Broken off anywhere, it goes on.** Documents and the cursor that belongs to them are written in one transaction, and
+   one document that can't be read holds up no other.
+7. **One account's and one library's data never shows in another's.** A copy belongs to one server and one person, and
+   another `sees` starts it afresh.
+
 ## The change log
 
 Every write that changes synced data records a change in the same transaction. The log therefore never disagrees with the
