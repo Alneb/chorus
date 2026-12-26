@@ -423,11 +423,23 @@ def several_songs(p: Phone) -> None:
     p.gone("1 song picked")
 
 
+def further(p: Phone, choice: str) -> None:
+    """One of the less used choices of an open menu: behind "More…" where there are three of them."""
+    for _ in range(4):
+        if p.find(choice):
+            break
+        if p.find("More…"):
+            p.tap("More…")
+            break
+        p.shell("input swipe 540 1700 540 900 400")
+    p.scroll_tap(choice)
+
+
 @step
 def about_a_song(p: Phone) -> None:
     album(p, "First Light")
     p.tap("More about Morning")
-    p.scroll_tap("About this song")
+    further(p, "About this song")
     p.see("Copies")
     p.see("Correct it")
     look(p, "about-song")
@@ -1643,7 +1655,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.gone("Which song is it?")
     # Nor may they correct what everybody sees, so the song's page doesn't offer it.
     p.tap("More about Signal")
-    p.scroll_tap("About this song")
+    further(p, "About this song")
     p.see("On the album", 30)
     p.gone("Correct it")
     look(p, "guest-about-song")
