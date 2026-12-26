@@ -181,6 +181,7 @@ private fun Word(status: Status, atGate: Boolean, gate: () -> Unit) {
   val colours = LocalColours.current
   val text = when {
     status.copying == Copying.REFUSED -> "The server no longer knows this phone. Sign out and in again under Settings."
+    status.reached == Reached.CHOSEN -> "Offline mode. Songs on this phone play; changes are sent later. Tap to go online."
     status.reached == Reached.NO_NETWORK -> "No network. Songs on this phone play; changes are sent later."
     status.reached == Reached.NO_ANSWER -> "Your server doesn’t answer. Songs on this phone play; changes are sent later."
     // The page it leads to says it itself.
@@ -188,10 +189,17 @@ private fun Word(status: Status, atGate: Boolean, gate: () -> Unit) {
     status.reached == Reached.LOGIN_PAGE -> "A login page is in the way. Tap to sign in."
     else -> null
   }
+  val model = LocalModel.current
   val stands = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colours.hover)
   if (text != null) Row(
     stands
-      .then(if (status.reached == Reached.LOGIN_PAGE) Modifier.presses("Sign in", gate) else Modifier)
+      .then(
+        when (status.reached) {
+          Reached.LOGIN_PAGE -> Modifier.presses("Sign in", gate)
+          Reached.CHOSEN -> Modifier.presses("Go online") { model.offlineMode(false) }
+          else -> Modifier
+        },
+      )
       .padding(horizontal = 14.dp, vertical = 10.dp)
       .semantics { liveRegion = LiveRegionMode.Polite },
     Arrangement.spacedBy(12.dp),

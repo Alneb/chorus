@@ -507,6 +507,7 @@ fn status(view: SyncView, reach: Reach, offline: &OfflineView) -> Status {
     Status {
         reached: match reach {
             Reach::Unknown | Reach::Here => Reached::Here,
+            Reach::Away(Why::Chosen) => Reached::Chosen,
             Reach::Away(Why::NoNetwork) => Reached::NoNetwork,
             Reach::Away(Why::NoAnswer) => Reached::NoAnswer,
             Reach::Away(Why::LoginPage) => Reached::LoginPage,

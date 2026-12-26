@@ -75,6 +75,7 @@ impl Api {
     /// The body behind a signed URL, from byte `from`, to be read as it arrives (a download). No
     /// overall timeout: the caller gives up when the bytes stop coming.
     pub async fn open_signed(&self, url: &str, from: u64) -> Result<reqwest::Response, Failure> {
+        self.line.open()?;
         let mut req = self.line.client().get(self.resolve(url)?).timeout(LONG);
         if from > 0 {
             req = req.header(reqwest::header::RANGE, format!("bytes={from}-"));

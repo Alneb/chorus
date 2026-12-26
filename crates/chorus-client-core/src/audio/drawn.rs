@@ -174,7 +174,7 @@ mod tests {
         for ext in ["webm", "m4a", "flac"] {
             let bytes = std::fs::read(sine(dir.path(), "song", ext, 0, u64::from(RATE) * 20)).unwrap();
             let (mut pen, drawn) = begin(Some(ext.to_owned()), Some(bytes.len() as u64)).unwrap();
-            assert_eq!(drawn.levels(), []);
+            assert_eq!(drawn.levels(), [0u8; 0]);
             let half = bytes.len() / 2;
             pen.give(0, &bytes[..half]);
             let filled = || drawn.levels().iter().filter(|l| **l > 0).count();
@@ -195,6 +195,6 @@ mod tests {
         pen.give(0, &vec![7; 100_000]);
         drop(pen);
         std::thread::sleep(Duration::from_millis(100));
-        assert_eq!(drawn.levels(), []);
+        assert_eq!(drawn.levels(), [0u8; 0]);
     }
 }

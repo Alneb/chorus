@@ -173,11 +173,19 @@ fn connected(parts: ConnectParts, on: bool) -> Connected {
     }
 }
 
+/// Beside the mirror while offline mode is on: it lasts over a restart.
+fn offline_mark(mirror: &Path) -> PathBuf {
+    mirror.with_file_name("offline-mode")
+}
+
 /// Start everything for `account`.
 pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Streams), SessionError> {
     let user = account.stored.user.as_str();
     let api = Api::gated(&account.server, account.stored.api_key.clone(), account.stored.gate.clone())?;
     let path = mirror_path(&opts.data_dir, &account.server, user);
+    if offline_mark(&path).exists() {
+        api.line().rest(true);
+    }
     take_over(&path, &api, &account.server).await;
     let mirror = Mirror::open(&path, &account.server, user)
         .await
@@ -399,6 +407,25 @@ impl Session {
             self.look_ups.moved();
             self.sync_now();
         }
+    }
+
+    /// Offline mode, also after a restart: what is kept here plays, downloaded or cached, nothing is asked for, and
+    /// changes wait. What already arrives of the song that plays may still come.
+    pub fn rest(&self, on: bool) -> std::io::Result<()> {
+        let mark = offline_mark(&self.mirror_path);
+        if on {
+            std::fs::write(mark, [])?;
+        } else if let Err(e) = std::fs::remove_file(mark)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(e);
+        }
+        self.client.api().line().rest(on);
+        if !on {
+            self.look_ups.moved();
+            self.sync_now();
+        }
+        Ok(())
     }
 
     /// End the current play ("stopped") and stop the actor, bounded so quitting never hangs.

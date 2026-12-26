@@ -264,6 +264,7 @@ pub fn run() {
             offline::offline_pin,
             offline::offline_settings,
             offline::offline_retry,
+            offline::offline_empty_cache,
             sign_in::account,
             sign_in::log_in,
             sign_in::log_in_cancel,

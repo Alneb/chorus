@@ -32,7 +32,8 @@ interface View {
   line: string;
   pins: PinRef[];
   kept: Kept[];
-  /** The size of what no pin keeps: the smart cache. */
+  /** The size of what the pins keep, without limit; and of what no pin keeps, the cache. */
+  chosen: string;
   loose: string;
   here: string[];
   size: string;
@@ -102,6 +103,11 @@ class Offline {
   /** Try what failed again, now. */
   async retry(): Promise<void> {
     await invoke("offline_retry");
+  }
+
+  /** Delete the cache; what was chosen stays. */
+  async emptyCache(): Promise<void> {
+    await invoke("offline_empty_cache");
   }
 
   async set(settings: OfflineSettings): Promise<void> {

@@ -15,7 +15,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md).
 
 ## API
 
-322 operations.
+324 operations.
 
 | Area | Operations | The web calls | Needs no page | Not in the web yet | No test reaches |
 |---|---:|---:|---:|---:|---:|
@@ -29,10 +29,10 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md).
 | library | 57 | 50 | 7 | 0 | 0 |
 | likes | 3 | 3 | 0 | 0 | 0 |
 | media | 9 | 3 | 6 | 0 | 0 |
-| personal | 29 | 28 | 1 | 0 | 0 |
+| personal | 30 | 29 | 1 | 0 | 0 |
 | playlists | 31 | 31 | 0 | 0 | 0 |
 | scrobbles | 18 | 18 | 0 | 0 | 0 |
-| sinks | 9 | 9 | 0 | 0 | 0 |
+| sinks | 10 | 10 | 0 | 0 | 0 |
 | sync | 10 | 1 | 9 | 0 | 0 |
 
 Not in the web yet:

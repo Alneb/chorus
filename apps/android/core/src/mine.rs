@@ -314,6 +314,11 @@ impl Chorus {
         }
     }
 
+    /// Offline mode: only what is on this phone, and no network used, until it is turned off.
+    pub fn offline_mode(&self, on: bool) -> Result<(), Trouble> {
+        self.signed_in()?.session.rest(on).map_err(Trouble::of)
+    }
+
     /// The network counts what is loaded: the server sends music as set for mobile data.
     pub fn metered(&self, on: bool) {
         if let Ok(live) = self.signed_in() {

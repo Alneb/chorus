@@ -113,6 +113,7 @@ class KeepJob : JobService() {
 /** What downloads wait for; `null`: nothing. */
 fun Status.waits(): String? = when (reached) {
   Reached.HERE -> if (full) "Waiting for room on this phone" else null
+  Reached.CHOSEN -> "Waiting: offline mode is on"
   Reached.NO_NETWORK -> "Waiting for a network"
   Reached.NO_ANSWER -> "Waiting for your server"
   Reached.LOGIN_PAGE -> "Waiting: a login page is in the way"

@@ -158,6 +158,7 @@ data class NoMusic(val title: String, val text: String, val does: String?)
 fun noMusic(copying: Copying, reached: Reached, adds: Boolean = true): NoMusic = when {
   copying == Copying.REFUSED -> NoMusic("The server no longer knows this phone", "Sign out, then sign in again to get your music.", "Sign out")
   copying == Copying.DONE && reached == Reached.HERE -> NoMusic("Your library is empty", "Look for any song, album or artist: a heart keeps it here." + if (adds) " Your own files go up under Downloads." else "", "Search for music")
+  reached == Reached.CHOSEN -> NoMusic("Offline mode is on", "Your library comes to this phone once you turn it off.", "Go online")
   reached == Reached.NO_NETWORK -> NoMusic("No network", "Your library comes to this phone once there is a connection.", "Try again")
   reached == Reached.LOGIN_PAGE -> NoMusic("A login page is in the way", "Your server or this Wi-Fi wants you to sign in first.", "Sign in")
   copying == Copying.OFFLINE || reached == Reached.NO_ANSWER -> NoMusic("Your server doesn’t answer", "Is it on? You may need your home Wi-Fi or VPN.", "Try again")
@@ -179,6 +180,7 @@ fun Empty() {
     when {
       status.copying == Copying.REFUSED -> model.signOut()
       status.copying == Copying.DONE && status.reached == Reached.HERE -> nav.tab(Screen.Search)
+      status.reached == Reached.CHOSEN -> model.offlineMode(false)
       status.reached == Reached.LOGIN_PAGE -> nav.go(Screen.Aside(Side.GATE))
       else -> model.core.awake()
     }

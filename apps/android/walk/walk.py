@@ -1303,6 +1303,23 @@ def on(p: Phone, title: str, wait: float) -> int:
 
 
 @step
+def offline_mode(p: Phone) -> None:
+    """Turned on in the settings: what is here plays, a restart doesn't end it, and one tap does."""
+    p.tap("Home", last=True)
+    p.tap("Settings")
+    p.scroll_tap("Offline mode")
+    p.see("Offline mode. Songs on this phone play")
+    look(p, "offline-mode")
+    p.start()
+    p.see("Offline mode. Songs on this phone play", 30)
+    library(p)
+    only_what_is_here(p)
+    p.tap("Go online")
+    p.gone("Offline mode. Songs on this phone play", 40)
+    home(p)
+
+
+@step
 def the_network_goes_while_a_song_plays(p: Phone) -> None:
     """A tunnel: what is here plays, a song that isn't is waited for, and it goes on by itself when the network is back."""
     play_album(p, "Second Wind", "Morning")
@@ -1380,6 +1397,8 @@ def keep_what_plays(p: Phone, on_it: bool) -> None:
     p.scroll_tap("Keep what plays")
     if on_it:
         p.reach("Room for them")
+        p.scroll_tap("Empty the cache")
+        p.see("What you downloaded stays")
     else:
         p.gone("Room for them")
     look(p, f"keep-what-plays-{'on' if on_it else 'off'}")

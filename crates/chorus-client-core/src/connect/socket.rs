@@ -35,6 +35,7 @@ pub(super) async fn opening(link: &mut Link, asks: &mut mpsc::Receiver<Ask>) -> 
 }
 
 async fn open(api: &Api) -> Result<Socket, String> {
+    api.line().open().map_err(|e| e.to_string())?;
     let (url, auth) = api.events().map_err(|e| e.to_string())?;
     let mut req = url.as_str().into_client_request().map_err(|e| e.to_string())?;
     let auth = HeaderValue::from_str(&auth).map_err(|_| "the API key is not a valid header value".to_owned())?;

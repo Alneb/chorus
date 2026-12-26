@@ -206,14 +206,14 @@ private fun MenuHost.sleepTimer(core: Chorus) = open(
   core.restChoices().mapIndexed { i, c -> Choice(if (c.chosen) Glyph.CHECK else Glyph.MOON, c.name, chosen = c.chosen) { core.restAfter(i.toUInt()) } },
 )
 
-/** Your file, a service or this phone, and how it sounds; or in its place `waits`, why it doesn't sound yet. The copy on
+/** Your file, a service or a download, and how it sounds; or in its place `waits`, why it doesn't sound yet. The copy on
  *  this phone has a format of its own. */
 @Composable
 private fun PlaysFrom(song: Song, p: Player, waits: String?) {
   val core = LocalModel.current.core
   val colours = LocalColours.current
   val away = p.on != null
-  val here = song.here && !away
+  val here = song.downloaded && !away
   // Asked again once it sounds: a stream's format is read as it first plays.
   val sounds = key(song.id) { asked<String?>(p.waiting, null) { core.sounds(song.id) } }
   if (waits != null) {

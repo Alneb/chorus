@@ -55,13 +55,15 @@ bottom says when everything is there. A song that couldn't be fetched has a smal
 page or under **Downloads** fetches it once more.
 
 **To see what is on the phone**, open **Downloads** in the **Library** tab and choose **This phone**.
-**Shuffle what is here** plays it. **How music is kept** has the options:
+**Shuffle what is here** plays it. The page has two parts: **Downloaded** is what you chose, has no limit and stays until you
+remove it. **Cache** is what chorus keeps by itself, up to a limit. The options:
 
 | Option | What it does |
 |---|---|
 | **Keep every loved song** | Fetches all loved songs, and new ones as you love them |
 | **Keep what plays** | Keeps songs you played lately and the next ones; the oldest make room |
 | **Room for them** | How much space **Keep what plays** may take |
+| **Empty the cache** | Deletes what was kept by itself. The song that plays, the next ones and your downloads stay |
 | **Quality of new downloads** | The quality of what is fetched from now on |
 
 Downloads to the phone run on any network, including mobile data.
@@ -70,8 +72,13 @@ Downloads to the phone run on any network, including mobile data.
 
 ## Keep music on a computer
 The desktop app does the same. A browser can't. In the menu of an album, artist or playlist, choose **To this device…**.
-Under **Settings → Playing**, **Music on this device** has **Download every song I love**, **Keep recent songs too**,
-**Room for recent songs** and **Quality of new downloads**.
+Under **Settings → Playing**, **Music on this device** has **Download every song I love**, **Keep recent songs**,
+**Room for recent songs**, **Empty the cache** and **Quality of new downloads**.
+
+## Offline mode on an Android phone
+**Settings → This phone → Offline mode** stops chorus from using any network, also on Wi-Fi. What you downloaded and what is in the
+cache plays; the rest is pale. Your hearts, playlists and listens are kept and sent when you turn it off. It stays on when
+the phone restarts. If a stream plays while you turn it on, the part that is already coming may still arrive.
 
 ## What works offline
 The Android and desktop apps keep a copy of the library's lists, so you can open them without a connection.

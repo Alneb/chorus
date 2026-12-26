@@ -74,7 +74,8 @@ pub struct View {
     pins: Vec<PinRef>,
     /// What each pin holds, in the order they were made.
     kept: Vec<KeptRow>,
-    /// What no pin keeps ("1.2 GB").
+    /// What the pins keep, and what no pin keeps ("1.2 GB").
+    chosen: String,
     loose: String,
     /// The songs that play without the server.
     here: Vec<TrackUid>,
@@ -104,6 +105,7 @@ fn view(v: &OfflineView) -> View {
                 size: size_label(k.bytes),
             })
             .collect(),
+        chosen: size_label(v.chosen_bytes()),
         loose: size_label(v.loose_bytes),
         here: v.here.iter().copied().collect(),
         size: size_label(v.bytes),
@@ -147,6 +149,13 @@ pub async fn offline_songs(ids: Vec<TrackUid>, shared: State<'_, Arc<Shared>>) -
 pub async fn offline_pin(pin: PinRef, on: bool, shared: State<'_, Arc<Shared>>) -> Result<(), String> {
     let core = shared.core().await.ok_or("This app isn't signed in.")?;
     core.session.offline.pin(pin.pin()?, on).await.map_err(|e| e.to_string())
+}
+
+/// Delete what was kept by itself; what somebody chose stays.
+#[tauri::command]
+pub async fn offline_empty_cache(shared: State<'_, Arc<Shared>>) -> Result<(), String> {
+    shared.core().await.ok_or("This app isn't signed in.")?.session.offline.empty_cache();
+    Ok(())
 }
 
 /// Try what failed again, now.

@@ -26,6 +26,7 @@ import org.chorus.android.Model
 import org.chorus.android.PlaybackService
 import org.chorus.android.Widget
 import uniffi.chorus.CopyRules
+import uniffi.chorus.Reached
 import uniffi.chorus.Setting
 import uniffi.chorus.Settings
 import uniffi.chorus.SoundChoice
@@ -48,6 +49,7 @@ fun SettingsScreen() {
     Subject("This phone") {
       newer?.version?.let { v -> Goes("Update chorus", getting?.let { "Getting $v… $it %" } ?: "$v is out. This is ${BuildConfig.VERSION_NAME}.") { model.update() } }
       Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
+      if (account != null) Toggle("Offline mode", "Uses no network. Downloaded and cached songs play", status.reached == Reached.CHOSEN) { model.offlineMode(it) }
       Goes("Sound", "Loudness, equalizer, speed") { nav.go(Screen.Aside(Side.SOUND)) }
     }
     LookSettings()

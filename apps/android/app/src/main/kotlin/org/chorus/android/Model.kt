@@ -181,7 +181,7 @@ class Model(private val context: Context) : Listener {
       val who = core.who(BuildConfig.VERSION_NAME)
       askedWho = SystemClock.elapsedRealtime()
       corrects.value = who.corrects
-      updates.look(who.newer)
+      if (status.value.reached != Reached.CHOSEN) updates.look(who.newer)
     } catch (e: Trouble) {
       note("which release the server is: ${e.said()}")
     }
@@ -322,6 +322,8 @@ class Model(private val context: Context) : Listener {
 
   /** After a sign-in. */
   fun signedIn() {
+    // Left on by who was here before: a new phone needs its library first.
+    offlineMode(false)
     network()
     scope.launch {
       core.account()?.let { _entry.value = Entry.In(it) }
@@ -389,6 +391,13 @@ class Model(private val context: Context) : Listener {
     awaited = awaited ?: SEVERAL
     core.retryDownloads()
     said.value = "Trying again…"
+  }
+
+  fun offlineMode(on: Boolean) = attempt { core.offlineMode(on) }
+
+  fun emptyCache() {
+    core.emptyCache()
+    said.value = "The cache is emptied. What you downloaded stays."
   }
 
   /** Something that may fail, and what follows on the screen when it didn't. */

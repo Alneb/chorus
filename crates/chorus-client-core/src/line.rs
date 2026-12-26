@@ -56,6 +56,8 @@ pub enum Reach {
 /// What stands between this device and the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Why {
+    /// The person wants no network used ([`Line::rest`]).
+    Chosen,
     /// The platform says this device has no network at all.
     NoNetwork,
     /// No answer, or only a proxy's "nothing there".
@@ -68,6 +70,7 @@ pub enum Why {
 impl std::fmt::Display for Why {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
+            Self::Chosen => "offline mode is on",
             Self::NoNetwork => "this device has no network",
             Self::NoAnswer => "chorus can't be reached",
             Self::LoginPage => "a login page answers instead of chorus",
@@ -113,6 +116,8 @@ struct Inner {
     network: RwLock<Network>,
     /// There is no network, as far as the platform says.
     cut: AtomicBool,
+    /// Offline mode: nothing is asked, and nothing that is heard changes it.
+    resting: AtomicBool,
 }
 
 #[derive(Debug, Clone)]
@@ -143,6 +148,7 @@ impl Line {
             doubt: Notify::new(),
             network: RwLock::default(),
             cut: AtomicBool::new(false),
+            resting: AtomicBool::new(false),
         })))
     }
 
@@ -218,6 +224,30 @@ impl Line {
         self.0.doubt.notify_one();
     }
 
+    /// Offline mode, until it is turned off: the server is away, also for changes, and isn't asked whether it is.
+    pub fn rest(&self, on: bool) {
+        self.0.resting.store(on, Ordering::Relaxed);
+        if on {
+            return self.set(Reach::Away(Why::Chosen));
+        }
+        self.moved();
+    }
+
+    fn resting(&self) -> bool {
+        self.0.resting.load(Ordering::Relaxed)
+    }
+
+    /// Whether anything may be sent.
+    pub(crate) fn open(&self) -> Result<(), Failure> {
+        if self.resting() { Err(Failure::Away(Why::Chosen)) } else { Ok(()) }
+    }
+
+    /// Until offline mode is on.
+    pub(crate) async fn rests(&self) {
+        // The sender lives as long as `self`.
+        let _ = self.reach().wait_for(|r| *r == Reach::Away(Why::Chosen)).await;
+    }
+
     /// Which network this is, as far as the platform says: the server sends music as set for it.
     pub fn on_network(&self, network: Network) {
         *self.0.network.write().unwrap_or_else(PoisonError::into_inner) = network;
@@ -240,6 +270,7 @@ impl Line {
     }
 
     fn set(&self, reach: Reach) {
+        let reach = if self.resting() { Reach::Away(Why::Chosen) } else { reach };
         let changed = self.0.reach.send_if_modified(|r| std::mem::replace(r, reach) != reach);
         if changed {
             info!(?reach, "the line to the server");
@@ -248,6 +279,7 @@ impl Line {
 
     /// Send `req` and read the whole answer.
     pub(crate) async fn send(&self, req: RequestBuilder) -> Result<Answer, Failure> {
+        self.open()?;
         let (client, req) = req.build_split();
         let req = req.map_err(Failure::Unreachable)?;
         let api = req.url().path().contains("/api/");
@@ -346,7 +378,7 @@ impl Line {
                 match stranger(status, kind, &body) {
                     None => Found::Server,
                     Some(Why::LoginPage) => Found::LoginPage,
-                    Some(Why::NoAnswer | Why::NoNetwork) => Found::Nothing { slow: false },
+                    Some(Why::NoAnswer | Why::NoNetwork | Why::Chosen) => Found::Nothing { slow: false },
                 }
             }
             Err(e) => Found::Nothing { slow: e.is_timeout() },
@@ -357,6 +389,11 @@ impl Line {
         let mut reach = self.reach();
         let mut pause = AGAIN_FIRST;
         loop {
+            if self.resting() {
+                self.0.doubt.notified().await;
+                pause = AGAIN_FIRST;
+                continue;
+            }
             let before = *self.0.reach.borrow();
             if before == Reach::Here {
                 self.0.doubt.notified().await;

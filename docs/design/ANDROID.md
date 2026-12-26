@@ -250,7 +250,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists) | `settings`, `change_setting`, `metered` |  |  |
 | My scrobble accounts: see them | `scrobblers` |  |  |
 | Alerts (an account needing credentials) | `alerts` |  |  |
-| My scrobble accounts: link, switch on or off, retry, remove | `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`, `send_all_listens` |  |  |
+| My scrobble accounts: link, switch on or off, retry, remove | `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`, `past_listens`, `send_past_listens` |  |  |
 | Download my data (history, playlists, what I love) as one ZIP | `own_data` |  |  |
 | My devices, app passwords, password and "log out everywhere"; letting a device manage the server | `sign_out`, `webPage` |  | the server lets only a signed-in browser do the rest: the phone opens its page |
 | Review inbox (merge suggestions, batch decisions) | web only: curating the library stays on the web |  |  |

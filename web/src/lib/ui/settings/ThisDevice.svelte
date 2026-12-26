@@ -19,7 +19,8 @@
   <fieldset>
     <legend>Music on this device</legend>
     <p class="soft">{v.line}</p>
-    {#if v.kept.length > 0 || v.here.length > 0}
+    <h3>Downloaded <small class="soft">{v.chosen}, no limit</small></h3>
+    {#if v.kept.length > 0}
       <ul>
         {#each v.kept as k (`${k.pin.kind}:${k.pin.id}`)}
           <li>
@@ -29,16 +30,16 @@
             <KeepHere kind={k.pin.kind} id={k.pin.id} title={k.title} />
           </li>
         {/each}
-        <li><span class="what"><b>Everything else</b><small class="soft">Recent songs</small></span><span class="figures">{v.loose}</span></li>
       </ul>
     {/if}
     <label class="choice">
       <input type="checkbox" checked={offline.kept("loved", "")} onchange={(e) => { notices.save(e.currentTarget, !e.currentTarget.checked, offline.keep("loved", "", e.currentTarget.checked)); }} />
       Download every song I love
     </label>
+    <h3>Cache <small class="soft">{v.loose}{v.settings.smart ? ` of ${gb(v.settings.smart_bytes)}` : ""}</small></h3>
     <label class="choice">
       <input type="checkbox" checked={v.settings.smart} onchange={(e) => { notices.save(e.currentTarget, !e.currentTarget.checked, offline.set({ ...v.settings, smart: e.currentTarget.checked })); }} />
-      <span>Keep recent songs too<small> what is about to play and what played lately; the oldest make room</small></span>
+      <span>Keep recent songs<small> what is about to play and what played lately; the oldest make room</small></span>
     </label>
     {#if v.settings.smart}
       <label class="choice">
@@ -47,6 +48,7 @@
           {#each BUDGETS as b (b)}<option value={b}>{gb(b)}</option>{/each}
         </select>
       </label>
+      <button type="button" onclick={() => { notices.attempt(offline.emptyCache()); }}>Empty the cache</button>
     {/if}
     <label class="choice">
       Quality of new downloads
@@ -59,6 +61,9 @@
 {/if}
 
 <style>
+  h3 {
+    margin: 16px 0 4px;
+  }
   ul {
     display: grid;
     margin: 0;

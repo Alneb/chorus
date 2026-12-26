@@ -655,6 +655,8 @@ pub enum Reached {
     /// It answers, or nothing says it doesn't.
     #[default]
     Here,
+    /// Offline mode is on.
+    Chosen,
     /// The phone itself has no network.
     NoNetwork,
     /// The phone is on a network, and the server doesn't answer.

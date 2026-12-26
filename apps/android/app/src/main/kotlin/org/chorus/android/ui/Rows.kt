@@ -179,11 +179,14 @@ fun Explicit() {
   ) { Text("E", style = Type.strong.copy(fontSize = 10.sp, lineHeight = 10.sp), color = colours.soft) }
 }
 
+/** Somebody downloaded it to this phone. What is only cached names where it is from: it may go again by itself. */
+val Song.downloaded: Boolean get() = here && (pinned || keptWith != null)
+
 /** Where a song plays from: kept on this phone, and a file on the server or a streaming service. */
 @Composable
 fun From(song: Song) {
   val soft = LocalColours.current.soft
-  if (song.here) Drawn(Glyph.KEPT, "On this phone", size = 15.dp, tint = soft)
+  if (song.downloaded) Drawn(Glyph.KEPT, "Downloaded to this phone", size = 15.dp, tint = soft)
   else if (song.missed) Drawn(Glyph.CLOSE, "Couldn’t be downloaded to this phone", size = 15.dp, tint = soft)
   else if (song.pinned || song.keptWith != null) {
     val away = LocalAway.current
@@ -205,7 +208,7 @@ fun From(song: Song) {
 /** Where what plays comes from, in words as the web says it; `away`: on another device, whose own copies nobody
  *  here knows of. */
 fun fromWords(song: Song, away: Boolean): String = when {
-  song.here && !away -> "On this phone"
+  song.downloaded && !away -> "Downloaded"
   song.streams == null -> "Your file"
   else -> song.streams?.ifEmpty { null } ?: "Streams"
 }
@@ -214,7 +217,7 @@ fun fromWords(song: Song, away: Boolean): String = when {
 @Composable
 fun FromMark(song: Song, away: Boolean, says: Boolean) {
   val streams = song.streams != null
-  val here = song.here && !away
+  val here = song.downloaded && !away
   Drawn(
     if (here) Glyph.KEPT else if (streams) Glyph.STREAM else Glyph.DISC,
     if (says) "Plays from: ${fromWords(song, away)}" else null,

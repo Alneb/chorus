@@ -212,6 +212,25 @@ async fn without_a_network_the_server_is_away_at_once_and_back_with_it() {
     becomes(&api, Reach::Here).await;
 }
 
+/// Offline mode: nothing is sent, neither a read nor a change nor the question whether the server is there.
+#[tokio::test]
+async fn at_rest_nothing_is_asked_until_it_ends() {
+    let (api, front) = server().await;
+    let _watch = api.watch().unwrap();
+    becomes(&api, Reach::Here).await;
+    api.line().rest(true);
+    let asked = front.asked.load(Ordering::SeqCst);
+    assert!(matches!(read(&api).await, Err(Failure::Away(Why::Chosen))));
+    api.line().connected(true);
+    api.line().look();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(api.line().away(), Some(Why::Chosen), "a new network doesn't end it");
+    assert_eq!(front.asked.load(Ordering::SeqCst), asked);
+    api.line().rest(false);
+    becomes(&api, Reach::Here).await;
+    assert_eq!(read(&api).await.unwrap(), 200);
+}
+
 #[tokio::test]
 async fn a_login_page_is_passed_from_the_moment_the_app_knows_how() {
     let (api, front) = server().await;

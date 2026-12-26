@@ -82,6 +82,7 @@ private fun Keeping() {
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
     item("room") { Room(d, status) }
     if (d.failed.isNotEmpty()) item("failed") { FailedSongs(d, model::retryDownloads) }
+    item("chosen") { Section("Downloaded · ${d.chosen}") }
     items(d.kept, { it.place.toString() }) { KeptLine(it) { nav.open(it.place) } }
     if (d.kept.isEmpty()) item("none") {
       Text(
@@ -89,7 +90,7 @@ private fun Keeping() {
         Modifier.padding(GUTTER), color = LocalColours.current.soft,
       )
     }
-    item("choices") { KeepChoices(d) { model.changeKeeping(it) } }
+    item("choices") { KeepChoices(d, model::emptyCache) { model.changeKeeping(it) } }
   }
 }
 
@@ -160,13 +161,17 @@ private fun KeptLine(k: KeptHere, open: () -> Unit) {
 }
 
 @Composable
-private fun KeepChoices(d: Downloads, choose: (KeepChoice) -> Unit) {
+private fun KeepChoices(d: Downloads, empty: () -> Unit, choose: (KeepChoice) -> Unit) {
   val model = LocalModel.current
   Column(Modifier.padding(horizontal = GUTTER)) {
-    Text("How music is kept", Modifier.padding(top = 18.dp), style = Type.heading)
-    Toggle("Keep every loved song", "New hearts too", d.loved) { model.keep(Place.Loved, it, "Loved songs") }
-    Toggle("Keep what plays", "Lately played and next songs: ${d.loose} now", d.smart) { choose(KeepChoice.Smart(it)) }
-    if (d.smart) Choose("Room for them", d.limits, d.limit.toInt()) { choose(KeepChoice.Limit(it.toUInt())) }
+    Toggle("Keep every loved song", "New hearts too. What you download has no limit", d.loved) { model.keep(Place.Loved, it, "Loved songs") }
+    Text("Cache · ${d.loose}", Modifier.padding(top = 18.dp), style = Type.heading)
+    Toggle("Keep what plays", "Lately played and next songs; the oldest make room", d.smart) { choose(KeepChoice.Smart(it)) }
+    if (d.smart) {
+      Choose("Room for them", d.limits, d.limit.toInt()) { choose(KeepChoice.Limit(it.toUInt())) }
+      Quiet("Empty the cache", onClick = empty)
+    }
+    Text("All of it", Modifier.padding(top = 18.dp), style = Type.heading)
     Choose("Quality of new downloads", d.qualities, d.quality.toInt()) { choose(KeepChoice.Quality(it.toUInt())) }
   }
 }

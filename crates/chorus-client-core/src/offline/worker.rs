@@ -12,6 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use chorus_domain::id::TrackUid;
@@ -98,9 +99,10 @@ pub(crate) struct Feeds {
 pub(crate) fn spawn(parts: Parts, feeds: Feeds) -> Offline {
     let changed = Arc::new(Notify::new());
     let (tx, view) = watch::channel(OfflineView::default());
-    let handle = Offline { mirror: parts.mirror.clone(), changed: changed.clone(), view };
+    let mirror = parts.mirror.clone();
+    let mut w = Worker::new(parts, tx);
+    let handle = Offline { mirror, changed: changed.clone(), empty: w.empty.clone(), view };
     tokio::spawn(async move {
-        let mut w = Worker::new(parts, tx);
         w.run(&changed, feeds).await;
     });
     handle
@@ -134,6 +136,8 @@ struct Worker {
     whole: bool,
     /// The words of what earlier runs kept were asked for.
     looked: bool,
+    /// Set by [`Offline::empty_cache`].
+    empty: Arc<AtomicBool>,
     /// The smart cache's next songs (empty while it is off).
     ahead: Vec<TrackUid>,
     /// Songs that couldn't be fetched, and why.
@@ -162,6 +166,7 @@ impl Worker {
             words: None,
             whole: false,
             looked: false,
+            empty: Arc::default(),
             ahead: Vec::new(),
             skipped: BTreeMap::new(),
             waiting: HashMap::new(),
@@ -291,7 +296,8 @@ impl Worker {
             if reread {
                 self.settle(settings.smart).await?;
             }
-            let limit = if settings.smart { settings.smart_bytes } else { 0 };
+            let empty = self.empty.swap(false, Ordering::Relaxed);
+            let limit = if settings.smart && !empty { settings.smart_bytes } else { 0 };
             self.evict(loose_budget(limit, self.loose(), free(self.parts.files.dir())), playing).await?;
         }
         // Away nothing arrives; the line says when that changes.
@@ -738,5 +744,10 @@ mod tests {
         w.evict(10, None).await.unwrap();
         assert_eq!(here(&w), [true, false, false]);
         assert!(!w.parts.files.path(songs[1]).exists());
+        // Emptied by hand, what somebody chose stays.
+        w.here.get_mut(&songs[0]).unwrap().pinned = true;
+        w.finished(songs[2], Ok(OfflineFile { track: songs[2], pinned: false, ..w.here[&songs[0]].clone() })).await;
+        w.evict(0, None).await.unwrap();
+        assert_eq!(here(&w), [true, false, false]);
     }
 }

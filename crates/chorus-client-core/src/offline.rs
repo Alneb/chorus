@@ -18,6 +18,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 
 use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, TrackUid};
@@ -229,6 +230,11 @@ pub struct OfflineView {
 }
 
 impl OfflineView {
+    /// What the pins keep: `bytes` without the smart cache's part.
+    pub fn chosen_bytes(&self) -> u64 {
+        self.bytes.saturating_sub(self.loose_bytes)
+    }
+
     pub fn pinned(&self, pin: Pin) -> bool {
         self.pins.contains(&pin)
     }
@@ -319,6 +325,8 @@ impl Files {
 pub struct Offline {
     mirror: Mirror,
     changed: Arc<Notify>,
+    /// The cache is to go, at the next turn.
+    empty: Arc<AtomicBool>,
     view: watch::Receiver<OfflineView>,
 }
 
@@ -338,6 +346,12 @@ impl Offline {
 
     /// Try now what failed or waits.
     pub fn retry(&self) {
+        self.changed.notify_one();
+    }
+
+    /// Delete what was kept by itself. The song that plays and the next ones stay, and so does all that somebody chose.
+    pub fn empty_cache(&self) {
+        self.empty.store(true, Ordering::Relaxed);
         self.changed.notify_one();
     }
 

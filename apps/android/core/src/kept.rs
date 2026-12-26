@@ -19,6 +19,8 @@ pub struct Downloads {
     pub kept: Vec<KeptHere>,
     /// Every loved song is asked for: from the press on, while `kept` waits for the downloads' next look.
     pub loved: bool,
+    /// The size of what somebody asked to keep, which has no limit.
+    pub chosen: String,
     /// The size of what nobody asked to keep: songs played lately and the next ones.
     pub loose: String,
     /// They are kept at all, and up to how much.
@@ -73,6 +75,13 @@ impl Chorus {
             live.session.offline.set(chosen(now, to)).await.map_err(Trouble::of)
         })
         .await
+    }
+
+    /// Delete what was kept by itself; what somebody chose stays.
+    pub fn empty_cache(&self) {
+        if let Some(live) = self.live() {
+            live.session.offline.empty_cache();
+        }
     }
 
     /// Try what failed again, now.
@@ -132,6 +141,7 @@ fn shown(shelf: &Shelf, v: &OfflineView) -> Downloads {
         songs: count(v.files),
         kept: v.kept.iter().map(one).chain(new).collect(),
         loved: shelf.pins.contains(&Pin::Loved),
+        chosen: size_label(v.chosen_bytes()),
         loose: size_label(v.loose_bytes),
         smart: settings.smart,
         limits: BUDGETS.iter().map(|b| size_label(*b)).collect(),

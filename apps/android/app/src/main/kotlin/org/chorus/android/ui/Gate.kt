@@ -274,6 +274,7 @@ internal fun accessOf(sent: List<String>, reached: Reached): Access {
   val login = "cookie" in sent
   return when (reached) {
     Reached.LOGIN_PAGE -> Access("Sign in to reach it", if (sent.isEmpty() || login) "Its login page, or this Wi-Fi’s, is in the way." else "The headers sent aren’t accepted.", false, "Sign in")
+    Reached.CHOSEN -> Access("Offline mode is on", "", false, null)
     Reached.NO_NETWORK -> Access("No network", "", false, null)
     Reached.NO_ANSWER -> Access("It doesn’t answer", "Is it on? You may need your home Wi-Fi or VPN.", false, if (login) "Sign in again" else null)
     Reached.HERE -> when {

@@ -56,6 +56,17 @@ async fn what_is_kept_plays_with_no_network() {
     session.network(false);
     session.player(Command::Edit(QueueOp::Replace { tracks: vec![song], start: 0 }));
     until(&streams.snapshots, "it plays offline", |s| s.transport == Transport::Playing).await;
+    session.rest(true).unwrap();
+    session.shutdown().await;
+    drop((session, streams));
+
+    // Offline mode outlives the app, and ends when the person says so.
+    let (session, streams) = session::start(&account, &opts).await.unwrap();
+    assert_eq!(session.client.api().line().away(), Some(chorus_client_core::line::Why::Chosen));
+    session.player(Command::Edit(QueueOp::Replace { tracks: vec![song], start: 0 }));
+    until(&streams.snapshots, "it plays in offline mode", |s| s.transport == Transport::Playing).await;
+    session.rest(false).unwrap();
+    until(&streams.sync, "a sync once it is over", SyncView::synced).await;
     session.shutdown().await;
 }
 
