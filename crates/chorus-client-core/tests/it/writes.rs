@@ -342,11 +342,31 @@ async fn cut_after<T>(polls: usize, work: impl Future<Output = T>) -> bool {
     .await
 }
 
+/// A song's rating also says whether it is loved: shown at once, not only when the server has said it.
+#[tokio::test]
+async fn fewer_stars_take_a_like_off_at_once() {
+    let server = support::start().await;
+    let (api, song, dir) = (server.api(), server.tracks[0].1, tempfile::tempdir().unwrap());
+    let mirror = server.mirror(dir.path()).await;
+    let (engine, writes) = (SyncEngine::new(api.clone(), mirror.clone()), Writes::new(mirror.clone()));
+    engine.pass().await.unwrap();
+    let feelings =
+        async || -> Vec<Feeling> { Reads::likes(&mirror, 10).await.unwrap().iter().map(|l| l.feeling).collect() };
+    for (stars, then) in [(5, vec![Feeling::Love]), (4, vec![]), (1, vec![Feeling::Hate])] {
+        writes.queue(Op::Rate { target: TargetRef::Recording(song), stars: Stars::new(stars) }).await.unwrap();
+        assert_eq!(feelings().await, then, "{stars} stars, here");
+        assert_eq!(writes.flush(&api).await.unwrap().left, 0);
+        engine.pass().await.unwrap();
+        assert_eq!(feelings().await, then, "{stars} stars, on the server");
+    }
+}
+
 fn marks(recording: RecordingUid, starred: StarTarget) -> Vec<Op> {
     let target = TargetRef::Recording(recording);
     vec![
         Op::Like { recording, feeling: Some(Feeling::Love) },
-        Op::Rate { target, stars: Stars::new(4) },
+        // Five: any fewer takes the like off again, on the server too.
+        Op::Rate { target, stars: Stars::new(5) },
         Op::Exclude { target, scope: ExclusionScope::ShuffleRadio, on: true },
         Op::Star { target: starred, on: true },
     ]

@@ -62,7 +62,10 @@ fn facts(op: &Op) -> Vec<(Fact, Option<String>)> {
     match op {
         Op::Like { recording, feeling } => vec![(Fact::Like(*recording), feeling.map(|f| f.as_str().to_owned()))],
         Op::Rate { target: TargetRef::Recording(r), stars } => {
-            vec![(Fact::Rating(*r), stars.map(|s| s.get().to_string()))]
+            let feeling = |s: Stars| s.feeling_after_rating().map(|f| f.as_str().to_owned());
+            let mut all = vec![(Fact::Rating(*r), stars.map(|s| s.get().to_string()))];
+            all.extend(stars.map(|s| (Fact::Like(*r), feeling(s))));
+            all
         }
         Op::Star { target: StarTarget::ReleaseGroup(g), on } => vec![(Fact::Star(*g), yes(*on))],
         Op::Exclude { target: TargetRef::Artist(a), on, .. } => vec![(Fact::Out(*a), yes(*on))],

@@ -175,6 +175,7 @@ impl Op {
         match self.subject() {
             Subject::Like(_) => vec![DocKey::Likes],
             Subject::Star(_) => vec![DocKey::Stars],
+            Subject::Rating(TargetRef::Recording(_)) => vec![DocKey::Ratings, DocKey::Likes],
             Subject::Rating(_) => vec![DocKey::Ratings],
             Subject::Exclusion(_) => vec![DocKey::Exclusions],
             Subject::Playlist(playlist) => vec![DocKey::Playlist(playlist), DocKey::Playlists],
@@ -235,37 +236,42 @@ fn credit_text(p: &RecordingPage) -> String {
     p.credit.iter().flat_map(|c| [c.credited_as.as_str(), c.join.as_str()]).collect()
 }
 
+/// The song is loved, hated or neither, in the mirrored likes.
+async fn feel(
+    tx: &mut MirrorTx,
+    recording: RecordingUid,
+    feeling: Option<Feeling>,
+    at: UnixMs,
+) -> Result<(), MirrorError> {
+    let Some(mut likes) = tx.get::<Vec<LikeDto>>(DocKey::Likes).await? else { return Ok(()) };
+    if likes.iter().find(|l| l.recording == Some(recording)).map(|l| l.feeling) == feeling {
+        // As the server: said again, nothing changes, not even when it was.
+        return Ok(());
+    }
+    likes.retain(|l| l.recording != Some(recording));
+    if let Some(feeling) = feeling {
+        let page = tx.get::<RecordingPage>(DocKey::Recording(recording)).await?;
+        let like = LikeDto {
+            feeling,
+            recording: Some(recording),
+            artist: page.as_ref().map(credit_text),
+            title: page.as_ref().map(|p| p.title.clone()),
+            release: page.as_ref().and_then(|p| p.appearances.first()).map(|a| a.edition_title.clone()),
+            recording_mbid: page.as_ref().and_then(|p| p.mbid.clone()),
+            updated_at: at,
+            // The mirror holds no track for it until the next sync brings the server's.
+            song: SongIs::Silent { recording },
+        };
+        likes.insert(0, like);
+    }
+    tx.put(&Doc::Likes(likes)).await
+}
+
 /// Apply `op` to the mirrored documents (a document the mirror lacks is left alone: the
 /// server's answer after the flush fills it). Idempotent: applying twice changes nothing more.
 async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError> {
     match op {
-        Op::Like { recording, feeling } => {
-            let Some(mut likes) = tx.get::<Vec<LikeDto>>(DocKey::Likes).await? else { return Ok(()) };
-            let had = likes.iter().find(|l| l.recording == Some(*recording)).map(|l| l.feeling);
-            if had == *feeling {
-                // As the server: said again, nothing changes, not even when it was.
-                return Ok(());
-            }
-            likes.retain(|l| l.recording != Some(*recording));
-            if let Some(feeling) = feeling {
-                let page = tx.get::<RecordingPage>(DocKey::Recording(*recording)).await?;
-                likes.insert(
-                    0,
-                    LikeDto {
-                        feeling: *feeling,
-                        recording: Some(*recording),
-                        artist: page.as_ref().map(credit_text),
-                        title: page.as_ref().map(|p| p.title.clone()),
-                        release: page.as_ref().and_then(|p| p.appearances.first()).map(|a| a.edition_title.clone()),
-                        recording_mbid: page.as_ref().and_then(|p| p.mbid.clone()),
-                        updated_at: at,
-                        // The mirror holds no track for it until the next sync brings the server's.
-                        song: SongIs::Silent { recording: *recording },
-                    },
-                );
-            }
-            tx.put(&Doc::Likes(likes)).await
-        }
+        Op::Like { recording, feeling } => feel(tx, *recording, *feeling, at).await,
         Op::Star { target, on } => {
             let Some(mut stars) = tx.get::<Vec<StarDto>>(DocKey::Stars).await? else { return Ok(()) };
             let t = target.target();
@@ -280,6 +286,10 @@ async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError
             tx.put(&Doc::Stars(stars)).await
         }
         Op::Rate { target, stars } => {
+            if let (TargetRef::Recording(song), Some(stars)) = (target, stars) {
+                // The rating wins, as on the server: it says whether the song is loved, hated or neither.
+                feel(tx, *song, stars.feeling_after_rating(), at).await?;
+            }
             let Some(mut ratings) = tx.get::<Vec<RatingDto>>(DocKey::Ratings).await? else { return Ok(()) };
             if ratings.iter().find(|r| r.target == *target).map(|r| r.stars) == *stars {
                 return Ok(());
