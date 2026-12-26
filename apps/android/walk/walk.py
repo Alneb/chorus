@@ -245,7 +245,7 @@ def what_came_before_lies_over_the_queue(p: Phone) -> None:
     play_album(p, "First Light", "Morning")
     open_player(p, "Morning")
     p.tap("Next")
-    p.see("Noon")
+    p.see("Harbour")
     p.tap("Queue")
     p.tap("Show 1 previous song")
     p.see("Hide previous songs")
@@ -601,7 +601,8 @@ def a_folder(p: Phone) -> None:
     home(p)
     library(p)
     p.tap("Playlists")
-    p.tap("Walks")
+    # The folder is open as it was left; its name now leads out of it.
+    p.see("Back to where it is")
     p.tap("Morning walk")
     p.see("More about Signal")
     look(p, "playlist-filled")
