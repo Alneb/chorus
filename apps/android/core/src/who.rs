@@ -1,5 +1,4 @@
-//! What the person may do on the server, and whether its release is newer than this app: both are published together, so nobody else has to be asked
-//! (docs/design/ANDROID.md).
+//! What the person may do on the server, and whether a release is newer than this app (docs/design/ANDROID.md).
 
 use std::sync::Arc;
 
@@ -26,17 +25,18 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let me = live.session.client.api().me().await.map_err(Trouble::of)?;
-            Ok(Who { newer: me.version.as_deref().and_then(|v| newer(v, &app)), corrects: me.curate })
+            Ok(Who { newer: me.version.as_deref().and_then(|v| newer_than(v.to_owned(), app)), corrects: me.curate })
         })
         .await
     }
 }
 
-/// The server's version, if both are releases and it is the later one.
-fn newer(server: &str, app: &str) -> Option<String> {
-    let (server, app) = (release(server)?, release(app)?);
-    let [major, minor, patch] = server;
-    (server > app).then(|| format!("{major}.{minor}.{patch}"))
+/// `version`, if both are releases and it is the later one.
+#[uniffi::export]
+pub fn newer_than(version: String, than: String) -> Option<String> {
+    let (version, than) = (release(&version)?, release(&than)?);
+    let [major, minor, patch] = version;
+    (version > than).then(|| format!("{major}.{minor}.{patch}"))
 }
 
 fn release(version: &str) -> Option<[u32; 3]> {
@@ -46,13 +46,16 @@ fn release(version: &str) -> Option<[u32; 3]> {
 
 #[cfg(test)]
 mod tests {
-    use super::newer;
+    fn newer(version: &str, than: &str) -> Option<String> {
+        super::newer_than(version.to_owned(), than.to_owned())
+    }
 
     #[test]
-    fn only_a_later_release_of_the_server_is_news() {
+    fn only_a_later_release_is_news() {
         assert_eq!(newer("0.0.26", "0.0.24").as_deref(), Some("0.0.26"));
         assert_eq!(newer("0.0.100", "0.0.99").as_deref(), Some("0.0.100"), "numbers, not letters");
         assert_eq!(newer("0.1.0", "0.0.30").as_deref(), Some("0.1.0"));
+        assert_eq!(newer("1.0.0", "0.0.30").as_deref(), Some("1.0.0"));
         for (server, app) in
             [("0.0.25", "0.0.25"), ("0.0.24", "0.0.25"), ("0.0.26-dev", "0.0.25"), ("../x", "0.0.1"), ("", "")]
         {

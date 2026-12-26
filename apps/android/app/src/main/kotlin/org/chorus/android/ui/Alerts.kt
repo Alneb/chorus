@@ -39,20 +39,20 @@ fun Alerts(all: List<Alert>) {
 
 private const val LATER = "update put away"
 
-/** The server is of a newer release than this app; put away, it is still said in the settings. */
+/** There is a newer release than this app; put away, it is still said in the settings. */
 @Composable
 fun Newer() {
   val model = LocalModel.current
   val newer by model.updates.newer.collectAsStateWithLifecycle()
   val kept = LocalContext.current.getSharedPreferences("alerts", Context.MODE_PRIVATE)
   var later by remember { mutableStateOf(kept.getString(LATER, null)) }
-  val version = newer.takeIf { it != later } ?: return
+  val (version, there) = newer?.takeIf { it.version != later } ?: return
   val here by model.updates.here.collectAsStateWithLifecycle()
   val comes = here
   Notice(
     if (comes == null) "chorus $version is out" else "Getting chorus $version…",
     { Mark(26.dp) },
-    if (comes == null) "Your server already has it." else "$comes %",
+    if (comes == null) if (there) "Your server already has it." else "Tap Update to install it." else "$comes %",
     comes?.let { it.toFloat() / 100 },
     { if (comes == null) Fill("Update") { model.update() } },
   ) {

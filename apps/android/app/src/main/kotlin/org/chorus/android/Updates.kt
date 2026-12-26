@@ -8,6 +8,7 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageInstaller.SessionParams
 import androidx.core.app.PendingIntentCompat
 import androidx.core.content.IntentCompat
+import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
@@ -15,15 +16,41 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import uniffi.chorus.newerThan
 
-private const val PUBLISHED = "https://github.com/Alneb/chorus/releases/download"
+private const val RELEASES = "https://github.com/Alneb/chorus/releases"
 private const val APK = "chorus-kotlin.apk"
 
-/** The app of the server's release, got from where it is published. Nothing is asked there before the person wants
- *  it; Android lets in only an app signed with the same key as this one. */
+private const val LATEST = "latest release"
+private const val LOOKED = "looked for a release"
+private const val DAY_MS = 24 * 60 * 60 * 1000L
+
+/** A release newer than this app. `there`: the server has it already. */
+data class Newer(val version: String, val there: Boolean)
+
+/** Newer releases of the app: GitHub is asked once a day which is the latest. Android lets in only an app signed with
+ *  the same key as this one. */
 class Updates(private val context: Context) {
-  /** The version of the server, when this app is older. */
-  val newer = MutableStateFlow<String?>(null)
+  private val kept = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+
+  val newer = MutableStateFlow<Newer?>(null)
+
+  /** Look for a release newer than this app. `server`: the server's, when that is newer. GitHub away changes nothing. */
+  suspend fun look(server: String?) {
+    val now = System.currentTimeMillis()
+    // A clock set back would keep it from asking for ever.
+    if (now - kept.getLong(LOOKED, 0) !in 0 until DAY_MS) {
+      try {
+        val version = withContext(Dispatchers.IO) { latest() }
+        kept.edit { putString(LATEST, version).putLong(LOOKED, now) }
+      } catch (_: IOException) {
+        // The next time the server is asked too.
+      }
+    }
+    val published = kept.getString(LATEST, null)?.let { newerThan(it, BuildConfig.VERSION_NAME) }
+    val version = if (server == null || published == null) published ?: server else newerThan(published, server) ?: server
+    newer.value = version?.let { Newer(it, it == server) }
+  }
 
   /** How much of it is here, in percent, while it is being got. */
   val here = MutableStateFlow<Int?>(null)
@@ -45,10 +72,17 @@ class Updates(private val context: Context) {
     }
   }
 
-  private fun fetch(version: String) {
-    val sums = ask("$PUBLISHED/$version/SHA256SUMS") { it.inputStream.reader().readText() }
+  /** Releases are tagged `1.0.0`; those before had a v. */
+  private fun fetch(version: String) = try {
+    fetchFrom("$RELEASES/download/$version")
+  } catch (_: NotOut) {
+    fetchFrom("$RELEASES/download/v$version")
+  }
+
+  private fun fetchFrom(release: String) {
+    val sums = ask("$release/SHA256SUMS") { it.inputStream.reader().readText() }
     val sum = sumOf(sums, APK) ?: throw NotOut()
-    ask("$PUBLISHED/$version/$APK") { install(it, sum) }
+    ask("$release/$APK") { install(it, sum) }
   }
 
   private fun install(from: HttpURLConnection, sum: String) {
@@ -94,8 +128,18 @@ class Updates(private val context: Context) {
 /** This release has no such file, or there is no such release. */
 private class NotOut : IOException()
 
-private fun <T> ask(url: String, read: (HttpURLConnection) -> T): T {
+/** The version of the latest release: its address says where that one is. */
+private fun latest(): String = ask("$RELEASES/latest", HttpURLConnection.HTTP_MOVED_TEMP) {
+  versionAt(it.getHeaderField("Location").orEmpty()) ?: throw IOException("GitHub names no release")
+}
+
+/** The version in a release's address, tagged with a v or without. */
+internal fun versionAt(address: String): String? =
+  address.substringAfter("/releases/tag/", "").removePrefix("v").takeIf { Regex("""\d+(\.\d+)+""").matches(it) }
+
+private fun <T> ask(url: String, good: Int = HttpURLConnection.HTTP_OK, read: (HttpURLConnection) -> T): T {
   val line = URL(url).openConnection() as HttpURLConnection
+  line.instanceFollowRedirects = good == HttpURLConnection.HTTP_OK
   line.connectTimeout = 15_000
   line.readTimeout = 30_000
   // Otherwise it names the phone's model.
@@ -103,7 +147,7 @@ private fun <T> ask(url: String, read: (HttpURLConnection) -> T): T {
   try {
     val code = line.responseCode
     if (code == HttpURLConnection.HTTP_NOT_FOUND) throw NotOut()
-    if (code != HttpURLConnection.HTTP_OK) throw IOException("GitHub answered $code")
+    if (code != good) throw IOException("GitHub answered $code")
     return read(line)
   } finally {
     line.disconnect()
