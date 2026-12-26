@@ -416,9 +416,10 @@ void test("the words of a song are written, corrected and deleted by who listens
     assert.equal(await text.inputValue(), "Drift on and on\ntill the shore");
     await panel.getByRole("button", { name: "Times" }).click();
     assert.equal(await text.inputValue(), "[00:00.500]Drift on and on\n[06:30.000]till the shore");
-    await text.fill("Only words now");
+    await text.fill("Only words now\n消されて夜道を這う");
     await panel.getByRole("button", { name: "Save", exact: true }).click();
     await panel.getByText("Only words now").waitFor();
+    await panel.getByText("Kesarete yomichi o hau").waitFor();
     // They are there the next time too.
     await page.reload();
     await page.getByRole("tab", { name: "Lyrics" }).click();

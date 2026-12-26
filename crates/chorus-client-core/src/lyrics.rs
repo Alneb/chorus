@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use chorus_domain::id::RecordingUid;
-use chorus_domain::lyrics::Lyrics;
+use chorus_domain::lyrics::{Lyrics, LyricsKind};
 use chorus_domain::time::Position;
 use chorus_wire::lyrics::{LyricsFetchOutcome, LyricsFetchResult, LyricsList, LyricsOwnIn, LyricsSayIn};
 use thiserror::Error;
@@ -229,6 +229,56 @@ pub fn best(list: &LyricsList) -> Option<(Lyrics, i64)> {
     list.versions.iter().find_map(|v| v.content.to_lyrics().map(|l| (l, v.offset_ms)))
 }
 
+/// Lines of two versions as far apart as this are the same one.
+const SAME_LINE_MS: i64 = 500;
+
+/// The lines of [`best`] in Latin letters by the song's own romanised version, which goes before any reading a
+/// machine makes. Empty when it has none, or one whose lines aren't those shown; `None` for a line without.
+pub fn own_latin(list: &LyricsList) -> Vec<Option<String>> {
+    let Some(shown) = list.versions.iter().find(|v| v.content.to_lyrics().is_some()) else { return Vec::new() };
+    if shown.kind != LyricsKind::Original {
+        return Vec::new();
+    }
+    let lines = timed_lines(shown.content.to_lyrics(), shown.offset_ms);
+    let romanised = list.versions.iter().filter(|v| v.kind == LyricsKind::Romanised);
+    romanised
+        .map(|v| beside(&lines, &timed_lines(v.content.to_lyrics(), v.offset_ms)))
+        .find(|l| !l.is_empty())
+        .unwrap_or_default()
+}
+
+/// Every line with the time it is heard at.
+fn timed_lines(lyrics: Option<Lyrics>, offset_ms: i64) -> Vec<(Option<i64>, String)> {
+    match lyrics {
+        Some(Lyrics::Synced(s)) => {
+            let at = |ms: u64| i64::try_from(ms).unwrap_or(i64::MAX).saturating_sub(offset_ms);
+            s.lines().iter().map(|l| (Some(at(l.at().0)), l.text().to_owned())).collect()
+        }
+        Some(Lyrics::Plain(p)) => p.lines().iter().map(|l| (None, l.clone())).collect(),
+        Some(Lyrics::Instrumental) | None => Vec::new(),
+    }
+}
+
+/// `other`'s line for each of `lines`: the one after the other when both have as many, else by their times. Empty
+/// when fewer than half find one.
+fn beside(lines: &[(Option<i64>, String)], other: &[(Option<i64>, String)]) -> Vec<Option<String>> {
+    let said = |l: &&(Option<i64>, String)| !l.1.trim().is_empty();
+    let (count, theirs) = (lines.iter().filter(said).count(), other.iter().filter(said).count());
+    let mut in_turn = other.iter().filter(said);
+    let near = |at: i64| {
+        let apart = |l: &&(Option<i64>, String)| l.0.map_or(i64::MAX, |t| t.saturating_sub(at).saturating_abs());
+        other.iter().filter(said).min_by_key(apart).filter(|l| apart(l) <= SAME_LINE_MS)
+    };
+    let one = |l: &(Option<i64>, String)| {
+        said(&l).then(|| if count == theirs { in_turn.next() } else { l.0.and_then(near) })?.map(|o| o.1.clone())
+    };
+    let found: Vec<Option<String>> = lines.iter().map(one).collect();
+    // The same words again (a line of the original in Latin letters) say nothing new.
+    let matched = found.iter().flatten().count();
+    let news = |(l, o): (&(Option<i64>, String), Option<String>)| o.filter(|o| o.trim() != l.1.trim());
+    if matched * 2 < count || matched == 0 { Vec::new() } else { lines.iter().zip(found).map(news).collect() }
+}
+
 /// The index of the line being sung at `position`: synced lyrics only (plain lyrics have no
 /// current line; a UI scrolls them with the song's progress). `offset_ms` is the version's
 /// (positive = sooner).
@@ -289,6 +339,30 @@ mod tests {
         assert_eq!(current_line(&l, 0, Position(999_000)), Some(2), "the last line stays");
         assert_eq!(current_line(&l, 1_000, Position(19_000)), Some(1), "a positive offset is sooner");
         assert_eq!(current_line(&l, -5_000, Position(12_000)), None, "a negative one later");
+    }
+
+    #[test]
+    fn a_songs_own_romanised_version_stands_under_its_lines() {
+        let list = |romanised: &str| -> LyricsList {
+            let version = |kind: &str, text: &str| {
+                let content = chorus_wire::lyrics::LyricsContent::from(&parse(text).lyrics.unwrap());
+                serde_json::json!({"id": "01a283d6-c9cb-751b-b04c-4a70347e3644", "kind": kind, "source": "file",
+                    "language": null, "offset_ms": 0, "content": content})
+            };
+            let versions = [
+                version("original", "[00:10.00]夜\n[00:20.00]\n[00:30.00]Oh\n[00:40.00]星"),
+                version("romanised", romanised),
+            ];
+            serde_json::from_value(serde_json::json!({
+                "recording": "01a283d6-c9cb-751b-b04c-4a70347e3644", "versions": versions,
+            }))
+            .unwrap()
+        };
+        let own = |text: &str| own_latin(&list(text));
+        let both = [Some("Yo".to_owned()), None, None, Some("Hoshi".to_owned())];
+        assert_eq!(own("Yo\nOh\nHoshi"), both, "without times, line for line");
+        assert_eq!(own("[00:05.00]Title\n[00:10.20]Yo\n[00:30.00]Oh\n[00:40.00]Hoshi"), both, "by their times");
+        assert_eq!(own("One\nTwo"), Vec::<Option<String>>::new(), "other lines: no guess");
     }
 
     #[test]

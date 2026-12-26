@@ -21,6 +21,40 @@ export function versionName(v: Version): string {
   return `${KINDS[v.kind]}${language}, from ${FROM[v.source]}`;
 }
 
+/** Lines of two versions as far apart as this are the same one. */
+const SAME_LINE = 500;
+
+/** Every line, and when it is heard. */
+function heard(v: Pick<Schemas["LyricsDto"], "content" | "offset_ms">): { at: number | undefined; text: string }[] {
+  if (v.content.type === "instrumental") return [];
+  if (v.content.type === "plain") return v.content.lines.map((text) => ({ at: undefined, text }));
+  return v.content.lines.map((l) => ({ at: l.at_ms - v.offset_ms, text: l.text }));
+}
+
+/** The lines of `shown` in Latin letters by the song's own romanised version, which goes before a reading the server
+ *  makes; "" for a line that needs none. Nothing when there is no such version, or its lines aren't these. As
+ *  `own_latin` in chorus-client-core. */
+export function ownLatin(all: readonly Pick<Schemas["LyricsDto"], "kind" | "content" | "offset_ms">[], shown: Pick<Schemas["LyricsDto"], "kind" | "content" | "offset_ms">): string[] | undefined {
+  if (shown.kind !== "original") return undefined;
+  const lines = heard(shown);
+  const said = (l: { text: string }): boolean => l.text.trim() !== "";
+  const count = lines.filter(said).length;
+  for (const v of all.filter((x) => x.kind === "romanised")) {
+    const theirs = heard(v).filter(said);
+    let turn = 0;
+    const near = (at: number | undefined): string | undefined => {
+      if (at === undefined) return undefined;
+      const apart = (l: { at: number | undefined }): number => (l.at === undefined ? Infinity : Math.abs(l.at - at));
+      const best = theirs.toSorted((a, b) => apart(a) - apart(b))[0];
+      return best !== undefined && apart(best) <= SAME_LINE ? best.text : undefined;
+    };
+    const found = lines.map((l) => (!said(l) ? undefined : theirs.length === count ? theirs[turn++]?.text : near(l.at)));
+    const matched = found.filter((t) => t !== undefined).length;
+    if (matched > 0 && matched * 2 >= count) return found.map((t, i) => (t === undefined || t.trim() === lines[i]?.text.trim() ? "" : t));
+  }
+  return undefined;
+}
+
 /** `[mm:ss.xxx]` or, for a word, `<mm:ss.xxx>`. */
 function stamp(ms: number, [open, close]: readonly [string, string]): string {
   const at = Math.max(0, ms);

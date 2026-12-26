@@ -339,7 +339,7 @@ async fn build(store: &Store, weights: Weights) -> chorus_store::Result<Snapshot
     let generation = store.library_generation().await?;
     let lib = store.search_library().await?;
     let read_ms = started.elapsed().as_millis();
-    let index = tokio::task::spawn_blocking(move || SearchIndex::build(&lib, weights))
+    let index = tokio::task::spawn_blocking(move || SearchIndex::build(&lib, weights, chorus_readings::romanise))
         .await
         .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
     info!(

@@ -48,7 +48,12 @@ pub fn of(list: &LyricsList) -> Option<Words> {
     // The one shown is the first that can be read.
     let shown = list.versions.iter().skip_while(|v| v.content.to_lyrics().is_none());
     let version = |v: &LyricsDto| Version { id: v.id.clone(), name: named(v), moved_ms: v.offset_ms, chosen: v.first };
-    Some(Words { instrumental: matches!(words, Lyrics::Instrumental), lines, versions: shown.map(version).collect() })
+    Some(Words {
+        instrumental: matches!(words, Lyrics::Instrumental),
+        lines,
+        latin: lyrics::own_latin(list),
+        versions: shown.map(version).collect(),
+    })
 }
 
 #[cfg(test)]
@@ -81,6 +86,7 @@ mod tests {
     fn words_without_times_and_songs_without_words() {
         let plain = of(&list(&serde_json::json!({"type": "plain", "lines": ["a", "b"]}), 0)).unwrap();
         assert!(!plain.instrumental && plain.lines.len() == 2 && plain.lines[0].from_ms.is_none());
+        assert!(plain.latin.is_empty(), "no romanised version");
         assert!(of(&list(&serde_json::json!({"type": "instrumental"}), 0)).unwrap().instrumental);
         let mut none = list(&serde_json::json!({"type": "instrumental"}), 0);
         none.versions.clear();

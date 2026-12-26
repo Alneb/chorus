@@ -37,8 +37,8 @@ search their own mirror ([MIRROR](MIRROR.md)), which has its own simpler index.
 - **Case and accents don't matter.** Text is decomposed (NFD), marks are dropped and letters are made lower case.
   Letters that don't decompose are replaced: `ø` → `o`, `æ` → `ae`, `œ` → `oe`, `ß` → `ss`, `ł` → `l`, `đ` and `ð` →
   `d`, `þ` → `th`, `ı` → `i`.
-- **Names in other scripts are also found by their Latin reading.** Japanese is read with `kakasi`, everything else
-  with transliteration tables.
+- **Names in other scripts are also found by their Latin reading.** How each script is read is in
+  [METADATA](METADATA.md#romanised-names).
 - **An artist's aliases** are names like the main one.
 
 What the index holds:
@@ -134,7 +134,7 @@ answer has at most 4,096 candidates looked at, so a very common word may show fe
 |---|---|
 | Index and query | `crates/chorus-search/src/index.rs` |
 | Weights and score | `crates/chorus-search/src/model.rs` |
-| Folding and readings | `crates/chorus-search/src/text.rs`, `romanise.rs` |
+| Folding and readings | `crates/chorus-search/src/text.rs`, `romanise.rs`, `scripts.rs`; `crates/chorus-readings` |
 | What is indexed | `search_library()` in `chorus-store` |
 | Rebuilding | `crates/chorus-services/src/search.rs` |
 | Lyrics | `crates/chorus-store/src/lyrics_search.rs` |

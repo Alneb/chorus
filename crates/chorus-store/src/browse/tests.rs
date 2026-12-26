@@ -112,7 +112,8 @@ async fn keyset_pages_survive_deletes_between_pages() {
 /// The search index over what the store holds (the store supplies the documents, chorus-search
 /// ranks them), and the number of hits for a query (`None`: no words, so not a search).
 async fn index(store: &Store) -> chorus_search::SearchIndex {
-    chorus_search::SearchIndex::build(&store.search_library().await.unwrap(), chorus_search::Weights::default())
+    let library = store.search_library().await.unwrap();
+    chorus_search::SearchIndex::build(&library, chorus_search::Weights::default(), chorus_readings::romanise)
 }
 fn hits(idx: &chorus_search::Index, q: &str) -> Option<usize> {
     idx.search(q, 0, 10).map(|p| p.total)

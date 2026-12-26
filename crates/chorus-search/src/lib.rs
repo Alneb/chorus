@@ -10,15 +10,21 @@
 //! This crate is pure: no I/O, no async. The store supplies the documents
 //! ([`Library`]), the server rebuilds the index when the library changes.
 
+mod chinese;
 mod index;
 mod model;
 mod romanise;
+mod scripts;
 mod text;
 mod typing;
 
+pub use chinese::{are_chinese, is_chinese};
 pub use index::{Doc, Index, Page};
 pub use model::{Field, Signals, Weights};
-pub use romanise::{reading, romanise};
+pub use romanise::{
+    Japanese, Romanise, capital, is_han, is_kana, reading, reading_by, romanise, romanise_by, simple_japanese,
+};
+pub use scripts::latin;
 pub use text::{fold, tokens};
 
 /// The documents of a whole library, one list per kind, each in a stable order (by id).
@@ -38,11 +44,12 @@ pub struct SearchIndex {
 }
 
 impl SearchIndex {
-    pub fn build(lib: &Library, weights: Weights) -> Self {
+    /// `romanise`: how names in other scripts are read, to find them by.
+    pub fn build(lib: &Library, weights: Weights, romanise: Romanise) -> Self {
         Self {
-            artists: Index::build(&lib.artists, weights),
-            albums: Index::build(&lib.albums, weights),
-            tracks: Index::build(&lib.tracks, weights),
+            artists: Index::build(&lib.artists, weights, romanise),
+            albums: Index::build(&lib.albums, weights, romanise),
+            tracks: Index::build(&lib.tracks, weights, romanise),
         }
     }
 
@@ -52,7 +59,7 @@ impl SearchIndex {
     }
 
     pub fn empty() -> Self {
-        Self::build(&Library::default(), Weights::default())
+        Self::build(&Library::default(), Weights::default(), romanise)
     }
 }
 
@@ -86,7 +93,7 @@ mod tests {
         for i in 0..30 {
             docs.push(track(10 + i, &format!("Song {i}"), "King Gizzard & the Lizard Wizard", "Nonagon Infinity", 155));
         }
-        Index::build(&docs, Weights::default())
+        Index::build(&docs, Weights::default(), romanise)
     }
 
     #[test]
@@ -114,6 +121,7 @@ mod tests {
                 track(2, "Robot Stop", "King Gizzard", "Nonagon Infinity", 155),
             ],
             Weights::default(),
+            romanise,
         );
         assert_eq!(ids(&idx, "robot stop"), [2, 1], "same text: the artist you own most of wins");
     }
@@ -123,6 +131,7 @@ mod tests {
         let idx = Index::build(
             &[track(1, "Giant", "X", "Y", 1), track(2, "Gig", "X", "Y", 1), track(3, "Gizzard", "X", "Y", 1)],
             Weights::default(),
+            romanise,
         );
         assert_eq!(ids(&idx, "gizza"), [3]);
         // "gi" prefixes all three: it covers 2/3 of "gig", 2/5 of "giant", 2/7 of "gizzard".
@@ -143,6 +152,7 @@ mod tests {
                 with_signals(track(2, "Intro", "Halo Collective", "Big Album", 0), 5000, 1_000_000, 40),
             ],
             Weights::default(),
+            romanise,
         );
         assert_eq!(ids(&idx, "halo"), [1, 2]);
         let w = Weights::default();
@@ -159,6 +169,7 @@ mod tests {
         let idx = Index::build(
             &[track(1, "Night Song Rider", "X", "Y", 1), track(2, "Night Rider Song", "X", "Y", 1)],
             Weights::default(),
+            romanise,
         );
         assert_eq!(ids(&idx, "night ri"), [2, 1], "only one reads as typed");
     }
@@ -171,13 +182,15 @@ mod tests {
                 with_signals(track(2, "Robot Stop", "KG", "Nonagon", 1), 10, 0, 3),
             ],
             Weights::default(),
+            romanise,
         );
         assert_eq!(ids(&idx, "robot"), [2, 1]);
     }
 
     #[test]
     fn accents_and_case_never_matter() {
-        let idx = Index::build(&[track(1, "Ágætis byrjun", "Sigur Rós", "Ágætis byrjun", 5)], Weights::default());
+        let idx =
+            Index::build(&[track(1, "Ágætis byrjun", "Sigur Rós", "Ágætis byrjun", 5)], Weights::default(), romanise);
         assert_eq!(ids(&idx, "AGAETIS"), [1]);
         assert_eq!(ids(&idx, "sigur ros"), [1]);
         assert_eq!(ids(&idx, "rós"), [1]);
@@ -212,7 +225,7 @@ mod tests {
     #[test]
     fn what_is_typed_right_comes_before_a_guess() {
         let docs = [track(1, "Hallo", "X", "Y", 9), track(2, "Hello", "X", "Y", 1)];
-        let idx = Index::build(&docs, Weights::default());
+        let idx = Index::build(&docs, Weights::default(), romanise);
         assert_eq!(idx.guess("hello", 0, 9).expect("words").ids, [2, 1]);
     }
 

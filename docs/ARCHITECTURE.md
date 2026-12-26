@@ -45,12 +45,13 @@ developers. The reasons behind the main decisions are in [adr/](adr/), and each 
 |---|---|---|
 | `chorus-domain` | Types and rules without IO: ids, names, credits, listens, the queue, shuffle, scopes, settings | none |
 | `chorus-metadata` | Rules for metadata: normal forms, claims from sources, consensus. No IO ([METADATA](design/METADATA.md)) | domain |
-| `chorus-search` | The search index in memory and its ranking. No IO ([SEARCH](design/SEARCH.md)) | none |
-| `chorus-store` | The SQLite schema, all queries, the single writer, the change log, merges and the journal ([STORE](design/STORE.md)) | domain, metadata, search |
+| `chorus-search` | The search index in memory and its ranking. No IO ([SEARCH](design/SEARCH.md)); names in other scripts in Latin letters | none |
+| `chorus-readings` | Japanese in Latin letters by its grammar, with a dictionary of 4 MB; for the server alone ([METADATA](design/METADATA.md#romanised-names)) | search |
+| `chorus-store` | The SQLite schema, all queries, the single writer, the change log, merges and the journal ([STORE](design/STORE.md)) | domain, metadata, search, readings |
 | `chorus-auth` | API keys, app passwords, signed addresses, passwords, OIDC, device pairing, sealed credentials ([AUTH](design/AUTH.md)) | domain, store |
 | `chorus-providers` | Clients for ListenBrainz, Last.fm and LRCLIB, history importers, stream providers, and the supervisor and updater of the extractor ([DISCOVERY](design/DISCOVERY.md)) | domain |
 | `chorus-metadata-sources` | Metadata sources, one Cargo feature each: MusicBrainz, the catalogue file, AcoustID, Cover Art Archive, Discogs, fanart.tv, ListenBrainz, Wikidata | domain, metadata, providers |
-| `chorus-services` | The use cases: scans, playback and transcoding, scrobbles, Connect, playlists, search, discovery, downloads, covers, lyrics | domain, wire, metadata, store, auth, search, providers |
+| `chorus-services` | The use cases: scans, playback and transcoding, scrobbles, Connect, playlists, search, discovery, downloads, covers, lyrics | domain, wire, metadata, store, auth, search, readings, providers |
 | `chorus-wire` | The types of the native API and its events | domain |
 | `chorus-api` | The native API under `/api`, the event socket, sign-in, signed media addresses ([API](design/API.md)) | domain, auth, services, wire |
 | `chorus-subsonic` | OpenSubsonic under `/rest` ([SUBSONIC](design/SUBSONIC.md)) | domain, auth, services |

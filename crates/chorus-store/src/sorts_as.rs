@@ -3,7 +3,7 @@
 //! readings are written here, for whatever a transaction left without one.
 
 use chorus_domain::key::{KeyKind, sort_key};
-use chorus_search::reading;
+use chorus_readings::reading;
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::Result;

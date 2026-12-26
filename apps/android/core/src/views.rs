@@ -104,6 +104,8 @@ pub struct Words {
     /// There is nothing to sing.
     pub instrumental: bool,
     pub lines: Vec<Sung>,
+    /// Each line in Latin letters by the song's own romanised version; empty when it has none.
+    pub latin: Vec<Option<String>>,
     /// The versions there are, the one shown first.
     pub versions: Vec<Version>,
 }

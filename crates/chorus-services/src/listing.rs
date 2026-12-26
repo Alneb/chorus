@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use chorus_domain::id::{ArtistId, DeviceId, Id, ReleaseId, TrackId, UserId};
 use chorus_domain::key::{KeyKind, sort_key};
-use chorus_search::reading;
+use chorus_readings::reading;
 use chorus_store::{ListFacts, ListScope, Personal, PlayCounts};
 
 use crate::Services;

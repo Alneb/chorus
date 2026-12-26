@@ -1,12 +1,12 @@
 //! Texts in other scripts, in Latin letters: an artist's own romanised name where one is known, else
-//! a reading (`chorus_search::romanise`).
+//! a reading (`chorus_readings`).
 
 use crate::error::{Result, ServiceError};
 use crate::services::area;
 use chorus_domain::key::NameKey;
 
 /// What a name is sorted by, for an adapter that says so itself.
-pub use chorus_search::reading;
+pub use chorus_readings::reading;
 
 area! {
     /// Readings of texts in other scripts.
@@ -15,9 +15,9 @@ area! {
 
 impl Romanise<'_> {
     pub async fn texts(self, texts: Vec<String>) -> Result<Vec<Option<String>>> {
-        // The dictionary takes milliseconds a line: off the async threads.
+        // The first text waits for the dictionary to be unpacked: off the async threads.
         let (texts, mut read) = tokio::task::spawn_blocking(move || {
-            let read: Vec<_> = texts.iter().map(|t| chorus_search::romanise(t)).collect();
+            let read = chorus_readings::romanise_all(&texts);
             (texts, read)
         })
         .await

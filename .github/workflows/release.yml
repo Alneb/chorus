@@ -76,6 +76,8 @@ jobs:
             mkdir -p "$RUNNER_TEMP/$dir"
             strip -o "$RUNNER_TEMP/$dir/$bin" "target/release/$bin"
             cp README.md LICENSE "$RUNNER_TEMP/$dir/"
+            # the notice of the dictionary inside the server (docs/CREDITS.md)
+            [ "$bin" != chorusd ] || cp crates/chorus-readings/data/LICENCE-IPADIC.txt "$RUNNER_TEMP/$dir/"
             "$RUNNER_TEMP/$dir/$bin" --version
             tar -C "$RUNNER_TEMP" -czf "$out/$dir.tar.gz" "$dir"
           done

@@ -80,10 +80,13 @@ chorus-domain = { path = "crates/chorus-domain" }
 chorus-wire = { path = "crates/chorus-wire" }
 chorus-store = { path = "crates/chorus-store" }
 chorus-search = { path = "crates/chorus-search" }
+# Japanese with a dictionary of 4 MB: for the server's crates alone, never the clients'.
+chorus-readings = { path = "crates/chorus-readings" }
 # The metadata brain (rules, pure) and its source adapters, wired by chorus-server alone (METADATA.md §4, owner session 016: two crates).
 chorus-metadata = { path = "crates/chorus-metadata" }
 chorus-metadata-sources = { path = "crates/chorus-metadata-sources" }
-# Romanised names (chorus-search `romanise`): kakasi for Japanese (GPL-3.0), any_ascii for the rest (ISC).
+# Romanised names (chorus-search `romanise`): kakasi for Japanese (GPL-3.0; the server has
+# chorus-readings), any_ascii for letters without a rule of their own (ISC).
 kakasi = "0.1"
 any_ascii = "0.3"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }

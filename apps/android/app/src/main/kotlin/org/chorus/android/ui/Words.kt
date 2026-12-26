@@ -215,7 +215,10 @@ private fun Lines(heard: Heard, words: Words) {
   val colours = LocalColours.current
   val timed = lines.any { it.fromMs != null }
   val on = if (timed) sungNow(heard, lines) else -1
-  val latin = key(lines) { asked<List<String?>>(lines, emptyList()) { core.latin(lines.map { it.text }) } }
+  // The song's own romanised version goes before a reading.
+  val latin =
+    if (words.latin.isNotEmpty()) words.latin
+    else key(lines) { asked<List<String?>>(lines, emptyList()) { core.latin(lines.map { it.text }) } }
   val list = rememberLazyListState((on - 2).coerceAtLeast(0))
   // Somebody reads along: the screen stays on.
   val view = LocalView.current
