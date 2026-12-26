@@ -90,13 +90,13 @@ impl MirrorTx {
         moved: &[(DocKey, DocKey)],
         asked: &Mark,
     ) -> Result<()> {
-        let written = self.answered(put, gone, moved, asked).await?;
+        let written = self.answered(put.iter().map(|d| -> &Doc { d.borrow() }).collect(), gone, moved, asked).await?;
         self.on_top(written, asked).await
     }
 
     /// [`Self::settle`] for all of the person's own, as the server lists it: what it doesn't name is gone.
     pub(crate) async fn settle_own(&mut self, own: &[Doc], asked: &Mark) -> Result<()> {
-        let mut written = self.answered(own, &[], &[], asked).await?;
+        let mut written = self.answered(own.iter().collect(), &[], &[], asked).await?;
         let rest: Vec<(String, String)> = sqlx::query_as(
             "DELETE FROM doc WHERE snap <> ? AND kind IN (SELECT value FROM json_each(?)) RETURNING kind, id",
         )
@@ -121,9 +121,9 @@ impl MirrorTx {
     }
 
     /// Write the answers but those older than what is here; the documents written.
-    async fn answered<D: Borrow<Doc> + Sync>(
+    async fn answered(
         &mut self,
-        put: &[D],
+        mut put: Vec<&Doc>,
         gone: &[DocKey],
         moved: &[(DocKey, DocKey)],
         asked: &Mark,
@@ -136,7 +136,7 @@ impl MirrorTx {
         for (from, into) in moved {
             self.moved(*from, *into).await?;
         }
-        let put: Vec<&Doc> = put.iter().map(|d| -> &Doc { d.borrow() }).filter(|d| !newer.contains(&d.key())).collect();
+        put.retain(|d| !newer.contains(&d.key()));
         self.put_many(&put).await?;
         let written: HashSet<DocKey> =
             put.iter().map(|d| d.key()).chain(gone).chain(moved.iter().map(|(from, _)| *from)).collect();

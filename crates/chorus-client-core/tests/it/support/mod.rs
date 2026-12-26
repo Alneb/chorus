@@ -5,6 +5,8 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 use chorus_api::ApiState;
@@ -281,10 +283,14 @@ async fn admin_session(store: &Store, user: UserId) -> String {
 impl Server {
     /// `n` changes in the log that no mirror holds anything of.
     pub async fn many_changes(&self, n: usize) {
+        static BEFORE: AtomicUsize = AtomicUsize::new(0);
+        let before = BEFORE.fetch_add(n, Relaxed);
         let kind = DeviceKind::Scrobbler;
         let mut tx = self.store.write().await.unwrap();
         for i in 0..n {
-            tx.create_device(self.user, &format!("device {i}"), kind, kind.default_scopes(), false).await.unwrap();
+            tx.create_device(self.user, &format!("device {}", before + i), kind, kind.default_scopes(), false)
+                .await
+                .unwrap();
         }
         tx.commit().await.unwrap();
     }

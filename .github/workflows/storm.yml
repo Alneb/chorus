@@ -37,4 +37,4 @@ jobs:
           exit ${no:-0}
       - name: Many seeds
         if: always()
-        run: STORM_SEEDS=60 STORM_SHRINK=1 timeout 40m cargo test -p chorus-client-core --test it -- phones_and_server --nocapture
+        run: STORM_SEEDS=150 STORM_SHRINK=1 timeout 40m cargo test -p chorus-client-core --test it -- phones_and_server --nocapture

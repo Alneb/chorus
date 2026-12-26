@@ -267,6 +267,21 @@ async fn feel(
     tx.put(&Doc::Likes(likes)).await
 }
 
+async fn rate(tx: &mut MirrorTx, target: TargetRef, stars: Option<Stars>, at: UnixMs) -> Result<(), MirrorError> {
+    if let (TargetRef::Recording(song), Some(stars)) = (target, stars) {
+        // The rating wins, as on the server: it says whether the song is loved, hated or neither.
+        feel(tx, song, stars.feeling_after_rating(), at).await?;
+    }
+    let Some(mut ratings) = tx.get::<Vec<RatingDto>>(DocKey::Ratings).await? else { return Ok(()) };
+    if ratings.iter().find(|r| r.target == target).map(|r| r.stars) == stars {
+        return Ok(());
+    }
+    ratings.retain(|r| r.target != target);
+    // Last set now, so last in the list, as the server orders it.
+    ratings.extend(stars.map(|stars| RatingDto { target, stars, rated_at: at }));
+    tx.put(&Doc::Ratings(ratings)).await
+}
+
 /// Apply `op` to the mirrored documents (a document the mirror lacks is left alone: the
 /// server's answer after the flush fills it). Idempotent: applying twice changes nothing more.
 async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError> {
@@ -285,22 +300,7 @@ async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError
             }
             tx.put(&Doc::Stars(stars)).await
         }
-        Op::Rate { target, stars } => {
-            if let (TargetRef::Recording(song), Some(stars)) = (target, stars) {
-                // The rating wins, as on the server: it says whether the song is loved, hated or neither.
-                feel(tx, *song, stars.feeling_after_rating(), at).await?;
-            }
-            let Some(mut ratings) = tx.get::<Vec<RatingDto>>(DocKey::Ratings).await? else { return Ok(()) };
-            if ratings.iter().find(|r| r.target == *target).map(|r| r.stars) == *stars {
-                return Ok(());
-            }
-            ratings.retain(|r| r.target != *target);
-            if let Some(s) = stars {
-                // Last set now, so last in the list, as the server orders it.
-                ratings.push(RatingDto { target: *target, stars: *s, rated_at: at });
-            }
-            tx.put(&Doc::Ratings(ratings)).await
-        }
+        Op::Rate { target, stars } => rate(tx, *target, *stars, at).await,
         Op::Exclude { target, scope, on } => {
             let Some(mut ex) = tx.get::<Vec<ExclusionDto>>(DocKey::Exclusions).await? else { return Ok(()) };
             let had = ex.iter().any(|e| e.target == *target && e.scope == *scope);

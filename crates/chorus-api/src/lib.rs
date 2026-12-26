@@ -571,7 +571,7 @@ async fn in_own_library(
 
 /// A write that names itself ([`chorus_wire::sync::WRITE`]) is done once: sent again, it is answered as taken.
 async fn once(
-    axum::extract::State(state): axum::extract::State<Arc<ApiState>>,
+    state: axum::extract::State<Arc<ApiState>>,
     req: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Response {

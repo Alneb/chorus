@@ -8,6 +8,7 @@
 //! ("3,8,20") runs those alone.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::panic::AssertUnwindSafe;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
@@ -22,7 +23,7 @@ use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_wire::catalog::{ArtistProfile, RecordingPage, ReleaseGroupPage};
 use chorus_wire::per_user::TargetRef;
 use chorus_wire::playlists::PlaylistDetail;
-use serde_json::json;
+use futures_util::FutureExt;
 use tokio::task::JoinHandle;
 
 use crate::parity::{Ids, compare, ids_of, own_agree};
@@ -444,6 +445,8 @@ impl Storm {
         assert!(tx.use_library(self.w.server.user, to).await.unwrap());
         tx.commit().await.unwrap();
         self.unsay_marks();
+        // The server still shows a page of the other library to who knows its id; a phone doesn't keep it.
+        self.ever = Ids { playlists: std::mem::take(&mut self.ever.playlists), ..Ids::default() };
         self.note(format!("the person has library {to:?}"));
     }
 
@@ -544,6 +547,15 @@ impl Work {
 /// One storm: the steps `only` of `seed`, a quiet moment after every tenth; what was wrong, and what led to it.
 async fn storm(seed: u64, only: &[usize]) -> Result<(), String> {
     let mut s = Storm::new().await;
+    let done = AssertUnwindSafe(blown(&mut s, seed, only)).catch_unwind().await;
+    let Err(wrong) = done.unwrap_or_else(|_| Err("something in it panicked (see above)".to_owned())) else {
+        return Ok(());
+    };
+    let from = s.w.said.len().saturating_sub(60);
+    Err(format!("{wrong}\nafter\n  {}", s.w.said[from..].join("\n  ")))
+}
+
+async fn blown(s: &mut Storm, seed: u64, only: &[usize]) -> Result<(), String> {
     for (n, &step) in only.iter().enumerate() {
         s.w.dice = Dice(seed.wrapping_mul(1_000_003).wrapping_add(step as u64));
         s.note(format!("--- step {step}"));
@@ -553,8 +565,7 @@ async fn storm(seed: u64, only: &[usize]) -> Result<(), String> {
             wrong = s.quiet().await;
         }
         if !wrong.is_empty() {
-            let from = s.w.said.len().saturating_sub(60);
-            return Err(format!("{}\nafter\n  {}", wrong.join("\n"), s.w.said[from..].join("\n  ")));
+            return Err(wrong.join("\n"));
         }
     }
     Ok(())

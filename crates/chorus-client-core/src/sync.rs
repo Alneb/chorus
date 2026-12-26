@@ -477,8 +477,7 @@ impl SyncEngine {
             if batch.put.iter().any(|d| matches!(d, Doc::Queue(_))) {
                 report.queue = report.queue.max(QueueNews::Changed);
             }
-            let flipped = self.hidden_flipped(&batch.put).await?;
-            if flipped {
+            if self.hidden_flipped(&batch.put).await? {
                 // Hidden rows appear or vanish everywhere: no change names them all (SETTINGS.md). The new
                 // setting comes with the snapshot: written before it, an app stopped in between never took one.
                 info!("sync: \"show hidden\" changed; taking a new snapshot");

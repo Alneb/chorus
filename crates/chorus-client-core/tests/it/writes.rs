@@ -51,7 +51,7 @@ async fn offline_writes_show_at_once_and_reach_the_server() {
     for op in [
         Op::Like { recording: rec_a, feeling: Some(Feeling::Love) },
         Op::Star { target: StarTarget::ReleaseGroup(group.id), on: true },
-        Op::Rate { target: TargetRef::Recording(rec_b), stars: Some(Stars::new(3).unwrap()) },
+        Op::Rate { target: TargetRef::ReleaseGroup(group.id), stars: Some(Stars::new(3).unwrap()) },
         Op::Exclude { target: TargetRef::Artist(artist), scope: ExclusionScope::ShuffleRadio, on: true },
         add.clone(),
         Op::RemoveEntries { playlist: pl, entries: vec![first] },
@@ -62,7 +62,7 @@ async fn offline_writes_show_at_once_and_reach_the_server() {
     assert_eq!(likes.iter().map(|l| (l.recording, l.feeling)).collect::<Vec<_>>(), [(Some(rec_a), Feeling::Love)]);
     assert_eq!(likes[0].title.as_deref(), Some("Archangel"), "filled from the mirrored recording");
     assert_eq!(Reads::stars(&mirror).await.unwrap().len(), 1);
-    assert_eq!(Reads::ratings(&mirror).await.unwrap()[0].target, TargetRef::Recording(rec_b));
+    assert_eq!(Reads::ratings(&mirror).await.unwrap()[0].target, TargetRef::ReleaseGroup(group.id));
     assert_eq!(Reads::exclusions(&mirror, None).await.unwrap().len(), 1);
     let p = mirror.playlist(pl).await.unwrap();
     assert_eq!(p.entries.iter().map(|e| e.recording).collect::<Vec<_>>(), [Some(rec_b), Some(rec_a)]);

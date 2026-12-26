@@ -11,7 +11,7 @@ are lost, late or overtaken, passes break off, and apps are killed.
 
 1. **What a person did shows from that moment on,** until the server's state that includes it is here. A pass, a copy
    of everything or a restart in between changes nothing about it.
-2. **No answer covers a newer one.** What was asked for first never replaces what was asked for later, whichever comes
+2. **No answer covers a newer one.** What was asked for first never replaces what was asked for after it, whichever comes
    last. This counts from asking, since nobody knows when the server read it.
 3. **A write counts once,** however often it is sent. Sent again after its answer was lost, it doesn't undo what somebody
    did in between.
