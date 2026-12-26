@@ -399,6 +399,8 @@ def marks_on_a_song(p: Phone) -> None:
     p.scroll_tap("More…")
     look(p, "song-menu-more")
     p.gone("Hate this song")
+    # Out of the part, then out of the menu.
+    p.back()
     p.back()
     p.tap("More about Lantern")
     p.tap("1 star")
@@ -406,6 +408,7 @@ def marks_on_a_song(p: Phone) -> None:
     p.tap("More about Lantern")
     p.scroll_tap("More…")
     p.see("No longer hated")
+    p.back()
     p.back()
     look(p, "album-marked")
     home(p)
