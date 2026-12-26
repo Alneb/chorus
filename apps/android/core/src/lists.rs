@@ -7,7 +7,7 @@ use chorus_client_core::format::plural;
 use chorus_client_core::reads::Reads as _;
 use chorus_domain::id::{PlaylistEntryUid, PlaylistUid};
 use chorus_domain::playlist::Role;
-use chorus_wire::playlists::{CopyPlaylist, EntryLookup, PlaylistEditDto, PlaylistEditOp};
+use chorus_wire::playlists::{CopyPlaylist, EntryLookup, PlaylistEditDto, PlaylistEditOp, PlaylistPatch};
 use chorus_wire::song::SongIs;
 
 use crate::app::Chorus;
@@ -294,6 +294,13 @@ impl Chorus {
         })
         .await
     }
+}
+
+/// Change what a playlist is called, where it is or what fills it, and show it.
+pub async fn patched(live: &Live, id: PlaylistUid, patch: &PlaylistPatch) -> Result<(), Trouble> {
+    live.session.client.api().patch_playlist(id, patch).await.map_err(Trouble::of)?;
+    changed(live, Some(id)).await;
+    Ok(())
 }
 
 /// Playlists changed on the server, `one` of them: those on the screen follow at once.

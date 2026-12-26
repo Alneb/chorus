@@ -73,6 +73,11 @@ fn file(i: OpItem) -> MoveFileDto {
     MoveFileDto { from, to, state: i.item.state, note: i.item.note, beside }
 }
 
+/// What is answered to work on a move that goes on in the background.
+fn accepted((op, into): (OpRow, Option<String>)) -> (StatusCode, Json<MoveDto>) {
+    (StatusCode::ACCEPTED, Json(dto(op, into)))
+}
+
 /// Run `work` on the move `id`, one between two libraries as the administrator of both sees it. Everybody else has none
 /// of those.
 async fn on<T>(
@@ -228,8 +233,7 @@ pub async fn apply(
     Json(body): Json<MoveApply>,
 ) -> Result<(StatusCode, Json<MoveDto>), ApiError> {
     let begin = Box::pin(async { state.scans.move_files(&id, &body.plan_hash).await.map_err(op_err) });
-    let (op, into) = on(&auth, &state, &id, begin).await?;
-    Ok((StatusCode::ACCEPTED, Json(dto(op, into))))
+    Ok(accepted(on(&auth, &state, &id, begin).await?))
 }
 
 /// Put back what a move moved, in the background: all its files, or none when one was changed since.
@@ -244,6 +248,5 @@ pub async fn undo(
     Path(id): Path<String>,
 ) -> Result<(StatusCode, Json<MoveDto>), ApiError> {
     let begin = Box::pin(async { state.scans.take_back_moves(auth.principal.user().id, &id).await.map_err(op_err) });
-    let (op, into) = on(&auth, &state, &id, begin).await?;
-    Ok((StatusCode::ACCEPTED, Json(dto(op, into))))
+    Ok(accepted(on(&auth, &state, &id, begin).await?))
 }

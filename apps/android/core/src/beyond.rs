@@ -8,12 +8,14 @@ use chorus_client_core::discover;
 use chorus_client_core::format::{capital, plural, sort_key};
 use chorus_domain::id::{ArtistUid, Mbid, ReleaseUid};
 use chorus_domain::stream::{RemoteKind, is_link};
+use chorus_wire::catalog::RelationDto;
 use chorus_wire::discover::{ArtistRelation, DiscoverArtist, NoSongs, RemoteHitDto, SearchOutcome, Shelf as Offered};
-use chorus_wire::info::{InfoDto, SeriesPlaceDto};
+use chorus_wire::info::{InfoDto, SeriesPlaceDto, WebLinkDto};
 use chorus_wire::library::TrackDto;
-use chorus_wire::whole::{AlbumCardDto, AlbumSavingDto, CreditedArtistDto, FullTrackDto, PlayWithDto};
+use chorus_wire::whole::{AlbumSavingDto, CreditedArtistDto, FullTrackDto, PlayWithDto};
 
 use crate::app::{Chorus, recording, recording_of};
+use crate::discography::{self, KnownAlbum, Tie};
 use crate::listed::How;
 use crate::live::Live;
 use crate::shelf::{Shelf, length};
@@ -102,13 +104,26 @@ pub struct Far {
     pub facts: String,
     pub cover: Option<String>,
     pub songs: Vec<Listed>,
-    pub shelves: Vec<Cards>,
+    /// Of an artist: for [`Chorus::discography`].
+    pub albums: Vec<KnownAlbum>,
+    /// Artists of the library near this one.
+    pub near: Vec<Card>,
     /// How far this list can be trusted.
     pub foot: String,
     /// What came of saving it.
     pub saved: Option<String>,
     /// The library has it: open this instead.
     pub here: Option<Place>,
+}
+
+/// What came of asking the server to download an album.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Asked {
+    /// Songs it downloads now, and those it still looks for.
+    pub songs: u32,
+    pub left: u32,
+    /// None of its songs has a stream yet.
+    pub nothing: bool,
 }
 
 /// One shelf of Discover. One of songs may have none: its note says why.
@@ -141,13 +156,12 @@ pub struct About {
     /// "Wikipedia, CC BY-SA 4.0".
     pub from: String,
     pub page: Option<String>,
-    pub links: Vec<Link>,
+    /// By what one goes there for: to read, to listen, to follow.
+    pub links: Vec<Links>,
     /// Its page for [`Chorus::discogs`]; `search`: nobody says which it is. `None`: the server doesn't show Discogs.
     pub discogs: Option<String>,
-    /// Of a band the library doesn't have.
-    pub members: Vec<Credited>,
-    /// The bands of an artist the library doesn't have.
-    pub bands: Vec<Credited>,
+    /// Who an artist belongs with.
+    pub ties: Vec<Tie>,
     /// The series an album of the library is in.
     pub series: Vec<InSeries>,
 }
@@ -157,6 +171,13 @@ pub struct About {
 pub struct InSeries {
     pub id: String,
     pub name: String,
+}
+
+/// The pages for one purpose: "Listen".
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Links {
+    pub what: String,
+    pub links: Vec<Link>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -297,21 +318,6 @@ impl Chorus {
         .await
     }
 
-    /// The albums of an artist of the library that aren't here.
-    pub async fn elsewhere(self: Arc<Self>, artist: String) -> Result<Vec<Cards>, Trouble> {
-        let live = self.signed_in()?;
-        self.on_core(async move {
-            let whole = live.session.client.api().full_artist(&format!("chorus:{artist}")).await;
-            let whole = whole.map_err(Trouble::of)?;
-            let missing: Vec<_> = whole.albums.into_iter().filter(|a| a.held == 0).collect();
-            match whole.why {
-                Some(why) if missing.is_empty() => Err(Trouble::of(unanswered(Some(why)))),
-                _ => Ok(shelves(&live.shelf(), missing)),
-            }
-        })
-        .await
-    }
-
     /// The songs an artist is named on that stand on other people's albums.
     pub async fn also_on(self: Arc<Self>, artist: String) -> Result<Vec<Song>, Trouble> {
         let live = self.signed_in()?;
@@ -334,11 +340,9 @@ impl Chorus {
             let shelf = live.shelf();
             let cards = near.into_iter().map(|r| {
                 let note = match r.said.first().map(|s| s.relation) {
-                    Some(ArtistRelation::Member) => "Member".to_owned(),
-                    Some(ArtistRelation::MemberOf) => "Their band".to_owned(),
                     _ if !r.through.is_empty() => format!("Shares {}", r.through.join(", ")),
                     Some(ArtistRelation::SharedSongs) => "On the same songs".to_owned(),
-                    Some(ArtistRelation::Similar) | None => String::new(),
+                    Some(_) | None => String::new(),
                 };
                 Card { suggested: None, note, ..person(&shelf, r.artist) }
             });
@@ -352,9 +356,16 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let api = live.session.client.api();
+            let mut relations = Vec::new();
             let info = match &place {
                 Place::Album { id } => api.release_group_info(id.parse().map_err(Trouble::of)?).await,
-                Place::Artist { id } => api.artist_info(id.parse().map_err(Trouble::of)?).await,
+                Place::Artist { id } => {
+                    let id = id.parse().map_err(Trouble::of)?;
+                    // The page is worth showing without what the library says of them.
+                    let (info, profile) = tokio::join!(api.artist_info(id), api.artist_profile(id));
+                    relations = profile.map(|p| p.relations).unwrap_or_default();
+                    info
+                }
                 Place::Song { id } => {
                     // The phone knows a song by its track; the story is its recording's.
                     let song = recording_of(&live, id.parse().map_err(Trouble::of)?).await?;
@@ -362,7 +373,7 @@ impl Chorus {
                 }
                 _ => return Ok(None),
             };
-            Ok(about(&live.shelf(), info.map_err(Trouble::of)?))
+            Ok(about(&live.shelf(), info.map_err(Trouble::of)?, relations))
         })
         .await
     }
@@ -373,7 +384,7 @@ impl Chorus {
         self.on_core(async move {
             let api = live.session.client.api();
             let info = if album { api.found_album_info(&at).await } else { api.found_artist_info(&at).await };
-            Ok(about(&live.shelf(), info.map_err(Trouble::of)?))
+            Ok(about(&live.shelf(), info.map_err(Trouble::of)?, Vec::new()))
         })
         .await
     }
@@ -390,6 +401,22 @@ impl Chorus {
                 (Some(_), n) => format!("Saved. Looking for {} in the background.", plural(n, "more song")),
                 (None, _) => "Looking for its songs. It is saved when one is found.".to_owned(),
             })
+        })
+        .await
+    }
+
+    /// Have the server download an album that isn't here, by its [`Far::at`]. What to tell the person.
+    pub async fn own_far(self: Arc<Self>, at: String) -> Result<String, Trouble> {
+        self.own_each(at).await.map(|a| asked_says(&a))
+    }
+
+    /// [`Self::own_far`] as one album of many.
+    pub async fn own_each(self: Arc<Self>, at: String) -> Result<Asked, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let asked = fetch(&live, &at, None).await?;
+            live.library_changed().await;
+            Ok(asked)
         })
         .await
     }
@@ -433,7 +460,8 @@ async fn far_album(live: &Live, at: &str) -> Result<Far, Failure> {
         by,
         facts: facts.into_iter().flatten().collect::<Vec<_>>().join(" · "),
         songs: a.tracks.into_iter().map(|t| listed(live, t)).collect(),
-        shelves: Vec::new(),
+        albums: Vec::new(),
+        near: Vec::new(),
         foot: if a.complete { String::new() } else { "There may be more songs than these.".to_owned() },
         saved: a.saving.map(|s| {
             match s {
@@ -456,20 +484,13 @@ async fn far_artist(live: &Live, at: &str) -> Result<Far, Failure> {
         To::Here { place } => Some(place),
         _ => None,
     };
-    let near = Cards {
-        title: "Near artists you have".into(),
-        cards: whole.near.into_iter().map(|a| person(&shelf, a)).collect(),
-        round: true,
-    };
-    let facts = plural(whole.albums.len(), "album");
-    let mut shelves = shelves(&shelf, whole.albums);
-    shelves.extend((!near.cards.is_empty()).then_some(near));
     Ok(Far {
         by: Vec::new(),
-        facts,
+        facts: plural(whole.albums.len(), "album"),
         cover: whole.picture_url,
         songs: Vec::new(),
-        shelves,
+        albums: discography::all(&shelf, whole.albums, whole.complete, None).albums,
+        near: whole.near.into_iter().map(|a| person(&shelf, a)).collect(),
         foot: if whole.complete { String::new() } else { "There may be more albums than these.".to_owned() },
         saved: None,
         here,
@@ -679,49 +700,18 @@ pub fn here(shelf: &Shelf, edition: ReleaseUid) -> Option<Place> {
     shelf.library.album(id).map(|a| Place::Album { id: a.id.to_string() })
 }
 
-/// An artist's albums, those that matter most first; an empty shelf is left out.
-fn shelves(shelf: &Shelf, albums: Vec<AlbumCardDto>) -> Vec<Cards> {
-    let mut all = ["Albums", "Singles and EPs", "Live, compilations and more"].map(|title| Cards {
-        title: title.to_owned(),
-        cards: Vec::new(),
-        round: false,
-    });
-    let [records, singles, more] = &mut all;
-    for a in albums {
-        let on = match a.album_type.as_deref() {
-            None | Some("album") => &mut *records,
-            Some("single" | "ep") => &mut *singles,
-            Some(_) => &mut *more,
-        };
-        on.cards.push(Card {
-            to: a.ours.and_then(|e| here(shelf, e)).map_or(To::Album { at: a.at }, |place| To::Here { place }),
-            title: a.title,
-            note: year(a.date.as_deref()).unwrap_or_default().to_owned(),
-            cover: a.cover_url,
-            suggested: None,
-        });
-    }
-    all.into_iter().filter(|c| !c.cards.is_empty()).collect()
-}
-
 fn year(date: Option<&str>) -> Option<&str> {
     date.and_then(|d| d.get(..4))
 }
 
 /// A name that leads to its artist's page.
-fn credited(shelf: &Shelf, c: CreditedArtistDto) -> Credited {
+pub fn credited(shelf: &Shelf, c: CreditedArtistDto) -> Credited {
     Credited { to: far_or_here(shelf, c.at.unwrap_or_else(|| format!("name:{}", c.name))), name: c.name }
 }
 
-fn about(shelf: &Shelf, info: InfoDto) -> Option<About> {
-    let people = |all: Vec<CreditedArtistDto>| all.into_iter().map(|c| credited(shelf, c)).collect::<Vec<_>>();
-    let (members, bands) = (people(info.members), people(info.member_of));
-    let links: Vec<Link> = info
-        .links
-        .into_iter()
-        .filter(|l| info.discogs.is_none() || l.kind != "discogs")
-        .map(|l| Link { name: link_name(&l.kind), url: l.url })
-        .collect();
+fn about(shelf: &Shelf, mut info: InfoDto, relations: Vec<RelationDto>) -> Option<About> {
+    let ties = discography::ties(shelf, relations, &mut info);
+    let links = by_purpose(info.links.into_iter().filter(|l| info.discogs.is_none() || l.kind != "discogs"));
     let (text, from, page) = match info.text {
         Some(t) => {
             let from = [Some(link_name(t.source.as_str())), t.licence].into_iter().flatten().collect::<Vec<_>>();
@@ -734,22 +724,46 @@ fn about(shelf: &Shelf, info: InfoDto) -> Option<About> {
         InSeries { id: s.id, name }
     };
     let series: Vec<InSeries> = info.series.into_iter().map(named).collect();
-    let any = [text.is_empty(), links.is_empty(), members.is_empty(), bands.is_empty(), series.is_empty()];
+    let any = [text.is_empty(), links.is_empty(), ties.is_empty(), series.is_empty()];
     let any = info.discogs.is_some() || any.contains(&false);
-    any.then_some(About { text, from, page, links, discogs: info.discogs, members, bands, series })
+    any.then_some(About { text, from, page, links, discogs: info.discogs, ties, series })
+}
+
+/// What one goes there for (the web's `About.svelte` has the same), an empty purpose left out.
+fn by_purpose(links: impl Iterator<Item = WebLinkDto>) -> Vec<Links> {
+    let mut all = ["Read", "Listen", "Follow"].map(|what| Links { what: what.to_owned(), links: Vec::new() });
+    for l in links {
+        let to = match l.kind.as_str() {
+            "spotify" | "apple music" | "deezer" | "tidal" | "qobuz" | "amazon music" | "youtube music" | "youtube"
+            | "soundcloud" | "bandcamp" | "napster" => 1,
+            "official homepage" | "instagram" | "facebook" | "x" | "threads" | "bluesky" | "tiktok" | "vk"
+            | "telegram" => 2,
+            _ => 0,
+        };
+        all[to].links.push(Link { name: link_name(&l.kind), url: l.url });
+    }
+    all.into_iter().filter(|l| !l.links.is_empty()).collect()
 }
 
 /// "official homepage" as a person says it.
 pub fn link_name(kind: &str) -> String {
-    match kind {
-        "official homepage" => "Home page".to_owned(),
-        "allmusic" => "AllMusic".to_owned(),
-        "imdb" => "IMDb".to_owned(),
-        "youtube" => "YouTube".to_owned(),
-        "soundcloud" => "SoundCloud".to_owned(),
-        "lastfm" => "Last.fm".to_owned(),
-        other => capital(other),
-    }
+    let name = match kind {
+        "official homepage" => "Home page",
+        "allmusic" => "AllMusic",
+        "imdb" => "IMDb",
+        "youtube" => "YouTube",
+        "youtube music" => "YouTube Music",
+        "soundcloud" => "SoundCloud",
+        "lastfm" | "last.fm" => "Last.fm",
+        "tiktok" => "TikTok",
+        "vk" => "VK",
+        "setlist.fm" => "setlist.fm",
+        "apple music" => "Apple Music",
+        "amazon music" => "Amazon Music",
+        "rate your music" => "Rate Your Music",
+        other => return capital(other),
+    };
+    name.to_owned()
 }
 
 impl Shelf {
@@ -762,21 +776,29 @@ impl Shelf {
 
 /// Every song of an edition that isn't a file yet is downloaded, or looked for. What to tell the person.
 pub async fn fill(live: &Live, edition: ReleaseUid) -> Result<String, Trouble> {
+    fetch(live, &format!("chorus:{edition}"), Some(edition)).await.map(|a| asked_says(&a))
+}
+
+/// Save an album and have the server download every song of it that has a stream now. `edition`: the library's.
+async fn fetch(live: &Live, at: &str, edition: Option<ReleaseUid>) -> Result<Asked, Trouble> {
     let api = live.session.client.api();
-    let saved = api.save_album(&format!("chorus:{edition}")).await.map_err(Trouble::of)?;
-    let page = api.album(saved.album.unwrap_or(edition)).await.map_err(Trouble::of)?;
+    let saved = api.save_album(at).await.map_err(Trouble::of)?;
+    let Some(album) = saved.album.or(edition) else { return Ok(Asked { songs: 0, left: saved.left, nothing: true }) };
+    let page = api.album(album).await.map_err(Trouble::of)?;
     let songs: Vec<_> = page.tracks.iter().filter(|t| t.streamed.is_some()).map(|t| t.recording).collect();
-    let asked = if songs.is_empty() { 0 } else { api.ask_downloads(songs, None).await.map_err(Trouble::of)? };
+    let songs = if songs.is_empty() { 0 } else { api.ask_downloads(songs, None).await.map_err(Trouble::of)? };
     live.read_coming().await;
-    let going = if asked == 0 {
-        "There is nothing to download now.".to_owned()
-    } else {
-        format!("The server is downloading {}.", plural(usize::try_from(asked).unwrap_or(usize::MAX), "song"))
+    Ok(Asked { songs, left: saved.left, nothing: false })
+}
+
+fn asked_says(a: &Asked) -> String {
+    let songs = |n: u32| plural(usize::try_from(n).unwrap_or(usize::MAX), "song");
+    let going = match a.songs {
+        _ if a.nothing => "None of its songs has a stream yet.".to_owned(),
+        0 => "There is nothing to download now.".to_owned(),
+        n => format!("The server is downloading {}.", songs(n)),
     };
-    Ok(match saved.left {
-        0 => going,
-        n => format!("{going} It still looks for {} of it.", plural(usize::try_from(n).unwrap_or(usize::MAX), "song")),
-    })
+    if a.left == 0 { going } else { format!("{going} It still looks for {} of it.", songs(a.left)) }
 }
 
 #[cfg(test)]
@@ -802,30 +824,26 @@ mod tests {
     }
 
     #[test]
-    fn an_artists_albums_stand_by_kind_and_empty_shelves_are_left_out() {
-        let card = |title: &str, kind: Option<&str>| {
-            serde_json::from_value::<AlbumCardDto>(json!({
-                "at": format!("catalogue:{title}"), "title": title, "date": "2007-11-05", "album_type": kind,
-                "tracks": 13, "ours": null, "held": 0, "cover_url": null,
-            }))
-            .unwrap()
-        };
-        let all = shelves(&Shelf::default(), vec![card("Live", Some("live")), card("Untrue", None)]);
-        let told: Vec<_> = all.iter().map(|s| (s.title.as_str(), s.cards[0].note.as_str())).collect();
-        assert_eq!(told, [("Albums", "2007"), ("Live, compilations and more", "2007")]);
-        assert_eq!(all[0].cards[0].to, To::Album { at: "catalogue:Untrue".into() });
-    }
-
-    #[test]
     fn a_text_says_where_it_comes_from() {
-        let info = |v| about(&Shelf::default(), serde_json::from_value(v).unwrap());
+        let info = |v| about(&Shelf::default(), serde_json::from_value(v).unwrap(), Vec::new());
         let told = info(json!({
             "mbid": null, "picture": null,
             "text": {"text": "A band.", "source": "wikidata", "page": null, "language": "en", "licence": "CC BY-SA 4.0"},
-            "links": [{"kind": "official homepage", "url": "https://example.org"}],
+            "links": [
+                {"kind": "official homepage", "url": "https://example.org"},
+                {"kind": "apple music", "url": "https://example.org/a"},
+                {"kind": "last.fm", "url": "https://example.org/l"},
+                {"kind": "bandcamp", "url": "https://example.org/b"},
+            ],
         }));
         let told = told.unwrap();
-        assert_eq!((told.from.as_str(), told.links[0].name.as_str()), ("Wikidata, CC BY-SA 4.0", "Home page"));
+        assert_eq!(told.from, "Wikidata, CC BY-SA 4.0");
+        let links = told.links.iter().map(|g| (g.what.as_str(), g.links.iter().map(|l| l.name.as_str()).collect()));
+        let links: Vec<(&str, Vec<&str>)> = links.collect();
+        assert_eq!(
+            links,
+            [("Read", vec!["Last.fm"]), ("Listen", vec!["Apple Music", "Bandcamp"]), ("Follow", vec!["Home page"])]
+        );
         assert_eq!(info(json!({"mbid": null, "picture": null, "text": null, "links": []})), None);
         let album = info(json!({
             "mbid": null, "picture": null, "text": null, "links": [],
@@ -833,11 +851,14 @@ mod tests {
         }));
         let names: Vec<_> = album.unwrap().series.into_iter().map(|s| s.name).collect();
         assert_eq!(names, ["The Bootleg Series 5", "Live"]);
-        let band = info(json!({
-            "mbid": null, "picture": null, "text": null, "links": [],
-            "members": [{"name": "Damon Albarn", "at": "musicbrainz:1"}, {"name": "Alex James", "at": null}],
-        }));
-        let to: Vec<_> = band.unwrap().members.into_iter().map(|c| c.to).collect();
-        assert_eq!(to, [To::Artist { at: "musicbrainz:1".into() }, To::Artist { at: "name:Alex James".into() }]);
+    }
+
+    #[test]
+    fn what_came_of_a_download_is_said() {
+        let said = |songs, left, nothing| asked_says(&Asked { songs, left, nothing });
+        assert_eq!(said(9, 0, false), "The server is downloading 9 songs.");
+        assert_eq!(said(1, 2, false), "The server is downloading 1 song. It still looks for 2 songs of it.");
+        assert_eq!(said(0, 0, false), "There is nothing to download now.");
+        assert_eq!(said(0, 0, true), "None of its songs has a stream yet.");
     }
 }

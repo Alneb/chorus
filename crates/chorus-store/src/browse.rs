@@ -279,6 +279,27 @@ impl Store {
         Ok(first.map(|(id, a)| fronts.get(&a).copied().unwrap_or(id)).collect())
     }
 
+    /// Of these tracks, each song once for each album, where it stood first: on the edition with a file of its own
+    /// (owner, 2026-12-26: a song of two editions stood in the lists twice).
+    pub async fn one_place_each(&self, ids: &[i64]) -> Result<Vec<i64>> {
+        let rows: Vec<(i64, i64, i64, bool)> = sqlx::query_as(
+            "SELECT t.id, t.recording_id, r.release_group_id,
+                    EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind = 'local')
+             FROM track t JOIN release r ON r.id = t.release_id WHERE t.id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(id_list(ids)?)
+        .fetch_all(self.reader())
+        .await?;
+        let mut own = HashMap::new();
+        for (track, song, album, _) in rows.iter().filter(|r| r.3) {
+            own.entry((*song, *album)).or_insert(*track);
+        }
+        let place: HashMap<i64, (i64, i64)> = rows.iter().map(|r| (r.0, (r.1, r.2))).collect();
+        let mut seen = HashSet::new();
+        let first = ids.iter().filter_map(|id| Some((*id, *place.get(id)?))).filter(|(_, p)| seen.insert(*p));
+        Ok(first.map(|(id, p)| own.get(&p).copied().unwrap_or(id)).collect())
+    }
+
     /// Every artist credited on a release, alphabetically by primary name's sort key (case,
     /// accents and a leading "The" ignored); a name in another script by its reading.
     pub async fn artists(&self) -> Result<Vec<ArtistRow>> {

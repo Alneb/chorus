@@ -9,7 +9,7 @@ use chorus_domain::smart::Meets;
 use chorus_wire::playlists::PlaylistPatch;
 
 use crate::app::Chorus;
-use crate::lists::changed;
+use crate::lists::{changed, patched};
 use crate::views::Trouble;
 
 /// The fields a rule about something has.
@@ -180,12 +180,7 @@ impl Chorus {
         let live = self.signed_in()?;
         let id: PlaylistUid = playlist.parse().map_err(Trouble::of)?;
         let patch = PlaylistPatch { rules: Some(rules(&draft)?), ..PlaylistPatch::default() };
-        self.on_core(async move {
-            live.session.client.api().patch_playlist(id, &patch).await.map_err(Trouble::of)?;
-            changed(&live, Some(id)).await;
-            Ok(())
-        })
-        .await
+        self.on_core(async move { patched(&live, id, &patch).await }).await
     }
 }
 

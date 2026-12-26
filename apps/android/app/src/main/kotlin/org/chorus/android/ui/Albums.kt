@@ -88,7 +88,7 @@ private fun AlbumLine(album: Album, part: Where) {
   }
 }
 
-private val GAP = 14.dp
+internal val GAP = 14.dp
 
 /** How many tiles fit a row of `width`, and how wide each is. */
 fun tiles(width: Dp): Pair<Int, Dp> {

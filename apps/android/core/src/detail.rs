@@ -1,9 +1,10 @@
 //! Everything about one song: its facts, who made it, the albums it is on, its copies (and which one plays), and
 //! the other versions the stream providers have.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
-use chorus_client_core::details::{self, CopyDetail, Fact, SongPage, song_page};
+use chorus_client_core::details::{self, Appearance, CopyDetail, Fact, SongPage, song_page};
 use chorus_domain::catalog::CreditRole;
 use chorus_domain::id::{ArtistUid, RecordingUid};
 use chorus_domain::stream_match::Kin;
@@ -194,12 +195,18 @@ fn of(shelf: &Shelf, p: SongPage) -> Details {
             .zip(names)
             .map(|(c, name)| SongCopy { id: c.id.to_string(), name, facts: told(c.facts), chosen: c.pinned })
             .collect(),
-        albums: p
-            .appearances
+        albums: once(p.appearances)
             .into_iter()
             .map(|a| appears(a.label, a.group.to_string(), shelf.album(a.group)))
             .collect(),
     }
+}
+
+/// Each album once: editions of one name, with the song in the same place, look the same.
+fn once(mut all: Vec<Appearance>) -> Vec<Appearance> {
+    let mut seen = HashSet::new();
+    all.retain(|a| seen.insert((a.group, a.label.clone())));
+    all
 }
 
 fn their_place(id: String, role: CreditRole, artist_here: bool) -> Option<Place> {
@@ -219,7 +226,6 @@ fn appears(name: String, id: String, album: Option<Album>) -> Appears {
 
 #[cfg(test)]
 mod tests {
-    use chorus_client_core::details::Appearance;
     use chorus_domain::id::Uid;
 
     use super::*;
@@ -253,6 +259,24 @@ mod tests {
         album.year = None;
         assert_eq!(on(Some(album)).under, "Someone");
         assert_eq!(on(None).name, "Days · track 1");
+    }
+
+    #[test]
+    fn two_editions_of_an_album_are_one_line_unless_they_differ() {
+        let on = |group: u128, edition: u128, label: &str| Appearance {
+            group: Uid::from_u128(group),
+            edition: Uid::from_u128(edition),
+            label: label.into(),
+        };
+        let all = vec![
+            on(1, 1, "X · track 11"),
+            on(1, 2, "X · track 11"),
+            on(1, 3, "X (Deluxe) · track 11"),
+            on(1, 4, "X · track 12"),
+            on(2, 5, "X · track 11"),
+        ];
+        let left: Vec<_> = once(all).into_iter().map(|a| a.edition).collect();
+        assert_eq!(left, [1, 3, 4, 5].map(Uid::from_u128));
     }
 
     #[test]

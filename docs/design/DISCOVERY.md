@@ -611,8 +611,8 @@ song is kept with it; one that isn't sure is looked for when somebody plays it.
 or the map did, the apps say "people who play X and Y play them too". For a band's member or a guest on the same songs
 they say "because you play X".
 
-**Related artists.** `GET /api/discover/artists/{id}/related` lists an artist's bands and members, then artists of the library
-who share people with them, then artists near them: played by the same people (ListenBrainz, Last.fm, YouTube Music) or
+**Related artists.** `GET /api/discover/artists/{id}/related` lists artists of the library who share people with
+an artist, then artists near them: played by the same people (ListenBrainz, Last.fm, YouTube Music) or
 credited on the same songs (the catalogue).
 
 - **Their order:** each source says how near an artist is, and the words of several add up. ListenBrainz' counts whole,
@@ -625,7 +625,8 @@ credited on the same songs (the catalogue).
   reads anyway: for a picture, an artist nobody else has albums of, or a page somebody opens.
 - **Who is meant:** a MusicBrainz id leads. A name counts only when it means one artist among the library's and those the
   sources with ids name. Anybody else is left out.
-- An artist whom the user dismissed, left out of recommendations or gave one star isn't listed as near. A band's member stays.
+- An artist whom the user dismissed, left out of recommendations or gave one star isn't listed as near.
+- **Members and bands** aren't in this list: `GET /api/library/artists/{id}/info` names them.
 
 In the suggestions Last.fm and YouTube Music count as much as MusicBrainz and the catalogue, a quarter of ListenBrainz. That
 is a cautious guess: neither was measured, as no public data has their lists.
