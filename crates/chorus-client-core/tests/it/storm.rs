@@ -204,6 +204,8 @@ struct Storm {
     w: World,
     phones: Vec<Phone>,
     ever: Ids,
+    /// Playlists deleted, or perhaps: what is written to them is lost, and told.
+    dead: BTreeSet<PlaylistUid>,
     made: usize,
     second_library: Option<chorus_domain::id::LibraryId>,
 }
@@ -217,7 +219,7 @@ impl Storm {
             w.a_file().await;
         }
         let phones = vec![Phone::new(&w, "phone").await, Phone::new(&w, "tablet").await];
-        Self { w, phones, ever: Ids::default(), made: 0, second_library: None }
+        Self { w, phones, ever: Ids::default(), dead: BTreeSet::new(), made: 0, second_library: None }
     }
 
     fn faults(&self) -> &Faults {
@@ -288,7 +290,7 @@ impl Storm {
             phone.said.remove(&fact);
             contested |= phone.unsent().await.contains(&fact);
         }
-        if contested {
+        if contested || fact.list().is_some_and(|p| self.dead.contains(&p)) {
             self.phones[at].said.remove(&fact);
         } else {
             self.phones[at].said.insert(fact, value);
@@ -333,16 +335,13 @@ impl Storm {
             self.phones[at].name,
             done.as_ref().map_err(|e| e.to_string())
         ));
+        for phone in &mut self.phones {
+            phone.said.retain(|f, _| f.list() != Some(id));
+        }
+        self.dead.insert(id);
+        // Else nobody knows whether it is gone.
         if done.is_ok() {
-            for phone in &mut self.phones {
-                phone.said.retain(|f, _| f.list() != Some(id));
-            }
             self.phones[at].said.insert(Fact::Listed(id), None);
-        } else {
-            // Whether it is gone nobody knows.
-            for phone in &mut self.phones {
-                phone.said.retain(|f, _| f.list() != Some(id));
-            }
         }
         self.phones[at].sent().await;
     }
@@ -356,6 +355,10 @@ impl Storm {
             3 => self.w.undo().await,
             _ => self.w.library(&ids).await,
         }
+        self.unsay_marks();
+    }
+
+    fn unsay_marks(&mut self) {
         for phone in &mut self.phones {
             phone.said.retain(|f, _| !f.is_mark());
         }
@@ -369,7 +372,7 @@ impl Storm {
     }
 
     /// Something that happens while phone `at` waits for an answer; whether its app was killed.
-    async fn meanwhile(&mut self, at: usize, pass: &JoinHandle<Result<(), String>>) -> bool {
+    async fn meanwhile(&mut self, at: usize, pass: &mut JoinHandle<Result<(), String>>) -> bool {
         match self.w.dice.below(10) {
             0..=3 => self.write(at, Way::Sent).await,
             4 => self.write(at, Way::Waits).await,
@@ -378,6 +381,7 @@ impl Storm {
             7 => self.library().await,
             _ => {
                 pass.abort();
+                let _ = pass.await;
                 self.kill(at).await;
                 return true;
             }
@@ -400,7 +404,7 @@ impl Storm {
         };
         if let Some(what) = met {
             self.note(format!("{}: {work:?} at {rate}, waits for {what}", self.phones[at].name));
-            let killed = self.meanwhile(at, &pass).await;
+            let killed = self.meanwhile(at, &mut pass).await;
             wrong.extend(self.wrong().await);
             let _ = go.send(());
             if !killed && let Err(e) = (&mut pass).await.unwrap() {
@@ -436,6 +440,7 @@ impl Storm {
         let mut tx = store.write().await.unwrap();
         assert!(tx.use_library(self.w.server.user, to).await.unwrap());
         tx.commit().await.unwrap();
+        self.unsay_marks();
         self.note(format!("the person has library {to:?}"));
     }
 

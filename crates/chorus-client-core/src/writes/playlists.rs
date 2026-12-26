@@ -130,7 +130,8 @@ async fn create(tx: &mut MirrorTx, id: PlaylistUid, name: &str, at: UnixMs) -> R
         }))
         .await?;
     }
-    let Some(mut list) = tx.get::<PlaylistList>(DocKey::Playlists).await? else { return Ok(()) };
+    // Before the first copy there is no list yet.
+    let mut list = tx.get::<PlaylistList>(DocKey::Playlists).await?.unwrap_or_default();
     if list.playlists.iter().all(|p| p.id != id) {
         list.playlists.push(playlist);
         tx.put(&Doc::Playlists(list)).await?;

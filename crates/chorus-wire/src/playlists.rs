@@ -140,7 +140,7 @@ pub struct FolderDto {
 }
 
 /// `GET /api/playlists`: the caller's own and shared playlists, and their own folders.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PlaylistList {
     pub playlists: Vec<PlaylistDto>,
