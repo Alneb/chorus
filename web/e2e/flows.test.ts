@@ -323,8 +323,9 @@ void test("every playlist is in one list, and folders an import made are tidied"
     await page.getByRole("dialog").getByRole("button", { name: "Tidy", exact: true }).click();
     await main.getByRole("button", { name: "Tidy folders" }).waitFor({ state: "detached" });
     const { folders, playlists } = await ask<Lists>(page, "/api/playlists");
-    assert.deepEqual(folders.map((f) => f.name), ["ListenBrainz"]);
-    assert.equal(playlists.find((p) => p.name === "Of that week")?.folder, folders[0]?.id);
+    // "Pin folder" is the test's before.
+    assert.deepEqual(folders.map((f) => f.name).filter((n) => n !== "Pin folder"), ["ListenBrainz"]);
+    assert.equal(playlists.find((p) => p.name === "Of that week")?.folder, folders.find((f) => f.name === "ListenBrainz")?.id);
     await main.getByRole("button", { name: "Folders", exact: true }).click();
   }));
 
@@ -878,9 +879,20 @@ void test("a guest has every place, and an empty library", async () => {
 void test("an album a guest loves is on their first page, and nothing calls their library empty", async () => {
   let album: { id: string; name: string } | undefined;
   await flow("an album for a guest", DESK, async (page) => {
-    // The one that streams too: of the owner's files a guest is never told.
+    // The one that streams too: of the owner's files a guest is never told, nor of a stream before it is shared.
     const { items } = await ask<{ items: { id: string; name: string }[] }>(page, "/api/library/albums");
     album = items.find((a) => a.name === "Fence");
+    const songs = await ask<{ items: { recording: string; title: string }[] }>(page, "/api/library/tracks");
+    const gate = songs.items.find((t) => t.title === "Gate");
+    assert.ok(gate);
+    const send = async (method: "post" | "put", path: string, data: object): Promise<string> => {
+      const answer = await page.context().request[method](path, { data, headers: { Origin: URL } });
+      assert.ok(answer.ok(), `${path}: ${String(answer.status())}`);
+      return answer.text();
+    };
+    const list = /"id":"([^"]+)"/.exec(await send("post", "/api/playlists", { name: "A gate for a guest" }))?.[1] ?? "";
+    await send("post", `/api/playlists/${list}/entries`, { recordings: [gate.recording] });
+    await send("put", `/api/playlists/${list}/members`, { user: "friend", role: "viewer" });
   });
   assert.ok(album);
   const { id, name } = album;
