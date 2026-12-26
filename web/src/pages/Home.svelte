@@ -1,14 +1,13 @@
 <script lang="ts">
   import { MediaQuery } from "svelte/reactivity";
   import { api } from "../lib/api/client";
-  import { albumShelf, everything, heardAlbums, monthsSongs, must, type Album } from "../lib/data";
+  import { albumShelf, heardAlbums, monthsSongs, must, type Album } from "../lib/data";
   import { ago, count } from "../lib/format";
   import { missed } from "../lib/listening";
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
-  import { player } from "../lib/player";
-  import { begun } from "../lib/player/latest";
   import { href } from "../lib/router.svelte";
+  import { SHUFFLES, shuffleAll } from "../lib/shuffleAll";
   import Cover from "../lib/ui/Cover.svelte";
   import DriveDisc from "../lib/ui/DriveDisc.svelte";
   import Greeting from "../lib/ui/Greeting.svelte";
@@ -20,18 +19,12 @@
   import { openMenu, playRadioAround } from "../lib/ui/actions";
   import { menu } from "../lib/ui/menu.svelte";
   import { yourItems } from "../lib/ui/you";
+  import { whereNow } from "../lib/where.svelte";
   import type { Me } from "../lib/session";
 
   const { me }: { me: Me } = $props();
 
   const small = new MediaQuery("max-width: 720px");
-
-  async function shuffle(): Promise<void> {
-    const still = begun();
-    const { from, tracks } = await everything();
-    if (tracks.length === 0) notices.say("Your library is empty. Something new plays without it.");
-    else if (still()) player.play(from, tracks);
-  }
 
   /** Asked for in place of the first ones picked. */
   let others: Album[] | undefined = $state.raw();
@@ -44,11 +37,11 @@
   {#if small.current}
     <button type="button" class="round" aria-label="Play something new" onclick={() => { notices.attempt(playRadioAround()); }}><Icon name="mix" size={22} /></button>
     <!-- Phones have no side bar: settings, this device and signing out are reached from here. -->
-    <button type="button" class="round" aria-label="Shuffle everything" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" size={22} /></button>
+    <button type="button" class="round" aria-label={SHUFFLES[whereNow()]} onclick={() => { notices.attempt(shuffleAll()); }}><Icon name="shuffle" size={22} /></button>
     <button type="button" class="round" aria-haspopup="menu" aria-label="You: settings, this device" onclick={(e) => { menu.open(e, yourItems(me, true)); }}><Icon name="settings" size={22} /></button>
   {:else}
     <button type="button" class="go" title="A radio of music you don’t know, near what you like" onclick={() => { notices.attempt(playRadioAround()); }}><Icon name="mix" />Something new</button>
-    <button type="button" class="go" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" />Shuffle everything</button>
+    <button type="button" class="go" onclick={() => { notices.attempt(shuffleAll()); }}><Icon name="shuffle" />{SHUFFLES[whereNow()]}</button>
   {/if}
 </Greeting>
 

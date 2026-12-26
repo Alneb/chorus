@@ -1,5 +1,6 @@
 <script lang="ts">
   import { FRAME_NAMES, FRAMES, LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../lib/prefs.svelte";
+  import { standing } from "../lib/standing.svelte";
   import type { IconName } from "../lib/ui/icons";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Sections from "../lib/ui/Sections.svelte";
@@ -60,7 +61,7 @@
   <Sound />
   <ThisDevice />
   <Listening />
-  <CopyRules />
+  {#if !standing.guest}<CopyRules />{/if}
   {:else if tab === "history"}
   <Scrobbling {admin} />
   {:else if tab === "apps"}

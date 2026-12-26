@@ -210,8 +210,8 @@ impl Chorus {
         self.live().map(|l| l.shelf().artists(&how, at)).unwrap_or_default()
     }
 
-    pub fn playlists(&self, how: Sorting, at: Where) -> Vec<Playlist> {
-        self.live().map(|l| l.shelf().playlists(&how, at)).unwrap_or_default()
+    pub fn playlists(&self, how: Sorting) -> Vec<Playlist> {
+        self.live().map(|l| l.shelf().playlists(&how)).unwrap_or_default()
     }
 
     /// Where this could be added.

@@ -298,6 +298,20 @@ void test("every playlist is in one list, and folders an import made are tidied"
     await main.getByRole("button", { name: "Folders", exact: true }).click();
   }));
 
+void test("everything is shuffled of the part of the library that is listed", () =>
+  flow("shuffle a part", DESK, async (page) => {
+    await page.goto("/songs");
+    await page.getByRole("radio", { name: "On the server" }).check({ force: true });
+    await page.goto("/");
+    const files = page.waitForResponse((r) => r.url().includes("/api/library/track-ids"));
+    await page.getByRole("button", { name: "Shuffle what is on the server" }).click();
+    assert.ok((await files).ok());
+    await page.goto("/songs");
+    await page.getByRole("radio", { name: "All", exact: true }).check({ force: true });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Shuffle everything" }).waitFor();
+  }));
+
 void test("an album's files are saved as one ZIP", () =>
   flow("files", DESK, async (page) => {
     await openAlbum(page, "Lo fi");
@@ -819,6 +833,13 @@ void test("a guest has every place, and an empty library", async () => {
         await page.getByRole("heading", { level: 1 }).first().waitFor();
         await page.waitForLoadState("networkidle").catch(() => undefined);
       }
+      // Nor is anything offered that only files on the server have (owner, 2026-12-26).
+      await page.goto("/songs");
+      await page.getByRole("heading", { level: 1 }).first().waitFor();
+      assert.equal(await page.getByText("On the server", { exact: true }).count(), 0, "a part that is always empty");
+      await page.goto("/settings/playing");
+      await page.getByText("Go on as a radio").first().waitFor();
+      assert.equal(await page.getByText("When a song has several files").count(), 0);
       assert.deepEqual(refused, []);
     }, "friend");
   }

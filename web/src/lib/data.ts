@@ -275,6 +275,9 @@ export const everything = async (): Promise<{ from: Schemas["ContextRef"]; track
   return { from: { kind: "library", whole: true }, tracks };
 };
 
+/** What the server has as files, in any order. */
+export const everyFile = async (): Promise<Schemas["TrackUid"][]> => must(await api.GET("/api/library/track-ids", { params: { query: {} } })).tracks;
+
 /** A radio among artists who belong together: it begins from some of them, others each time. */
 export const startRadioAmong = async (artists: Schemas["ArtistUid"][]): Promise<Schemas["RadioPlan"]> => must(await api.POST("/api/radio", { body: { artists } }));
 /** A radio around a song, album, artist or playlist: its first songs. Once they are the queue, the server keeps it going. */

@@ -1,20 +1,19 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { api } from "../lib/api/client";
-  import { everything, messageOf, must, type Order, type Track } from "../lib/data";
+  import { messageOf, must, type Order, type Track } from "../lib/data";
   import { byOrder, deviceMusic } from "../lib/deviceMusic.svelte";
   import { playLoose } from "../lib/loose";
   import { notices } from "../lib/notices.svelte";
-  import { offline } from "../lib/offline.svelte";
   import { player } from "../lib/player";
-  import { begun } from "../lib/player/latest";
-  import { prefs } from "../lib/prefs.svelte";
+  import { shuffleAll } from "../lib/shuffleAll";
   import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import ListEnd from "../lib/ui/ListEnd.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
   import Sort from "../lib/ui/Sort.svelte";
   import Where from "../lib/ui/Where.svelte";
+  import { whereNow } from "../lib/where.svelte";
 
   const SIZE = 200;
   let order: Order = $state("name");
@@ -26,7 +25,7 @@
   /** Why the next rows couldn't be read. */
   let trouble: string | undefined = $state();
   /** Away from the server only this device's music plays. */
-  const where = $derived(offline.available && offline.away ? "device" : prefs.where === "device" && !offline.available ? "all" : prefs.where);
+  const where = $derived(whereNow());
   const here = $derived(where === "device" ? byOrder(deviceMusic.songs, order, (t) => ({ name: t.title, artist: t.artist, year: t.year, length: t.duration_ms ?? 0 })) : []);
   const shown = $derived(where === "device" ? here : tracks);
   deviceMusic.follow();
@@ -72,18 +71,6 @@
     else playLoose(shown.map((t) => t.id), i, { kind: "library" });
   }
 
-  async function shuffle(): Promise<void> {
-    if (where === "device") {
-      player.play({ kind: "library" }, shuffled(shown.map((t) => t.id)));
-      return;
-    }
-    const still = begun();
-    const all = await everything();
-    if (still()) player.play(all.from, all.tracks);
-  }
-  function shuffled<T>(of: readonly T[]): T[] {
-    return of.map((v) => ({ v, at: Math.random() })).toSorted((a, b) => a.at - b.at).map(({ v }) => v);
-  }
   // The first read, and another whenever another part is chosen.
   $effect(() => {
     void where;
@@ -93,7 +80,7 @@
 
 <LibraryHead page="songs">
   <Where />
-  <button type="button" class="quiet" aria-label="Shuffle" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" size={18} /><span class="word">Shuffle</span></button>
+  <button type="button" class="quiet" aria-label="Shuffle" onclick={() => { notices.attempt(shuffleAll()); }}><Icon name="shuffle" size={18} /><span class="word">Shuffle</span></button>
   <Sort {order} change={sortBy} />
 </LibraryHead>
 <SongTable tracks={shown} {more} columns={["cover", "album", "year", "format"]} play={(i) => { play(i); }} />

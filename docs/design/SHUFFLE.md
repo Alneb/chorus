@@ -180,6 +180,9 @@ from: <name>* with the algorithm and the number of songs. In client-core this is
 holds the songs that play about now, and the server deals the others while it plays. Its source is
 `{"kind": "library", "whole": true}`.
 
+Where the library's lists show only a part, "On the server" or "On this device", the button says so and plays that part:
+a plain list in a random order, which nothing is dealt to.
+
 | Part of the queue | Songs |
 |---|---|
 | Played already | 100, as many as the history goes back |

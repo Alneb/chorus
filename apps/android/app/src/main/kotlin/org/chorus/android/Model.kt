@@ -186,6 +186,16 @@ class Model(private val context: Context) : Listener {
     scope.launch { readPart() }
   }
 
+  /** All songs of the part of the library that is listed, for “shuffle everything”; without the server, what can be heard. */
+  fun everything(): Place {
+    val at = where.value
+    return when {
+      status.value.reached != Reached.HERE || at == Where.PHONE -> Place.Here
+      at == Where.SERVER -> Place.Picked(core.songs(sorted(Browsed.SONGS), at).map { it.id })
+      else -> Place.Songs
+    }
+  }
+
   val past = MutableStateFlow(Past())
   val offer = MutableStateFlow(Offer())
   @Volatile var sought = Sought()
@@ -430,7 +440,7 @@ class Model(private val context: Context) : Listener {
 
   private fun sorted(list: Browsed) = sorting.value.getValue(list)
   private fun listed(at: Where, songs: Boolean = true) = Lists(
-    core.albums(sorted(Browsed.ALBUMS), at), core.artists(sorted(Browsed.ARTISTS), at), core.playlists(sorted(Browsed.PLAYLISTS), at),
+    core.albums(sorted(Browsed.ALBUMS), at), core.artists(sorted(Browsed.ARTISTS), at), core.playlists(sorted(Browsed.PLAYLISTS)),
     if (songs) core.songs(sorted(Browsed.SONGS), at) else emptyList(), core.folders(), read = true,
   )
 
@@ -496,7 +506,7 @@ class Model(private val context: Context) : Listener {
         if (new.isNotEmpty()) _lists.update { l -> l.copy(songs = l.songs.map { old -> new[old.id]?.copy(letter = old.letter) ?: old }) }
         if (news.here) _lists.update {
           val at = Where.ALL
-          it.copy(albums = core.albums(sorted(Browsed.ALBUMS), at), artists = core.artists(sorted(Browsed.ARTISTS), at), playlists = core.playlists(sorted(Browsed.PLAYLISTS), at))
+          it.copy(albums = core.albums(sorted(Browsed.ALBUMS), at), artists = core.artists(sorted(Browsed.ARTISTS), at), playlists = core.playlists(sorted(Browsed.PLAYLISTS)))
         }
         // A song that came or went may change which rows a part has.
         readPart()

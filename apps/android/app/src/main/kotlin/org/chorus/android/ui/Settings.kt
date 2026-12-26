@@ -156,7 +156,7 @@ fun MoreSettingsScreen() = SettingsPage("More settings") {
     Subject("Streaming quality") {
       Choose("On this phone only", listOf("Like your other devices") + s.qualities, s.here?.let { it.toInt() + 1 } ?: 0) { set(Setting.Here(if (it == 0) null else (it - 1).toUInt())) }
     }
-    Files()
+    if (model.core.adds()) Files()
   }
   Subject("Your library in numbers") {
     Facts(asked<List<Told>>(Unit, emptyList(), "totals") { model.core.totals() }, 0.dp)

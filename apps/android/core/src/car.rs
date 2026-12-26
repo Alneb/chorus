@@ -194,7 +194,7 @@ fn rows(shelf: &Shelf, key: &str, away: bool) -> Vec<CarRow> {
         ],
         "home" => home(shelf, away, albums(&Sorting::default())),
         "playlists" => {
-            let all = shelf.playlists(&by_name, Where::All).into_iter().filter(|p| there(p.here));
+            let all = shelf.playlists(&by_name).into_iter().filter(|p| there(p.here));
             all.map(|p| plays(format!("playlist/{}", p.id), p.name, songs(p.songs), p.covers.into_iter().next()))
                 .collect()
         }

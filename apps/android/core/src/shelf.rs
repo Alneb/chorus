@@ -408,10 +408,10 @@ impl Shelf {
         Browsed::Artists.sorted(how, &self.shown().artists(at.into()), keys, draw)
     }
 
-    pub fn playlists(&self, how: &Sorting, at: Where) -> Vec<Playlist> {
+    /// Every one, wherever its songs are: one that left the list with its first streamed song looked lost.
+    pub fn playlists(&self, how: &Sorting) -> Vec<Playlist> {
         let draw = |p: &library::Playlist, letter| Playlist { letter, ..self.playlist(p) };
-        let shown = self.shown();
-        let all: Vec<_> = shown.playlists(at.into()).collect();
+        let all: Vec<_> = self.library.playlists.iter().collect();
         Browsed::Playlists.sorted(how, &all, |p| Keys::of_playlist(p), |p, letter| draw(p, letter))
     }
 
@@ -826,19 +826,17 @@ pub mod tests {
         assert_eq!((own.songs.len(), own.songs[1].cover.clone()), (4, Some(n::<()>(77).to_string())));
     }
 
-    #[test]
-    fn a_kept_playlist_keeps_what_was_added_to_it_since() {
-        let mut library = (*shelf().library).clone();
-        library.playlists = vec![library::Playlist {
-            id: n(1),
+    fn mix(id: u128, tracks: Vec<TrackUid>) -> library::Playlist {
+        library::Playlist {
+            id: n(id),
             name: "Mix".into(),
             owner: "me".into(),
-            tracks: vec![n(2)],
-            places: vec![n(21)],
+            places: (1..).map(n).take(tracks.len()).collect(),
+            entries: count(tracks.len()),
+            tracks,
             added: Vec::new(),
             guesses: HashSet::new(),
             gaps: Vec::new(),
-            entries: 1,
             editable: true,
             mine: true,
             kind: chorus_domain::playlist::PlaylistKind::Static,
@@ -846,7 +844,31 @@ pub mod tests {
             last_added_at: None,
             folder: None,
             follows: None,
-        }];
+        }
+    }
+
+    /// Three of one name; the two with songs that only stream had left the list, and the empty one stood there alone
+    /// (owner, 2026-12-26).
+    #[test]
+    fn whatever_can_be_added_to_is_in_the_list() {
+        let mut library = (*shelf().library).clone();
+        for t in library.tracks.values_mut() {
+            t.streamed = Some(chorus_domain::provider::ProviderId::YtMusic);
+        }
+        library.playlists = vec![mix(1, vec![n(1), n(2)]), mix(2, Vec::new()), mix(3, vec![n(2)])];
+        let mut s = Shelf::default();
+        s.put(library);
+        let mut listed: Vec<_> = s.playlists(&by("name")).into_iter().map(|p| (p.id, p.songs, p.here)).collect();
+        let mut open: Vec<_> = s.takers(&[]).into_iter().map(|t| (t.playlist.id, t.playlist.songs, 0)).collect();
+        listed.sort();
+        open.sort();
+        assert_eq!((listed.len(), &listed), (3, &open));
+    }
+
+    #[test]
+    fn a_kept_playlist_keeps_what_was_added_to_it_since() {
+        let mut library = (*shelf().library).clone();
+        library.playlists = vec![mix(1, vec![n(2)])];
         let kept = pin(&Place::Playlist { id: n::<()>(1).to_string() }).unwrap();
         assert_eq!(kept.tracks(&library), [n(2)]);
         library.playlists[0].tracks = vec![n(3), n(2)];

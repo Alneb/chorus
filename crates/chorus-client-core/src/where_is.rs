@@ -4,6 +4,7 @@
 //! "All" is what belongs to the person's library: albums with a file here, the streamed albums they saved (starred),
 //! the songs of those, and the songs they love that only stream. What was merely heard, searched or suggested stays
 //! out: it is found through the history, a search or its artist's page (DISCOVERY.md §Reachable, owned, hidden).
+//! Playlists aren't music but what a person made: every one is listed always, whatever its songs are.
 //! The server's lists follow the same rule with `all` (`ListScope::saved_by` in chorus-store).
 
 use std::collections::{HashMap, HashSet};
@@ -12,7 +13,7 @@ use std::hash::BuildHasher;
 use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseGroupUid, TrackUid};
 use chorus_wire::per_user::TargetRef;
 
-use crate::library::{Album, Artist, Library, Playlist};
+use crate::library::{Album, Artist, Library};
 
 /// Which part of the library a list shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -101,17 +102,5 @@ impl<S: BuildHasher> Shown<'_, S> {
         }
         all.retain(|a| !a.albums.is_empty());
         all
-    }
-
-    /// One without songs was just made: it is in every list, so that it can be found and filled.
-    pub fn playlists(&self, at: Where) -> impl Iterator<Item = &Playlist> {
-        self.library.playlists.iter().filter(move |p| {
-            p.entries == 0
-                || match at {
-                    Where::All => true,
-                    Where::Server => self.files(&p.tracks) > 0,
-                    Where::Device => self.is_here(&p.tracks),
-                }
-        })
     }
 }

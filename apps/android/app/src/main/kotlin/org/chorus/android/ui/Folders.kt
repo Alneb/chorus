@@ -21,6 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.chorus.android.Lists
 import org.chorus.android.Model
 import uniffi.chorus.Browsed
@@ -111,7 +113,15 @@ private fun Model.newPlaylists(nav: Nav, menus: MenuHost, within: Folder?) = lis
   Choice(Glyph.GLOBE, "Follow a ListenBrainz playlist") {
     menus.ask(Question.Name("Follow a ListenBrainz playlist", "Follow", "", "Address of a public playlist") { followPlaylist(it) { id -> nav.open(Place.Playlist(id)) } })
   }.takeUnless { within != null },
-  Choice(Glyph.FOLDER, "New folder") { menus.ask(Question.Name("New folder", "Make it", "") { attempt { core.makeFolder(it, within?.id) } }) },
+  Choice(Glyph.FOLDER, "New folder") {
+    menus.ask(Question.Name("New folder", "Make it", "") {
+      attempt {
+        core.makeFolder(it, within?.id)
+        // In one list it would not be seen.
+        withContext(Dispatchers.Main) { inFolders(true) }
+      }
+    })
+  },
 )
 
 private fun Model.folderChoices(f: Folder, menus: MenuHost) = listOf(

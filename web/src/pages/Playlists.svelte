@@ -40,7 +40,10 @@
 
   async function askFolder(parent: Folder["id"] | null = null): Promise<void> {
     const name = await ask.name({ title: "New folder", action: "Create", name: "My folder" });
-    if (name !== undefined) await newFolder(name, parent);
+    if (name === undefined) return;
+    await newFolder(name, parent);
+    // In one list it would not be seen.
+    prefs.inFolders = true;
   }
 
   async function askName(f: Folder): Promise<void> {

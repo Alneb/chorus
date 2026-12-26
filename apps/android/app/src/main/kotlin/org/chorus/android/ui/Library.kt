@@ -90,16 +90,20 @@ fun LibraryScreen() {
   val whole by model.lists.collectAsStateWithLifecycle()
   var kind by rememberSaveable { mutableIntStateOf(0) }
   val places = rememberSaveableStateHolder()
+  // Playlists are all listed, wherever their songs are.
+  val parted = kind < MUSIC && kind != PLAYLISTS
+  // A guest has no files on the server: that part would always be empty.
+  val wheres = if (model.core.adds() || at == Where.SERVER) WHERES else WHERES - Where.SERVER
   Column(Modifier.fillMaxSize()) {
     // As high with the line under the title as without: choosing a part doesn't move the page.
     Row(Modifier.padding(start = GUTTER, end = 4.dp, top = 8.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
         Text("Your library", Modifier.semantics { heading() }, style = Type.title)
-        if (kind < MUSIC && at != Where.ALL) Text(WHERES.getValue(at).second, style = Type.small, color = LocalColours.current.soft)
+        if (parted && at != Where.ALL) Text(WHERES.getValue(at).second, style = Type.small, color = LocalColours.current.soft)
       }
       // The other lists come from the server whole.
-      if (kind < MUSIC) Press(WHERES.getValue(at).first, "Which music", {
-        menus.pick("Which music", WHERES.values.map { it.second }, WHERES.keys.indexOf(at), { model.show(WHERES.keys.elementAt(it)) }, "For albums, artists, playlists and songs.")
+      if (parted) Press(WHERES.getValue(at).first, "Which music", {
+        menus.pick("Which music", wheres.values.map { it.second }, wheres.keys.indexOf(at), { model.show(wheres.keys.elementAt(it)) }, "For albums, artists and songs.")
       }, state = WHERES.getValue(at).second)
       ToDownloads { nav.go(Screen.Aside(Side.DOWNLOADS)) }
       Press(Glyph.SETTINGS, "Settings", { nav.go(Screen.Settings) })
@@ -125,8 +129,8 @@ fun LibraryScreen() {
     if (whole.empty && kind != PLAYLISTS) return@Column Empty()
     val loved by model.onlyLoved.collectAsStateWithLifecycle()
     val shown = remember(part, loved) { part.lists.run { if (loved) loved() else this } }
-    if (part.at == Where.PHONE && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("Nothing is on this phone yet", "Tap the arrow of an album, an artist or a playlist.", null) {}
-    if (part.at == Where.SERVER && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("The server has no files yet", "Add a music folder there, or choose “Download to the server” in a menu.", null) {}
+    if (parted && part.at == Where.PHONE && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("Nothing is on this phone yet", "Tap the arrow of an album, an artist or a playlist.", null) {}
+    if (parted && part.at == Where.SERVER && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("The server has no files yet", "Add a music folder there, or choose “Download to the server” in a menu.", null) {}
     places.SaveableStateProvider("$kind ${part.at}") { Kind(kind, shown, part.at) }
   }
 }

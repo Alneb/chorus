@@ -4,24 +4,27 @@
   // A phone has one button for it, which says the choice unless it is everything.
   import Icon from "./Icon.svelte";
   import { menu } from "./menu.svelte";
-  import { offline } from "../offline.svelte";
-  import { prefs, WHERES, type Where } from "../prefs.svelte";
+  import { prefs, type Where } from "../prefs.svelte";
+  import { wheres } from "../where.svelte";
   const NAMES: Record<Where, string> = { all: "All", server: "On the server", device: "On this device" };
   /** The marks the songs carry (Source.svelte). */
   const MARKS = { all: "stream", server: "disc", device: "keep" } as const satisfies Record<Where, string>;
-  const shown = $derived(WHERES.filter((w) => w !== "device" || offline.available));
+  const shown = $derived(wheres());
+  const now = $derived(shown.includes(prefs.where) ? prefs.where : "all");
 </script>
 
+{#if shown.length > 1}
 <fieldset class="where">
   <legend class="hidden">Where the music is</legend>
   {#each shown as w (w)}
-    <label class:on={prefs.where === w}><input type="radio" class="hidden" name="where" value={w} checked={prefs.where === w} onchange={() => { prefs.where = w; }} />{NAMES[w]}</label>
+    <label class:on={now === w}><input type="radio" class="hidden" name="where" value={w} checked={now === w} onchange={() => { prefs.where = w; }} />{NAMES[w]}</label>
   {/each}
 </fieldset>
-<button type="button" class="quiet" class:only={prefs.where !== "all"} aria-haspopup="menu" aria-label="Where the music is: {NAMES[prefs.where]}"
-  onclick={(e) => { menu.open(e, shown.map((w) => ({ label: NAMES[w], icon: MARKS[w], checked: prefs.where === w, act: () => { prefs.where = w; } })), "Show"); }}>
-  <Icon name={MARKS[prefs.where]} size={20} />{#if prefs.where !== "all"}{NAMES[prefs.where]}{/if}
+<button type="button" class="quiet" class:only={now !== "all"} aria-haspopup="menu" aria-label="Where the music is: {NAMES[now]}"
+  onclick={(e) => { menu.open(e, shown.map((w) => ({ label: NAMES[w], icon: MARKS[w], checked: now === w, act: () => { prefs.where = w; } })), "Show"); }}>
+  <Icon name={MARKS[now]} size={20} />{#if now !== "all"}{NAMES[now]}{/if}
 </button>
+{/if}
 
 <style>
   .where {

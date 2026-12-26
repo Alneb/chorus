@@ -119,7 +119,9 @@ so a queue that changed meanwhile isn't scrambled.
 ## 7. Offline
 
 The screens are the same without the server. A line says so, and songs that aren't on the phone are dimmed. The library
-has a filter, "On this phone", which is chosen by itself while the server is away.
+has a filter for its albums, artists and songs: everything, "On the server" or "On this phone", the last of which is
+chosen by itself while the server is away. "Shuffle everything" on Home plays the part chosen. Playlists and the search
+don't follow it: every playlist is always listed. A guest has no files, so "On the server" isn't offered to them.
 
 You keep albums, artists, playlists, songs or your loved songs on the phone. Downloads run as an Android job on any
 network, with a notification, and go on after the app is closed; without the server Android tries again, later each time,

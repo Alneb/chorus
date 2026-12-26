@@ -8,6 +8,7 @@
   import { href, router, type Route } from "../lib/router.svelte";
   import { forget, unfollow, wanted, type WantedAlbum } from "../lib/wanted";
   import { saidOf } from "../lib/wantedSaid";
+  import { standing } from "../lib/standing.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
@@ -62,7 +63,7 @@
       <p class="none">Nothing wanted yet. “Add to Wanted” is in the menu of every album, and “Want their new albums” in every artist’s.</p>
     {/if}
     <!-- The phone says the same (Wanted.kt). -->
-    <p class="none how">Albums you would like to have. An album is ticked off by itself once its songs are on your server. Follow an artist and their new albums come here too. Nothing is bought or downloaded by itself: each album has links to shops.</p>
+    <p class="none how">Albums you would like to have. {standing.guest ? "Take one off once you have it." : "An album is ticked off by itself once its songs are on your server."} Follow an artist and their new albums come here too. Nothing is bought or downloaded by itself: each album has links to shops.</p>
     {#if open.length > 0}<ul>{#each open as a (a.id)}{@render row(a)}{/each}</ul>{/if}
     {#if got.length > 0}
       <h2>Here now <button type="button" class="quiet small" onclick={() => { remove(got); }}>Clear</button></h2>

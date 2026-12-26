@@ -610,12 +610,20 @@ def a_folder(p: Phone) -> None:
     p.see("Added to Morning walk")
     home(p)
     library(p)
+    # Wherever its songs are, it stays in the list: with its first song it had left it.
+    p.tap("Albums")
+    p.tap("Which music")
+    p.tap("On this phone")
     p.tap("Playlists")
     # The folder is open as it was left; its name now leads out of it.
     p.see("Back to where it is")
     p.tap("Morning walk")
     p.see("More about Signal")
     look(p, "playlist-filled")
+    library(p)
+    p.tap("Albums")
+    p.tap("Which music")
+    p.tap("Everything")
 
 
 @step
@@ -976,6 +984,10 @@ def kept_songs_play_offline(p: Phone) -> None:
     p.see("Bone Dry")
     only_what_is_here(p)
     look(p, "library-here")
+    # Everything is shuffled of the part that is listed.
+    p.tap("Home", last=True)
+    p.see("Shuffle what is here")
+    library(p)
     p.tap("Which music")
     p.tap("Everything")
     p.see("Long Road")
@@ -1354,6 +1366,14 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.see("Your library is empty")
     look(p, "guest-library")
     a_guest_hears_what_they_found(p)
+    # Nor is a part of the library offered that is always empty for them.
+    library(p)
+    library_tab(p, "Songs")
+    p.tap("Which music")
+    p.see("On this phone")
+    assert p.find("On the server") is None, "a guest has no files there"
+    look(p, "guest-parts")
+    p.back()
     p.tap("Home", last=True)
     p.see("Play something new")
     # "The Quiet Mile" is what they just played, and stands in the player.

@@ -58,6 +58,7 @@ import uniffi.chorus.Home
 import uniffi.chorus.Often
 import uniffi.chorus.Place
 import uniffi.chorus.Week
+import uniffi.chorus.Where
 
 /** This phone's clock, ahead of UTC. */
 fun utcOffset(): Int = ZoneId.systemDefault().rules.getOffset(java.time.Instant.now()).totalSeconds / 60
@@ -227,15 +228,26 @@ private fun Bar() {
   val nav = LocalNav.current
   val model = LocalModel.current
   val lists by model.lists.collectAsStateWithLifecycle()
-  // Without the server: what can be heard.
+  // Without the server: what can be heard. Else the part of the library that is listed.
   val away = LocalAway.current
+  val where by model.where.collectAsStateWithLifecycle()
+  val at = if (away) Where.PHONE else where
   Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(greetingNow(), Modifier.weight(1f).semantics { heading() }, style = Type.title)
     if (!away) Press(Glyph.MIX, "Play something new", { model.somethingNew() })
     Press(
-      Glyph.SHUFFLE, if (away) "Shuffle what is here" else "Shuffle everything",
-      { model.play(if (away) Place.Here else Place.Songs, null, true) },
-      enabled = lists.songs.any { !away || it.here },
+      Glyph.SHUFFLE,
+      when (at) {
+        Where.ALL -> "Shuffle everything"
+        Where.SERVER -> "Shuffle what is on the server"
+        Where.PHONE -> "Shuffle what is here"
+      },
+      { model.play(model.everything(), null, true) },
+      enabled = when (at) {
+        Where.ALL -> lists.songs.isNotEmpty()
+        Where.SERVER -> lists.songs.any { it.streams == null }
+        Where.PHONE -> lists.songs.any { it.here }
+      },
     )
     Press(Glyph.SETTINGS, "Settings", { nav.go(Screen.Settings) })
   }

@@ -11,8 +11,6 @@
   import { GRID, gridAlbums, gridArtists, messageOf, type Album, type AlbumList, type Artist, type Order } from "../lib/data";
   import { byOrder, deviceMusic } from "../lib/deviceMusic.svelte";
   import { count } from "../lib/format";
-  import { offline } from "../lib/offline.svelte";
-  import { prefs } from "../lib/prefs.svelte";
   import AlbumCard from "../lib/ui/AlbumCard.svelte";
   import ArtistCard from "../lib/ui/ArtistCard.svelte";
   import Icon from "../lib/ui/Icon.svelte";
@@ -21,6 +19,7 @@
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import Sort from "../lib/ui/Sort.svelte";
   import Where from "../lib/ui/Where.svelte";
+  import { whereNow } from "../lib/where.svelte";
   import Years from "../lib/ui/Years.svelte";
 
   const { kind }: { kind: "albums" | "artists" } = $props();
@@ -31,7 +30,7 @@
   let end: HTMLElement | undefined = $state();
 
   /** Away from the server only this device's music plays. */
-  const where = $derived(offline.available && offline.away ? "device" : prefs.where === "device" && !offline.available ? "all" : prefs.where);
+  const where = $derived(whereNow());
   const here = $derived(where !== "device" ? [] : byOrder(deviceMusic.albums, order, (a) => ({ name: a.name, artist: a.artist, year: a.year, length: a.songs })));
   deviceMusic.follow();
 
