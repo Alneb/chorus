@@ -13,7 +13,7 @@ use chorus_domain::stream::{ProviderId, RemoteRef, StreamRef};
 use chorus_domain::stream_match::Poster;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_providers::stream::canned::Canned;
-use chorus_store::testutil::{scrobbler, store};
+use chorus_store::testutil::{scrobbler, store, texts};
 use chorus_store::{LikeKey, NewEntry, NewStream, Place, RetryBefore, TrackPlace};
 
 use super::*;
@@ -40,7 +40,8 @@ async fn world() -> World {
     let (user, client) = scrobbler(&mut tx).await;
     tx.commit().await.unwrap();
     let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
-    World { store, user, client, art, key: ServerKey::fixed(7), _dir: dir }
+    let key = ServerKey::load_or_create(&dir.path().join("server.key")).unwrap();
+    World { store, user, client, art, key, _dir: dir }
 }
 
 /// YouTube Music with `songs`, and SoundCloud with the mashup.
@@ -97,7 +98,8 @@ impl World {
         let song = tx.materialise_stream(&new).await.unwrap().recording;
         tx.keep_poster(&stream, Poster::Other, Some(TEXT)).await.unwrap();
         tx.link_key(self.user, &Self::text().key(), &Link::new(song, method, "found").unwrap()).await.unwrap();
-        tx.set_like(self.user, &LikeKey::Recording(song), Some(Feeling::Love)).await.unwrap();
+        let love = LikeKey { recording: Some(song), text: None, recording_mbid: None };
+        tx.set_like(self.user, &love, Some(Feeling::Love)).await.unwrap();
         let list = tx.create_playlist(self.user, None, "List").await.unwrap();
         let entry = NewEntry { matched: EntryMatch::Resolved(song), hints: EntryHints::default() };
         tx.add_playlist_entries(self.user, list, Place::End, &[entry]).await.unwrap();
@@ -105,24 +107,18 @@ impl World {
         song
     }
 
-    /// The song the listen is linked to, and the streams that play it, the first pick first.
+    /// The song the listen is linked to, and the streams that play, the first pick first.
     async fn plays(&self) -> (RecordingId, Vec<String>) {
         let song = self.store.link_of(self.user, &Self::text().key()).await.unwrap().unwrap().recording;
-        let all = sqlx::query_scalar(
-            "SELECT provider || ':' || provider_ref FROM copy WHERE recording_id = ? AND playable = 1 ORDER BY pick_rank DESC",
-        )
-        .bind(song.raw())
-        .fetch_all(self.store.reader())
-        .await
-        .unwrap();
+        let playing = "SELECT provider || ':' || provider_ref FROM copy WHERE playable = 1 ORDER BY pick_rank DESC, id";
+        let all = texts(&self.store, playing).await;
         (song, all)
     }
 
     async fn kept(&self, song: RecordingId) {
         assert_eq!(self.store.feeling_about(self.user, song).await.unwrap(), Some(Feeling::Love));
-        let listed: Vec<i64> =
-            sqlx::query_scalar("SELECT recording_id FROM playlist_entry").fetch_all(self.store.reader()).await.unwrap();
-        assert_eq!(listed, [song.raw()]);
+        let listed = texts(&self.store, "SELECT CAST(recording_id AS TEXT) FROM playlist_entry").await;
+        assert_eq!(listed, [song.raw().to_string()]);
     }
 }
 
@@ -149,7 +145,7 @@ async fn a_mashup_alone_stands_for_nothing() {
     let done = scrobbles.look_up_streams(w.finder(&discover), retry, 10, Duration::ZERO).await.unwrap();
     assert_eq!((done.tried, done.found), (1, 0));
     let key = World::text().key();
-    assert_eq!(w.store.link_of(w.user, &key).await.unwrap(), None);
+    assert!(w.store.link_of(w.user, &key).await.unwrap().is_none());
     assert!(w.store.text_guesses(w.user, &[&key]).await.unwrap().is_empty());
 }
 
