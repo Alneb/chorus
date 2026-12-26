@@ -45,6 +45,7 @@ for _ in $(seq 60); do
 done
 "${run[@]}" --rm --user 0 --entrypoint chmod "$image" -R a+rwX /data
 python3 "$here/guess.py" "$work/data/chorus.db"
+python3 "$here/map.py" "$work/data/chorus.db"
 
 # Still pictures: no animation to wait for, and no keyboard over the page.
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $scale 0; done

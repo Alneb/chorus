@@ -848,6 +848,7 @@ def history_and_statistics(p: Phone) -> None:
     look(p, "statistics-families")
     p.tap("Your map")
     time.sleep(3)
+    p.gone("There is no map yet")
     look(p, "your-map")
     library_tab(p, "Loved and rated")
     time.sleep(3)
