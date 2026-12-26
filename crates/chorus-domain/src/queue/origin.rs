@@ -1,6 +1,6 @@
 //! Which entry a play belongs to, and what the queue alone says of where it came from (docs/design/SCROBBLES.md).
 
-use super::{ContextRef, EntryId, Layer, Now, Queue, TrackUid};
+use super::{ContextRef, Entry, EntryId, Layer, Now, Queue, TrackUid};
 use crate::play_origin::PlayOrigin;
 
 /// The queue and a play's first event reach the server in either order: the entry may be one ahead, or a few behind.
@@ -42,6 +42,14 @@ impl Queue {
             || matches!(self.now, Some(Now::User { entry: e }) if e.id == entry)
             || self.history.iter().any(|p| p.entry.id == entry && p.from == Layer::User);
         queued.then_some(PlayOrigin::Hand)
+    }
+
+    /// The entries still to come that chance chose, not the person: of a shuffled list, a mix or the whole library.
+    pub fn by_chance(&self) -> Vec<Entry> {
+        let (_, to_come) = self.context_parts();
+        // One context, one origin.
+        let origin = to_come.first().and_then(|e| self.origin_of(e.id));
+        if origin == Some(PlayOrigin::Shuffle) { to_come } else { Vec::new() }
     }
 
     /// Whether `entry` is of a list without a name: a shelf's songs, one song.
@@ -100,5 +108,17 @@ mod tests {
         q.apply(QueueOp::SetShuffle { shuffle: Some(Algorithm::default()), seed: 1 }).unwrap();
         assert_eq!(of(&q), Some(PlayOrigin::Shuffle));
         assert_eq!(q.origin_of(EntryId::NONE), None);
+    }
+
+    #[test]
+    fn what_chance_chose_is_told_from_a_list_in_its_order_and_from_what_was_queued() {
+        let mut q = playing(ContextRef::Liked, 5, Some(0));
+        assert!(q.by_chance().is_empty(), "a list in its own order");
+        q.apply(QueueOp::PlayNext { tracks: vec![t(9)] }).unwrap();
+        q.apply(QueueOp::SetShuffle { shuffle: Some(Algorithm::Pure), seed: 1 }).unwrap();
+        let mut left: Vec<TrackUid> = q.by_chance().iter().map(|e| e.track).collect();
+        left.sort_unstable();
+        assert_eq!(left, [t(2), t(3), t(4), t(5)], "not the one that plays, nor the queued one");
+        assert_eq!(playing(ContextRef::Mix, 3, Some(0)).by_chance().len(), 2);
     }
 }

@@ -26,7 +26,8 @@ use chorus_services::playback::LookUp;
 use chorus_wire::genres::YearDto;
 use chorus_wire::library::{
     AlbumDto, AlbumPage, ArtistDto, ArtistPage, HoleDto, HoledAlbumDto, LookUpClientDto, LookUpDto, LossyAlbumDto,
-    LyricsHitDto, Page, SearchResult, SkipDto, SpareFileDto, SpareFolderDto, SparesDto, TrackDto, WaveformDto,
+    LyricsHitDto, Page, SearchResult, SkipDto, SongArtistDto, SpareFileDto, SpareFolderDto, SparesDto, TrackDto,
+    WaveformDto,
 };
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -233,6 +234,7 @@ pub(crate) fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto
         title: t.title.clone(),
         artist: t.artist.clone(),
         artist_id: t.artist_uid,
+        artists: t.artists.iter().map(|(id, name)| SongArtistDto { id: *id, name: name.clone() }).collect(),
         album: t.album.clone(),
         album_id: t.album_uid,
         disc: t.disc,

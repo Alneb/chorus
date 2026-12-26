@@ -10474,6 +10474,11 @@ export interface components {
              */
             total?: number | null;
         };
+        /** @description One of several artists of a song, by their main name. */
+        SongArtistDto: {
+            id: components["schemas"]["ArtistUid"];
+            name: string;
+        };
         /** @description What the providers have for it. Nothing is stored or chosen. */
         SongFound: {
             /** @description The likeliest first; play one through `/api/discover/materialise`. */
@@ -11244,6 +11249,8 @@ export interface components {
             also_streams?: components["schemas"]["ProviderId"] | null;
             artist: string;
             artist_id?: components["schemas"]["ArtistUid"] | null;
+            /** @description Everybody credited, the main artist first; absent when that is `artist` alone. */
+            artists?: components["schemas"]["SongArtistDto"][];
             /** Format: int32 */
             bitrate_kbps?: number | null;
             /** @description Codec of what plays by default. */
@@ -12092,6 +12099,7 @@ export type SchemaSnapshotPageDocSum = components['schemas']['SnapshotPage_DocSu
 export type SchemaSnapshotPageEditionPage = components['schemas']['SnapshotPage_EditionPage'];
 export type SchemaSnapshotPageRecordingPage = components['schemas']['SnapshotPage_RecordingPage'];
 export type SchemaSnapshotPageReleaseGroupPage = components['schemas']['SnapshotPage_ReleaseGroupPage'];
+export type SchemaSongArtistDto = components['schemas']['SongArtistDto'];
 export type SchemaSongFound = components['schemas']['SongFound'];
 export type SchemaSongIs = components['schemas']['SongIs'];
 export type SchemaSongPeopleDto = components['schemas']['SongPeopleDto'];

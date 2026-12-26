@@ -392,6 +392,45 @@ async fn new_music_is_found_while_it_plays() {
     .await;
 }
 
+/// Not only a radio's: the songs a shuffle still has to come go too. What was queued by hand stays.
+#[tokio::test]
+async fn an_artist_turned_away_leaves_the_shuffle_that_plays() {
+    let s = Server::start(false).await;
+    let mut tracks = Vec::new();
+    for t in ["Alder 1", "Birch 1", "Alder 2", "Birch 2", "Alder 3", "Birch 3", "Cedar 1"] {
+        tracks.push(s.track(t).await);
+    }
+    s.edit(json!({"op": "set_shuffle", "shuffle": "pure", "seed": 1})).await;
+    let source = json!({"kind": "liked"});
+    s.edit(json!({"op": "play_context", "source": source, "tracks": tracks, "start": 0, "seed": 2})).await;
+    let queued = s.track("Birch 4").await;
+    s.edit(json!({"op": "append", "tracks": [queued]})).await;
+    let birch = s.ok("GET", &format!("/api/library/tracks/{queued}"), None).await;
+    s.ok("PUT", &format!("/api/exclusions/artist/{}", birch["artist_id"].as_str().unwrap()), None).await;
+    let mut left = Vec::new();
+    for t in s.queue().await {
+        left.push(s.artist_of(&t).await);
+    }
+    assert_eq!(left[..2], ["Alder", "Birch"], "what plays, then the one queued by hand");
+    left[2..].sort_unstable();
+    assert_eq!(left[2..], ["Alder", "Alder", "Cedar"]);
+}
+
+/// A menu offers each of them by name.
+#[tokio::test]
+async fn a_song_of_several_artists_names_each() {
+    let s = Server::start(false).await;
+    let mut f = file("Sync/Duo/1.opus", "Duet", 1, Codec::Opus);
+    f.tags.artists = vec![artist("Alder"), artist("Birch")];
+    add_file(&s.store, &f).await;
+    let song = s.ok("GET", &format!("/api/library/tracks/{}", s.track("Duet").await), None).await;
+    let names: Vec<&str> = song["artists"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Alder", "Birch"]);
+    assert_eq!(song["artists"][0]["id"], song["artist_id"], "the main one first");
+    let alone = s.ok("GET", &format!("/api/library/tracks/{}", s.track("Alder 1").await), None).await;
+    assert_eq!(alone.get("artists"), None);
+}
+
 #[tokio::test]
 async fn a_guests_radio_is_made_of_new_music() {
     let s = Server::start(true).await;

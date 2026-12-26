@@ -38506,6 +38506,22 @@
           }
         }
       },
+      "SongArtistDto": {
+        "type": "object",
+        "description": "One of several artists of a song, by their main name.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ArtistUid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "SongFound": {
         "type": "object",
         "description": "What the providers have for it. Nothing is stored or chosen.",
@@ -41014,6 +41030,13 @@
                 "type": "null"
               }
             ]
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SongArtistDto"
+            },
+            "description": "Everybody credited, the main artist first; absent when that is `artist` alone."
           },
           "bitrate_kbps": {
             "type": [

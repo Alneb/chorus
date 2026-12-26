@@ -282,6 +282,9 @@ async fn set_exclusion(
     let target = target_of(state, uri, kind, &id).await?;
     let changed = state.svc().per_user().set_exclusion(user, scope, target, on).await.map_err(service_err)?;
     if changed {
+        if on {
+            crate::radio::turn_away(state, user).await?;
+        }
         crate::radio::follow(state, user);
     }
     Ok(ExclusionOut { scope, target: one_ref(state, target).await?, excluded: on, changed })

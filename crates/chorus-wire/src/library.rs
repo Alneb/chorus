@@ -40,6 +40,14 @@ pub struct AlbumDto {
     pub files: Option<u32>,
 }
 
+/// One of several artists of a song, by their main name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SongArtistDto {
+    pub id: ArtistUid,
+    pub name: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TrackDto {
@@ -50,6 +58,9 @@ pub struct TrackDto {
     pub title: String,
     pub artist: String,
     pub artist_id: Option<ArtistUid>,
+    /// Everybody credited, the main artist first; absent when that is `artist` alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub artists: Vec<SongArtistDto>,
     pub album: String,
     pub album_id: ReleaseUid,
     pub disc: Option<u32>,

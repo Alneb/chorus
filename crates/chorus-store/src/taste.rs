@@ -1,6 +1,6 @@
 //! What a person thinks of the songs a shuffled queue or a mix draws from (docs/design/SHUFFLE.md).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chorus_domain::entity::{Artist, Genre, Track, User};
 use chorus_domain::id::{Id, RecordingUid, Uid};
@@ -279,6 +279,12 @@ impl Store {
 }
 
 impl WriteTx {
+    /// The songs of `queue` the user keeps out of shuffle and radio.
+    pub async fn kept_out(&mut self, user: Id<User>, queue: &Queue) -> Result<HashSet<Uid<Track>>> {
+        let facts = self.shuffle_facts(user, queue, &QueueOp::ClearUserQueue).await?;
+        Ok(facts.0.into_iter().filter(|(_, f)| f.excluded).map(|(t, _)| t).collect())
+    }
+
     /// Artist, album and taste of every track the queue holds or the op names (SHUFFLE.md
     /// §Weighted-shuffle inputs). One query over a JSON list (unchecked: `json_each`, as below).
     pub(crate) async fn shuffle_facts(&mut self, user: Id<User>, queue: &Queue, op: &QueueOp) -> Result<ShuffleFacts> {

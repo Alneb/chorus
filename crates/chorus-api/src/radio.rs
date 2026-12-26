@@ -86,6 +86,16 @@ pub fn follow(state: &Arc<ApiState>, user: UserId) {
     });
 }
 
+/// The user turned a song, an album or an artist away: they leave the shuffle that plays at once. A radio chooses its
+/// own songs again ([`follow`]), and knows which of them the user put there.
+pub async fn turn_away(state: &Arc<ApiState>, user: UserId) -> Result<(), ApiError> {
+    if state.svc().radio().now(user).await.map_err(service_err)?.is_none() {
+        let left = state.svc().queue().turn_away(user).await.map_err(service_err)?;
+        told(state, user, left);
+    }
+    Ok(())
+}
+
 async fn followed(state: &Arc<ApiState>, user: UserId) -> Result<(), ServiceError> {
     let desk = &state.ports.radio;
     let (map, turns) = (desk.map.as_ref(), desk.turns(user));
