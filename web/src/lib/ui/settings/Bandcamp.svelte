@@ -69,7 +69,7 @@
   <Load on={`${String(turn)}:${String(changes.library)}`} {load}>
     {#snippet children(mine)}
       {#if mine === null}
-        <p>The albums you bought there appear in your library, and stream right away.{#if curation.adds} You can download them from their menu.{/if}</p>
+        <p>The albums you bought there appear in your library, and stream right away.{curation.adds ? " You can download them from their menu." : ""}</p>
         <details><summary>Connect Bandcamp</summary>{@render form("Connect")}</details>
       {:else}
         <div {@attach () => watch(mine)}>
