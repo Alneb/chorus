@@ -51,8 +51,8 @@ or newer. Then:
 | **With a code** | The phone shows a code. On a device where you are signed in, open `/pair` on your server, enter the code and press **Approve** |
 | **Device key** | Paste a key, which starts with `chk_` |
 
-When your server gets a newer release, the app says so on its home page and under **Settings**. Tap **Update**, and Android
-asks before it installs. The first time you also have to allow chorus to install apps.
+The app looks on GitHub once a day for a newer release, and says so on its home page and under **Settings**. Tap **Update**,
+and Android asks before it installs. The first time you also have to allow chorus to install apps.
 
 **iPhone and iPad.** There is no chorus app. Use the web app in the browser, or another music app, see
 [Other apps](OTHER-APPS.md).

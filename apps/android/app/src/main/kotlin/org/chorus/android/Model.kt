@@ -154,7 +154,7 @@ class Model(private val context: Context) : Listener {
   /** Only what the person loves is listed. */
   val onlyLoved = MutableStateFlow(false)
 
-  /** The app of the server's release, when this one is older. */
+  /** A newer release of this app. */
   val updates = Updates(context)
 
   /** When the server said last who this is, by the phone's clock since it was started; 0: not yet. */
@@ -164,7 +164,7 @@ class Model(private val context: Context) : Listener {
     try {
       val who = core.who(BuildConfig.VERSION_NAME)
       askedWho = SystemClock.elapsedRealtime()
-      updates.newer.value = who.newer
+      updates.look(who.newer)
     } catch (e: Trouble) {
       note("which release the server is: ${e.said()}")
     }
@@ -321,9 +321,9 @@ class Model(private val context: Context) : Listener {
     _entry.value = Entry.SignedOut
   }
 
-  /** Get the app of the server's release. */
+  /** Get the newer release of this app. */
   fun update() {
-    val version = updates.newer.value ?: return
+    val version = updates.newer.value?.version ?: return
     scope.launch { updates.get(version)?.let { said.value = it } }
   }
 
