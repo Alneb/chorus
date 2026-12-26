@@ -559,6 +559,7 @@ pub fn keeping(api: &ApiState, db: &Path) -> std::io::Result<[Job; 2]> {
 /// Fetch the streamed songs people asked to own [G-168].
 fn downloading(fetcher: Fetcher) -> Job {
     let wake = fetcher.discover.downloads_wake();
+    tokio::spawn(fetcher.wakes(wake.clone()));
     Job::new("downloads", Duration::from_secs(60), move || {
         let fetcher = fetcher.clone();
         // Somebody asked for it, though nobody waits.
