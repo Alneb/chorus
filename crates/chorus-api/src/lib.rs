@@ -26,6 +26,7 @@ pub mod discover;
 mod discs;
 mod downloads;
 pub mod edits;
+mod exports;
 pub mod extract;
 mod feeds;
 pub mod found;
@@ -417,6 +418,8 @@ fn playlist_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(playlists::restore_import))
         .routes(routes!(listenbrainz::put, listenbrainz::take_off))
         .routes(routes!(listenbrainz::follow))
+        .routes(routes!(exports::look))
+        .routes(routes!(exports::bring))
 }
 
 /// Accounts, devices, scrobble sinks and imports (A6).

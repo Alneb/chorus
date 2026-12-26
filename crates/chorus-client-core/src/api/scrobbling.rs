@@ -6,7 +6,8 @@
 
 use chorus_domain::id::ScrobbleAccountUid;
 use chorus_domain::listen::ImportFormat;
-use chorus_wire::imports::{ImportId, ImportStatus};
+use chorus_wire::imports::{BringPlaylist, ExportFound, ImportId, ImportStatus};
+use chorus_wire::playlists::PlaylistDto;
 use chorus_wire::sinks::{AccountTarget, LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
 use reqwest::Method;
 
@@ -61,14 +62,23 @@ impl Api {
         format: ImportFormat,
         files: Vec<(String, Vec<u8>)>,
     ) -> Result<ImportStatus, Failure> {
-        let mut form = reqwest::multipart::Form::new();
-        for (name, bytes) in files {
-            form = form.part("file", reqwest::multipart::Part::bytes(bytes).file_name(name));
-        }
         let mut url = self.at("api/imports")?;
         url.query_pairs_mut().append_pair("format", format.as_str());
-        let req = self.line.client().post(url).bearer_auth(self.key.expose()).multipart(form);
+        let req = self.line.client().post(url).bearer_auth(self.key.expose()).multipart(form_of(files));
         decode("api/imports", &self.checked(req).await?)
+    }
+
+    /// The playlists in an export's files (`(file name, bytes)`), to choose from: [`Self::bring_playlist`].
+    pub async fn look_at_export(&self, files: Vec<(String, Vec<u8>)>) -> Result<ExportFound, Failure> {
+        let path = "api/playlists/exports";
+        let req = self.line.client().post(self.at(path)?).bearer_auth(self.key.expose()).multipart(form_of(files));
+        decode(path, &self.checked(req).await?)
+    }
+
+    /// Make the playlist at this place of an export's the user's.
+    pub async fn bring_playlist(&self, export: &str, playlist: u32) -> Result<PlaylistDto, Failure> {
+        let at = ["api", "playlists", "exports", export];
+        self.json_at(Method::POST, &at, Some(&BringPlaylist { playlist })).await
     }
 
     /// The user's listen imports since the server started, newest first.
@@ -79,4 +89,10 @@ impl Api {
     pub async fn import(&self, id: ImportId) -> Result<ImportStatus, Failure> {
         self.get(&format!("api/imports/{id}")).await
     }
+}
+
+fn form_of(files: Vec<(String, Vec<u8>)>) -> reqwest::multipart::Form {
+    files.into_iter().fold(reqwest::multipart::Form::new(), |form, (name, bytes)| {
+        form.part("file", reqwest::multipart::Part::bytes(bytes).file_name(name))
+    })
 }

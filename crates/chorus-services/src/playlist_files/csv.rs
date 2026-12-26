@@ -37,7 +37,7 @@ pub fn read(bytes: &[u8]) -> Option<Doc> {
     Some(Doc { entries, ..Doc::default() })
 }
 
-fn text(field: &[u8]) -> String {
+pub(super) fn text(field: &[u8]) -> String {
     String::from_utf8_lossy(field).trim().to_owned()
 }
 
@@ -59,13 +59,13 @@ fn artists(said: &str) -> String {
 }
 
 /// The song's page, from its id or `spotify:track:<id>`; a file of the person's own (`spotify:local:…`) has none.
-fn page_of(song: &str) -> Option<String> {
+pub(super) fn page_of(song: &str) -> Option<String> {
     let id = song.strip_prefix("spotify:track:").unwrap_or(song);
     (id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric()))
         .then(|| format!("https://open.spotify.com/track/{id}"))
 }
 
-fn moment(said: &str) -> Option<UnixMs> {
+pub(super) fn moment(said: &str) -> Option<UnixMs> {
     let at = chrono::DateTime::parse_from_rfc3339(said).ok()?.timestamp_millis();
     // Spotify's oldest playlists have no dates, and say 1970.
     (at > 0).then_some(UnixMs(at))

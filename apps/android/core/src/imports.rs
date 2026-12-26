@@ -4,11 +4,12 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use chorus_client_core::imports::{export_steps, files_at, format_label, import_detail, import_line};
+use chorus_client_core::imports::{PLAYLIST_SOURCES, export_steps, files_at, format_label, import_detail, import_line};
 use chorus_domain::listen::ImportFormat;
-use chorus_wire::imports::{ImportState, ImportStatus};
+use chorus_wire::imports::{ExportedPlaylist, ImportState, ImportStatus};
 
 use crate::app::Chorus;
+use crate::lists::changed;
 use crate::views::Trouble;
 
 /// An import, running or over.
@@ -79,5 +80,75 @@ fn shown(i: &ImportStatus) -> Import {
         files: import_detail(i),
         at_ms: i.started_at.0,
         running: i.state == ImportState::Running,
+    }
+}
+
+/// A place playlists can be brought in from.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PlaylistSource {
+    pub name: String,
+    pub steps: ExportSteps,
+}
+
+#[uniffi::export]
+pub fn playlist_sources() -> Vec<PlaylistSource> {
+    let steps = |page: Option<&str>, all: &[&str]| ExportSteps {
+        page: page.map(Into::into),
+        steps: all.iter().map(|s| (*s).to_owned()).collect(),
+    };
+    PLAYLIST_SOURCES
+        .iter()
+        .map(|(name, page, all)| PlaylistSource { name: (*name).to_owned(), steps: steps(*page, all) })
+        .collect()
+}
+
+/// What an export holds, to choose from.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Exported {
+    pub id: String,
+    pub playlists: Vec<ExportedList>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ExportedList {
+    pub name: String,
+    pub songs: u32,
+    /// They have a playlist of this name.
+    pub there: bool,
+}
+
+/// A playlist that was brought in.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Brought {
+    pub id: String,
+    pub name: String,
+    /// Songs the library lacks: the server looks for them, and they stream.
+    pub missing: u32,
+}
+
+#[uniffi::export]
+impl Chorus {
+    /// The playlists in the files of `folder`.
+    pub async fn look_at_export(self: Arc<Self>, folder: String) -> Result<Exported, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let files = tokio::task::spawn_blocking(move || files_at(Path::new(&folder)));
+            let files = files.await.map_err(Trouble::of)?.map_err(Trouble::of)?;
+            let found = live.session.client.api().look_at_export(files).await.map_err(Trouble::of)?;
+            let list = |p: ExportedPlaylist| ExportedList { name: p.name, songs: p.songs, there: p.there };
+            Ok(Exported { id: found.id, playlists: found.playlists.into_iter().map(list).collect() })
+        })
+        .await
+    }
+
+    /// Make the playlist at this place of an export theirs.
+    pub async fn bring_playlist(self: Arc<Self>, export: String, playlist: u32) -> Result<Brought, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let made = live.session.client.api().bring_playlist(&export, playlist).await.map_err(Trouble::of)?;
+            changed(&live, Some(made.id)).await;
+            Ok(Brought { id: made.id.to_string(), name: made.name, missing: made.unresolved })
+        })
+        .await
     }
 }

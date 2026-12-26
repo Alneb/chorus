@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.chorus.android.Model
 import org.chorus.android.said
+import uniffi.chorus.ExportSteps
 import uniffi.chorus.Import
 import uniffi.chorus.Trouble
 import uniffi.chorus.importFormats
@@ -78,7 +79,7 @@ fun ImportsScreen() {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text("What you listened to elsewhere counts here too. The same files again add nothing twice.", color = LocalColours.current.soft)
           Pick("From", formats, format) { format = it }
-          Steps(format)
+          remember(format) { importSteps(format.toUInt()) }?.let { Steps(it) }
           Fill(if (sending) "Sending…" else "Choose the files", enabled = !sending) { choose.launch(arrayOf("*/*")) }
         }
       }
@@ -96,10 +97,9 @@ fun ImportsScreen() {
 
 /** How the files come out of the other service, and the page where that begins. */
 @Composable
-private fun Steps(format: Int) {
+fun Steps(of: ExportSteps) {
   val model = LocalModel.current
   val pages = LocalUriHandler.current
-  val of = remember(format) { importSteps(format.toUInt()) } ?: return
   of.steps.forEachIndexed { i, step -> Text(if (of.steps.size == 1) step else "${i + 1}. $step", color = LocalColours.current.soft) }
   of.page?.let { page ->
     Fill("Open the page") { runCatching { pages.openUri(page) }.onFailure { model.said.value = "No browser opened for $page" } }
@@ -109,12 +109,17 @@ private fun Steps(format: Int) {
 private const val LOOK_MS = 2_000L
 
 /** The core reads files, and Android gives streams: they are written to a folder of this app for as long as it takes. */
-private suspend fun Model.importListens(context: Context, format: Int, files: List<Uri>) {
+private suspend fun Model.importListens(context: Context, format: Int, files: List<Uri>) = withFiles(context, files) {
+  core.importListens(format.toUInt(), it)
+  said.value = "The server is reading them. You can go on."
+}
+
+/** `act` on a folder with these files in it, which is gone afterwards. */
+suspend fun Model.withFiles(context: Context, files: List<Uri>, act: suspend (String) -> Unit) {
   val folder = File(context.cacheDir, "import-${System.nanoTime()}")
   try {
     withContext(Dispatchers.IO) { files.forEachIndexed { i, file -> copy(context, file, folder, i) } }
-    core.importListens(format.toUInt(), folder.path)
-    said.value = "The server is reading them. You can go on."
+    act(folder.path)
   } catch (e: IOException) {
     said.value = "The files couldn’t be read: ${e.message}"
   } finally {

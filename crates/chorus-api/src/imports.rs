@@ -58,14 +58,14 @@ fn bad_upload(e: &multer::Error) -> ApiError {
     }
 }
 
-fn spool_failed(e: &dyn std::fmt::Display) -> ApiError {
+pub(crate) fn spool_failed(e: &dyn std::fmt::Display) -> ApiError {
     warn!(error = %e, "could not spool an uploaded import file");
     ApiError::Internal
 }
 
 /// The upload as a multipart stream limited to [`MAX_UPLOAD`]. Read from the raw body (not
 /// axum's `Multipart`, which applies the router-wide 2 MB body limit).
-fn form(headers: &HeaderMap, body: Body) -> Result<multer::Multipart<'static>, ApiError> {
+pub(crate) fn form(headers: &HeaderMap, body: Body) -> Result<multer::Multipart<'static>, ApiError> {
     let content_type = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
     let boundary = multer::parse_boundary(content_type)
         .map_err(|_| ApiError::BadRequest("send the files as multipart/form-data"))?;
@@ -74,7 +74,7 @@ fn form(headers: &HeaderMap, body: Body) -> Result<multer::Multipart<'static>, A
 }
 
 /// Stream every `file` part into `dir`, as `0`, `1`… in upload order; returns the uploaded names.
-async fn spool(mut form: multer::Multipart<'static>, dir: &FsPath) -> Result<Vec<String>, ApiError> {
+pub(crate) async fn spool(mut form: multer::Multipart<'static>, dir: &FsPath) -> Result<Vec<String>, ApiError> {
     let mut files = Vec::new();
     while let Some(mut field) = form.next_field().await.map_err(|e| bad_upload(&e))? {
         if field.name() != Some("file") {

@@ -76,6 +76,20 @@ impl World {
         (status, if text.is_empty() { Value::Null } else { common::json_of(&text) })
     }
 
+    /// Send `files` as a form, each in a part named `file`.
+    pub async fn upload(&self, who: &str, uri: &str, files: &[(&str, &str)]) -> Value {
+        let part = |(name, holds): &(&str, &str)| {
+            format!("--XyZ\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\r\n{holds}\r\n")
+        };
+        let form = files.iter().map(part).collect::<String>() + "--XyZ--\r\n";
+        let mut sent = req("POST", uri, who, None);
+        sent.headers_mut().insert(header::CONTENT_TYPE, "multipart/form-data; boundary=XyZ".parse().unwrap());
+        *sent.body_mut() = axum::body::Body::from(form);
+        let (status, text) = common::call(&self.app, sent).await;
+        assert!(status.is_success(), "POST {uri}: {status} {text}");
+        common::json_of(&text)
+    }
+
     pub async fn ok(&self, who: &str, method: &str, uri: &str, body: Option<Value>) -> Value {
         let (status, answer) = self.ask(who, method, uri, body).await;
         assert!(status.is_success(), "{method} {uri}: {status} {answer}");

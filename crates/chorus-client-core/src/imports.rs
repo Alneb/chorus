@@ -126,6 +126,41 @@ pub const fn export_steps(f: ImportFormat) -> (Option<&'static str>, &'static [&
     }
 }
 
+/// Where playlists can be brought in from: what a person calls it, the page where that begins, and how it goes on.
+pub const PLAYLIST_SOURCES: &[(&str, Option<&str>, &[&str])] = &[
+    (
+        "Spotify, the quick way",
+        Some("https://exportify.net/"),
+        &["Open Exportify and sign in with Spotify.", "Press “Export All”.", "Choose the zip here as it is."],
+    ),
+    (
+        "Spotify’s own export",
+        Some("https://www.spotify.com/account/privacy/"),
+        &[
+            "Open your privacy page at Spotify and go down to “Download your data”.",
+            "Tick “Account data”. The extended history has no playlists in it.",
+            "Press “Request data”, and confirm it in the mail Spotify sends you. The download comes within days.",
+            "Choose the zip here as it is.",
+        ],
+    ),
+    (
+        "YouTube and YouTube Music",
+        Some("https://takeout.google.com/"),
+        &[
+            "Open Google Takeout, press “Deselect all” and tick “YouTube and YouTube Music”.",
+            "Press “All YouTube data included”, deselect all and tick only “playlists”.",
+            "Press “Next step”, then “Create export”. Google sends a mail when it is ready.",
+            "Choose the zip here as it is. Google names only videos: the songs’ names appear one by one.",
+        ],
+    ),
+    (
+        "Apple Music, Deezer, Tidal and others",
+        Some("https://www.tunemymusic.com/"),
+        &["Have a converter such as TuneMyMusic or Soundiiz save your playlists as CSV.", "Choose the CSV here."],
+    ),
+    ("A playlist file", None, &["Choose the .m3u8, .xspf or .jspf files."]),
+];
+
 /// One line: "spotify · done · 4 files · 12,345 stored · 210 already there".
 pub fn import_line(i: &ImportStatus) -> String {
     let state = match i.state {

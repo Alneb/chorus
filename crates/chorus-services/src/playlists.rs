@@ -24,6 +24,7 @@ use crate::discover::identify::{Identified, NotFound, names_of};
 use crate::discover::on_album::OnAlbum;
 use crate::discover::{Discover, RemoteHit};
 use crate::error::Result;
+use crate::playlist_files::bring::only_an_address;
 use crate::playlist_files::import::{ImportReport, import_dir};
 use crate::playlist_files::places::Places;
 use crate::playlist_files::sync::{SyncError, SyncReport, sync_configured};
@@ -292,7 +293,11 @@ impl Playlists<'_> {
         let wanted = wished(&row.hints);
         // One album at most: the sweep asks for many songs.
         let on = OnAlbum { disc: None, number: None, albums: 1 };
-        let hit = match with.discover.identify_on_album(self.store, &row.hints, on).await? {
+        let identified = match only_an_address(&row.hints) {
+            Some(at) => with.discover.song_at(at).await?,
+            None => with.discover.identify_on_album(self.store, &row.hints, on).await?,
+        };
+        let hit = match identified {
             Identified::Sure(hit) => hit,
             Identified::Unsure { hits, partly } => {
                 self.guess(entry, &hits, &row.hints, with).await?;

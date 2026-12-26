@@ -18,6 +18,7 @@
   import type { IconName } from "./lib/ui/icons";
   import AppsHost from "./lib/ui/AppsHost.svelte";
   import AddHost from "./lib/ui/AddHost.svelte";
+  import BringHost from "./lib/ui/BringHost.svelte";
   import AskHost from "./lib/ui/AskHost.svelte";
   import { ask } from "./lib/ui/ask.svelte";
   import { whereabouts } from "./lib/ui/devices";
@@ -235,6 +236,7 @@
 <KeySheet />
 <AskHost />
 <AddHost />
+<BringHost />
 <AppsHost />
 <Press />
 <div class="notice" role="status">{#if notices.text !== ""}<p onpointerenter={notices.stay} onpointerleave={notices.go} onfocusin={notices.stay} onfocusout={notices.go}>{notices.text}{#if notices.offer !== undefined}<button type="button" onclick={notices.accept}>{notices.offer.label}</button>{/if}</p>{/if}</div>

@@ -29,6 +29,7 @@ use tracing::{debug, info};
 
 use super::Discover;
 use super::cache::Key;
+use super::identify::{Identified, NotFound};
 use crate::error::{Result, ServiceError};
 
 /// How long a search waits for the providers (§9: results stream in until 1.5 s).
@@ -217,6 +218,20 @@ impl Discover {
                 Ok(SearchAnswer { query: text.trim().to_owned(), hits, ..found })
             }
         }
+    }
+
+    /// The song the address `link` leads to.
+    pub(crate) async fn song_at(&self, link: &str) -> Result<Identified> {
+        // An address of a service that isn't asked, or of an album: nothing to find, now or later.
+        let Some(RemoteRef::Track { .. }) = RemoteRef::from_url(link) else {
+            return Ok(Identified::NotFound(NotFound::NoName));
+        };
+        let answer = self.search(link, Kinds::TRACKS, 1, MAX_DEADLINE).await?;
+        if let Some(hit) = answer.hits.into_iter().next() {
+            return Ok(Identified::Sure(Box::new(hit)));
+        }
+        let answered = answer.providers.iter().any(|p| matches!(p.status, SearchStatus::Ok { .. }));
+        Ok(Identified::NotFound(if answered { NotFound::NoResult } else { NotFound::NoProvider }))
     }
 
     /// The whole concerts of `artist` that YouTube has, as it ranks them; none when its search is off [G-476].

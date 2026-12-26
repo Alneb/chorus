@@ -1,4 +1,4 @@
-# A tag `vX.Y.Z` is a release (the tag is the maintainer's go-ahead; adapted from Atlas's release.yml):
+# A tag `X.Y.Z` is a release (the tag is the maintainer's go-ahead; adapted from Atlas's release.yml):
 # every package is built here, then one job publishes them as the GitHub release. The server image
 # (`:X.Y.Z`, `:latest`) comes from image.yml on the same tag. By hand (workflow_dispatch) everything is
 # built and kept as the run's artifacts, and nothing is published: a dry run before tagging.
@@ -14,7 +14,7 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
 
 permissions:
@@ -37,9 +37,9 @@ jobs:
         run: |
           cargo_version=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml)
           [[ -n "$cargo_version" ]] || { echo "::error::no [workspace.package] version in Cargo.toml"; exit 1; }
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            tag=${GITHUB_REF_NAME#v}
-            [[ "$tag" == "$cargo_version" ]] || { echo "::error::tag v$tag but Cargo.toml says $cargo_version: bump [workspace.package] version first"; exit 1; }
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag=$GITHUB_REF_NAME
+            [[ "$tag" == "$cargo_version" ]] || { echo "::error::tag $tag but Cargo.toml says $cargo_version: bump [workspace.package] version first"; exit 1; }
           fi
           echo "version=$cargo_version" >> "$GITHUB_OUTPUT"
           echo "[release] version $cargo_version"
@@ -221,7 +221,7 @@ jobs:
   publish:
     needs: [version, binaries, desktop, flatpak, android, android-kotlin]
     # also when an optional build (aarch64, the APK, the Flatpak) failed: what is required is checked below
-    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.desktop.result == 'success' }}
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/') && needs.desktop.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

@@ -90,6 +90,32 @@ pub struct ImportUpload {
     pub file: Vec<String>,
 }
 
+/// The playlists found in an export of another service, to choose from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ExportFound {
+    /// What to bring them in by. It is good for an hour, or until the next export is looked at.
+    pub id: String,
+    pub playlists: Vec<ExportedPlaylist>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ExportedPlaylist {
+    pub name: String,
+    pub songs: u32,
+    /// The caller has a playlist of this name.
+    pub there: bool,
+}
+
+/// Which of the playlists found to bring in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct BringPlaylist {
+    /// Its place in [`ExportFound::playlists`], from 0.
+    pub playlist: u32,
+}
+
 /// Import the playlist files under a folder of the library as one user's playlists (admin).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

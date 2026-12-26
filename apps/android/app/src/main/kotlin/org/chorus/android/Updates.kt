@@ -46,9 +46,9 @@ class Updates(private val context: Context) {
   }
 
   private fun fetch(version: String) {
-    val sums = ask("$PUBLISHED/v$version/SHA256SUMS") { it.inputStream.reader().readText() }
+    val sums = ask("$PUBLISHED/$version/SHA256SUMS") { it.inputStream.reader().readText() }
     val sum = sumOf(sums, APK) ?: throw NotOut()
-    ask("$PUBLISHED/v$version/$APK") { install(it, sum) }
+    ask("$PUBLISHED/$version/$APK") { install(it, sum) }
   }
 
   private fun install(from: HttpURLConnection, sum: String) {

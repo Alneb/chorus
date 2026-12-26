@@ -109,6 +109,7 @@ private fun Model.newPlaylists(nav: Nav, menus: MenuHost, within: Folder?) = lis
       }
     })
   },
+  Choice(Glyph.GET, "Import playlists from Spotify, YouTube…") { nav.go(Screen.Aside(Side.BRING)) }.takeUnless { within != null },
   // The server puts it in a folder of its own.
   Choice(Glyph.GLOBE, "Follow a ListenBrainz playlist") {
     menus.ask(Question.Name("Follow a ListenBrainz playlist", "Follow", "", "Address of a public playlist") { followPlaylist(it) { id -> nav.open(Place.Playlist(id)) } })

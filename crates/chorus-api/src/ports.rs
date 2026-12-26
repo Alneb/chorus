@@ -26,6 +26,7 @@ use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
 use chorus_services::lyrics_fetch::LookupNow;
 use chorus_services::metadata::MetadataError;
+use chorus_services::playlist_files::exports::Found as Export;
 use chorus_wire::discogs::{DiscogsList, DiscogsPage};
 use chorus_wire::imports::ImportFileReport;
 
@@ -169,6 +170,8 @@ impl LyricsFetch for Unwired {
 
 /// Last.fm's request tokens live 60 minutes.
 const LASTFM_TOKEN_LIFE: Duration = Duration::from_secs(60 * 60);
+/// How long the playlists found in an export wait to be chosen.
+const EXPORT_LIFE: Duration = Duration::from_secs(3600);
 /// A Last.fm web-auth in progress: who started it, for which server, and what it starts with.
 #[derive(Debug, Clone)]
 pub(crate) struct PendingLastFm {
@@ -203,6 +206,15 @@ pub struct Ports {
     pub discs: Option<chorus_services::discs::Copier>,
     /// Last.fm web-auths started, by request token.
     lastfm_pending: Mutex<HashMap<String, PendingLastFm>>,
+    /// The export each person looked at last, until its playlists are chosen.
+    exports: Mutex<HashMap<UserId, LookedAt>>,
+}
+
+#[derive(Debug)]
+struct LookedAt {
+    id: String,
+    found: Arc<Vec<Export>>,
+    at: Instant,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -224,6 +236,7 @@ impl Ports {
             log: crate::status::LogRing::default(),
             discs: None,
             lastfm_pending: Mutex::default(),
+            exports: Mutex::default(),
         }
     }
 
@@ -298,6 +311,20 @@ impl Ports {
     /// The web-auth `user` started with `token`, unless it expired (someone else's is `None`).
     pub(crate) fn lastfm_pending(&self, user: UserId, token: &str) -> Option<PendingLastFm> {
         lock(&self.lastfm_pending).get(token).filter(|p| p.user == user && p.at.elapsed() < LASTFM_TOKEN_LIFE).cloned()
+    }
+
+    /// Keep what was found in `user`'s export, in place of their last one. By what it is asked for again.
+    pub(crate) fn keep_export(&self, user: UserId, found: Vec<Export>) -> String {
+        let id = uuid::Uuid::now_v7().to_string();
+        let mut kept = lock(&self.exports);
+        kept.retain(|_, k| k.at.elapsed() < EXPORT_LIFE);
+        kept.insert(user, LookedAt { id: id.clone(), found: Arc::new(found), at: Instant::now() });
+        id
+    }
+
+    pub(crate) fn export(&self, user: UserId, id: &str) -> Option<Arc<Vec<Export>>> {
+        let kept = lock(&self.exports);
+        kept.get(&user).filter(|k| k.id == id && k.at.elapsed() < EXPORT_LIFE).map(|k| k.found.clone())
     }
 
     pub(crate) fn lastfm_done(&self, token: &str) {

@@ -5,8 +5,10 @@
 //! entries). Formats: [`m3u8`] (ours), [`xspf`] (the `xspf` crate), [`jspf`] (ours, serde), and only read:
 //! [`csv`] (Spotify's, by Exportify) and [`nsp`] (Navidrome's rules).
 
+pub(crate) mod bring;
 mod csv;
 pub mod erase;
+pub mod exports;
 pub mod import;
 pub mod jspf;
 mod links;

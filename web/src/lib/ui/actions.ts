@@ -27,6 +27,7 @@ import { FIRST } from "../smart";
 import { href, router, type Route } from "../router.svelte";
 import { adding } from "./adding.svelte";
 import { ask } from "./ask.svelte";
+import { bringing } from "./bringing.svelte";
 import { downloadCatalogue } from "./catalogue";
 import { menu, type About, type Item, type Place } from "./menu.svelte";
 import { askCopy, askErase, askFollow, askLikeAll, askName, chooseFolder, chooseUndo } from "./playlistActs";
@@ -64,6 +65,7 @@ export function choosePlaylistKind(e: MouseEvent): void {
 export const NEW_LISTS: Item[] = [
   { label: "New playlist…", icon: "list", act: (): void => { notices.attempt(newPlaylist()); } },
   { label: "New smart playlist…", icon: "settings", act: (): void => { notices.attempt(newSmartPlaylist()); } },
+  { label: "Import playlists…", note: "From Spotify, YouTube and others", icon: "get", act: (): void => { bringing.open = true; } },
   { label: "Follow a ListenBrainz playlist…", icon: "link", act: (): void => { notices.attempt(askFollow()); } },
 ];
 

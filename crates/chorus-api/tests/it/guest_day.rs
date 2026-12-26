@@ -170,3 +170,50 @@ async fn a_name_leads_to_nothing_of_another_library() {
     let (_, text) = t.ask(&t.anns, "POST", "/api/playlists/preview", Some(named("wex"))).await;
     assert_eq!(json_of(&text)["songs"], 1, "Ann has it, or this shows nothing: {text}");
 }
+
+/// A guest chooses playlists out of an export: they are theirs, and what they name streams, a bare video too.
+#[tokio::test]
+async fn a_guest_brings_playlists_from_an_export() {
+    let w = world().await;
+    let lists = r#"{"playlists":[
+        {"name":"Night bus","items":[{"track":{"trackName":"Karma Police","artistName":"Radiohead","albumName":"OK Computer","trackUri":null},"addedDate":"2021-03-04"},
+            {"track":{"trackName":"Ghost Hardware","artistName":"Burial","albumName":"Untrue","trackUri":null},"addedDate":"2021-03-05"}]},
+        {"name":"Not this one","items":[{"track":{"trackName":"Archangel","artistName":"Burial","albumName":"Untrue","trackUri":null},"addedDate":"2021-03-04"}]}]}"#;
+    let videos = "Video ID,Added\n1lyu1KKwC74,2021-03-04T05:06:07+00:00\n";
+    let files = [("Playlist1.json", lists), ("Clips-videos.csv", videos), ("notes.txt", "nothing")];
+    let found = w.upload(&w.guest, "/api/playlists/exports", &files).await;
+    let names: Vec<_> =
+        found["playlists"].as_array().unwrap().iter().map(|p| (id(&p["name"]), p["songs"].clone())).collect();
+    assert_eq!(names, [("Night bus", json!(2)), ("Not this one", json!(1)), ("Clips", json!(1))]);
+    assert_eq!(w.ok(&w.guest, "GET", "/api/playlists", None).await["playlists"], json!([]), "nothing came yet");
+
+    let bring = format!("/api/playlists/exports/{}", id(&found["id"]));
+    let night = w.ok(&w.guest, "POST", &bring, Some(json!({"playlist": 0}))).await;
+    let clips = w.ok(&w.guest, "POST", &bring, Some(json!({"playlist": 2}))).await;
+    assert_eq!(
+        (&night["name"], &night["entries"], &night["owner"]),
+        (&json!("Night bus"), &json!(2), &json!("friend"))
+    );
+    assert_eq!(w.ask(&w.owner, "POST", &bring, Some(json!({"playlist": 1}))).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(w.ask(&w.guest, "POST", &bring, Some(json!({"playlist": 9}))).await.0, StatusCode::NOT_FOUND);
+
+    for (list, songs) in [(&night, vec!["Karma Police", "Ghost Hardware"]), (&clips, vec!["Karma Police"])] {
+        let at = format!("/api/playlists/{}", id(&list["id"]));
+        for (i, title) in songs.iter().enumerate() {
+            let entry = w.ok(&w.guest, "GET", &at, None).await["entries"][i].clone();
+            if entry["track"].is_null() {
+                let find = json!({"entry": entry["id"]});
+                let found = w.ok(&w.guest, "POST", &format!("{at}/entries/find"), Some(find)).await;
+                assert_eq!(found["outcome"], "found", "{title}: {found}");
+            }
+            let entry = w.ok(&w.guest, "GET", &at, None).await["entries"][i].clone();
+            assert_eq!(
+                (&entry["track"]["title"], &entry["track"]["streamed"]),
+                (&json!(title), &json!("ytmusic")),
+                "{entry}"
+            );
+        }
+    }
+    let again = w.upload(&w.guest, "/api/playlists/exports", &files[..1]).await;
+    assert_eq!((&again["playlists"][0]["there"], &again["playlists"][1]["there"]), (&json!(true), &json!(false)));
+}
