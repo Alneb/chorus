@@ -2,7 +2,8 @@ package org.chorus.android
 
 import org.chorus.android.ui.Room
 import org.chorus.android.ui.Sight
-import org.chorus.android.ui.areaMiddles
+import org.chorus.android.ui.areaPlaces
+import org.chorus.android.ui.land
 import org.chorus.android.ui.mapSizes
 import org.chorus.android.ui.mapYears
 import org.chorus.android.ui.moveIn
@@ -20,7 +21,7 @@ import uniffi.chorus.MapYear
 
 class MapTest {
   private fun spot(name: String, x: Float, radius: Float, vararg years: Pair<Int, Int>, area: UInt? = 0u) =
-    MapSpot(name, name, x, 0f, radius, area, years.map { MapYear(it.first, it.second.toUInt()) }, null, "musicbrainz:$name", if (area == null) "near A" else "")
+    MapSpot(name, name, x, 0f, radius, area, years.map { MapYear(it.first, it.second.toUInt()) }, null, "musicbrainz:$name", if (area == null) "near A" else "", null)
 
   private val all = listOf(spot("A", -10f, 1.35f, 2020 to 90, 2022 to 10), spot("B", 10f, 0.6f, 2021 to 9), spot("C", 12f, 0.4f, area = null))
 
@@ -48,15 +49,18 @@ class MapTest {
     assertNull(underFinger(all, mapSizes(all, null), 0f, 0f, 1f))
   }
 
-  @Test fun noNameLiesOnAnother() {
-    val rooms = listOf(Room(0f, 0f, 50f, 10f), Room(40f, 5f, 90f, 15f), null, Room(60f, 0f, 90f, 10f))
-    assertEquals(mapOf(0 to 0f, 3 to 0f), readable(rooms))
-    assertEquals("an area's name goes down to where there is room", mapOf(0 to 0f, 1 to 10f, 3 to 0f), readable(rooms, 2))
+  @Test fun noNameLiesOnAnotherNorOnACircle() {
+    val (first, beside, lower) = Triple(Room(0f, 0f, 50f, 10f), Room(40f, 5f, 90f, 15f), Room(40f, 15f, 90f, 25f))
+    assertEquals(mapOf(0 to first), readable(listOf(listOf(first), listOf(beside), emptyList())))
+    assertEquals("it takes its second place", mapOf(0 to first, 1 to lower), readable(listOf(listOf(first), listOf(beside, lower))))
+    assertEquals(mapOf(1 to lower), readable(listOf(listOf(first), listOf(lower)), listOf(Room(10f, 2f, 14f, 6f))))
   }
 
-  @Test fun anAreasNameStandsAmongItsArtistsAndNoNameIsCutOff() {
-    val many = listOf(0f, 1f, 2f, 90f).map { spot("$it", it, 1f) } + spot("Alone", 5f, 1f, area = 1u)
-    assertEquals(mapOf(0 to (2f to 0f)), areaMiddles(many, 2))
+  @Test fun anAreaIsOneLandWithItsNameInTheMiddleAndNoNameIsCutOff() {
+    val many = listOf(0f, 1f, 2f, 90f).map { spot("$it", it, 1f) }
+    assertEquals(Triple(2f, 0f, null), areaPlaces(many)[0])
+    assertTrue("an artist or two need no name", areaPlaces(many.take(2)).isEmpty())
+    assertEquals("the one far away is joined to nobody else", listOf("90.0"), land(many).filter { it.second.name == "90.0" }.map { it.first.name })
     assertEquals(listOf(30f, 50f, 70f), listOf(5f, 50f, 99f).map { moveIn(it, 30f, 100f) })
     assertEquals("a name wider than the map", 50f, moveIn(5f, 80f, 100f))
   }

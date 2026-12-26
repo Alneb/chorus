@@ -211,15 +211,21 @@ private fun Word(status: Status, atGate: Boolean, gate: () -> Unit) {
 @Composable
 private fun Pages(nav: Nav) {
   val states = rememberSaveableStateHolder()
+  // One that was closed begins at its top when it is opened again.
+  var open by remember { mutableStateOf(nav.pages) }
+  LaunchedEffect(nav.pages) {
+    (open - nav.pages).forEach(states::removeState)
+    open = nav.pages
+  }
   AnimatedContent(
     targetState = nav.tab to nav.stack,
     transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(90)) },
-    contentKey = { (tab, stack) -> "$tab ${stack.size} ${stack.last()}" },
+    contentKey = { (tab, stack) -> pageName(tab, stack.size, stack.last()) },
     label = "page",
   ) { (tab, stack) ->
     val here = stack.last()
     // Each page keeps its place in its list while others are open over it.
-    states.SaveableStateProvider("$tab ${stack.size} $here") {
+    states.SaveableStateProvider(pageName(tab, stack.size, here)) {
       when (here) {
         Screen.Home -> HomeScreen()
         Screen.Library -> LibraryScreen()

@@ -180,7 +180,7 @@
       </svg>
       <div class="zoom">
         <button type="button" class="round" aria-label="Nearer" title="Nearer" onclick={() => { nearer(1.5); }}><Icon name="plus" size={18} /></button>
-        <button type="button" class="round" aria-label="Farther" title="Farther" onclick={() => { nearer(1 / 1.5); }}><Icon name="minus" size={18} /></button>
+        <button type="button" class="round" aria-label="Farther" title="Farther" onclick={() => { nearer(1 / 1.5); }}><Icon name="less" size={18} /></button>
         {#if moved !== undefined}<button type="button" class="round" aria-label="Whole map" title="Whole map" onclick={() => { moved = undefined; }}><Icon name="full" size={18} /></button>{/if}
       </div>
       {#if it !== undefined}

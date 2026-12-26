@@ -527,7 +527,7 @@ mod tests {
         let (user, client) = scrobbler(&mut tx).await;
         for n in 0..900_i64 {
             // The last songs were only heard long ago.
-            let i = usize::try_from(n * 7 % if n < 100 { 14 } else { 11 }).unwrap();
+            let i = usize::try_from(n * 3 % if n < 100 { 14 } else { 11 }).unwrap();
             let l = NewListen {
                 user,
                 at: UnixMs(1_700_000_000_000 + n * 60_000),

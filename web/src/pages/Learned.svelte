@@ -9,17 +9,17 @@
   import { href } from "../lib/router.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
+  import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
   import To from "../lib/ui/To.svelte";
   type Taste = Schemas["TasteDto"];
   type Hidden = Schemas["HiddenDto"];
 
-  const SAYS = [[-1, "Less"], [0, "By my plays"], [1, "More"]] as const;
   /** Rows shown before "Show all". */
   const FEW = 12;
 
   let taste: Taste | undefined = $state.raw();
-  let every = $state(false);
+  let every: readonly string[] = $state([]);
   const read = async (): Promise<void> => { taste = must(await api.GET("/api/taste")); };
 
   const more = $derived((taste?.artists ?? []).filter((a) => a.say > 0 || (a.say === 0 && a.lean > 0)));
@@ -52,30 +52,46 @@
   }
 
   const plays = (heard: number, skipped: number): string =>
-    [heard > 0 ? `${String(heard)} heard` : "", skipped > 0 ? `${String(skipped)} skipped` : ""].filter((x) => x !== "").join(", ") || "Set by you";
+    [heard > 0 ? `${heard.toLocaleString()} heard` : "", skipped > 0 ? `${skipped.toLocaleString()} skipped` : ""].filter((x) => x !== "").join(" · ");
+  const asked = (say: number): string => (say > 0 ? "You asked for more" : say < 0 ? "You asked for less" : "");
 </script>
 
 {#snippet choice(say: number, name: string, set: (to: number) => void)}
-  <div class="segments" role="group" aria-label="How much of {name}">
-    {#each SAYS as [value, label] (value)}<button type="button" aria-pressed={say === value} onclick={() => { set(value); }}>{label}</button>{/each}
-  </div>
+  <span class="say" role="group" aria-label="How much of {name}">
+    <button type="button" class="round" aria-pressed={say < 0} aria-label="Less of {name}" title={say < 0 ? "Go by my plays again" : "Less"} onclick={() => { set(say < 0 ? 0 : -1); }}><Icon name="less" size={20} /></button>
+    <button type="button" class="round" aria-pressed={say > 0} aria-label="More of {name}" title={say > 0 ? "Go by my plays again" : "More"} onclick={() => { set(say > 0 ? 0 : 1); }}><Icon name="plus" size={20} /></button>
+  </span>
 {/snippet}
 
-{#snippet artists(title: string, list: Taste["artists"])}
+{#snippet told(say: number, heard: number, skipped: number, a?: Taste["artists"][number])}
+  {#if heard + skipped > 0}<span class="bar" aria-hidden="true"><i style:width="{(heard / (heard + skipped)) * 100}%"></i></span>{/if}
+  <small>
+    {#if heard + skipped === 0}{asked(say)}
+    {:else if a !== undefined}
+      {#if heard > 0}<a href={href({ page: "history", find: `"${a.name.replaceAll('"', "")}"` })} title="See these plays">{plays(heard, skipped)}</a>{:else}{plays(heard, skipped)}{/if}
+      · <button type="button" class="forget" aria-label="Forget what was heard of {a.name}" title="What was heard so far no longer counts" onclick={() => { notices.attempt(forget(a.id, a.name)); }}>Forget</button>
+    {:else}{plays(heard, skipped)}{/if}
+  </small>
+{/snippet}
+
+{#snippet artists(title: string, about: string, list: Taste["artists"])}
   {#if list.length > 0}
     <section>
-      <h2>{title}</h2>
+      <h2>{title} <small>{list.length}</small></h2>
+      <p>{about}</p>
       <ul>
-        {#each every ? list : list.slice(0, FEW) as a (a.id)}
+        {#each every.includes(title) ? list : list.slice(0, FEW) as a (a.id)}
           <li>
-            <Cover url={a.picture_url} name={a.name} size={40} round />
-            <span class="names"><To to={{ page: "artist", id: a.id }} cut>{a.name}</To><small>{#if a.heard > 0}<a href={href({ page: "history", find: `"${a.name.replaceAll('"', "")}"` })} title="See these plays">{plays(a.heard, a.skipped)}</a>{:else}{plays(a.heard, a.skipped)}{/if}</small></span>
+            <Cover url={a.picture_url} name={a.name} size={56} round />
+            <span class="names">
+              <To to={{ page: "artist", id: a.id }} cut>{a.name}</To>
+              {@render told(a.say, a.heard, a.skipped, a)}
+            </span>
             {@render choice(a.say, a.name, (to) => { notices.attempt(sayArtist(a.id, to)); })}
-            <button type="button" class="quiet small" title="What was heard so far no longer counts" onclick={() => { notices.attempt(forget(a.id, a.name)); }}>Forget</button>
           </li>
         {/each}
       </ul>
-      {#if !every && list.length > FEW}<button type="button" class="quiet" onclick={() => { every = true; }}>Show all {list.length}</button>{/if}
+      {#if !every.includes(title) && list.length > FEW}<button type="button" class="quiet all" onclick={() => { every = [...every, title]; }}>Show all {list.length}</button>{/if}
     </section>
   {/if}
 {/snippet}
@@ -84,31 +100,33 @@
 <Load waiting="Loading…" on={changes.history} load={read}>
   {#if taste !== undefined}
     <div class="page">
-      <p class="about">What you hear to the end brings more of the same. Nothing is hidden unless you say so.</p>
+      <p class="about">What you hear to the end brings more of the same, what you skip brings less. Press + or − to decide it yourself.</p>
+      {@render artists("More of these", "Suggestions and radios lean towards them.", more)}
+      {@render artists("Less of these", "They still come up, only less often.", less)}
+      {#if taste.genres.length > 0}
+        <section>
+          <h2>Genres <small>{taste.genres.length}</small></h2>
+          <p>In the radio that plays now, and those you set.</p>
+          <ul>
+            {#each taste.genres as g (g.name)}
+              <li class="plain">
+                <span class="names"><b class="cut">{g.name}</b>{@render told(g.say, g.heard, g.skipped)}</span>
+                {@render choice(g.say, g.name, (to) => { notices.attempt(sayGenre(g.name, to)); })}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
       {#if taste.hidden.length > 0}
         <section>
-          <h2>Never played unasked</h2>
+          <h2>Never played unasked <small>{taste.hidden.length}</small></h2>
+          <p>You hid these. They play only when you pick them.</p>
           <ul>
             {#each taste.hidden as h (`${h.kind}:${h.id}`)}
               <li class="plain">
                 {#if h.kind === "artist"}<span class="names"><To to={{ page: "artist", id: h.id }} cut>{h.name}</To><small>Artist</small></span>
                 {:else}<span class="names"><To to={{ page: "song", id: h.id }} cut>{h.title}</To><small class="cut">{h.artist}</small></span>{/if}
                 <button type="button" class="quiet small" onclick={() => { notices.attempt(bringBack(h)); }}>Bring back</button>
-              </li>
-            {/each}
-          </ul>
-        </section>
-      {/if}
-      {@render artists("More of these", more)}
-      {@render artists("Less of these", less)}
-      {#if taste.genres.length > 0}
-        <section>
-          <h2>Genres</h2>
-          <ul>
-            {#each taste.genres as g (g.name)}
-              <li class="plain">
-                <span class="names"><b class="cut">{g.name}</b><small>{g.say === 0 ? `${plays(g.heard, g.skipped)} in this radio` : "Set by you"}</small></span>
-                {@render choice(g.say, g.name, (to) => { notices.attempt(sayGenre(g.name, to)); })}
               </li>
             {/each}
           </ul>
@@ -124,7 +142,7 @@
 <style>
   .page {
     display: grid;
-    gap: 26px;
+    gap: 34px;
     padding: 4px var(--side) 28px;
   }
   .about {
@@ -132,39 +150,80 @@
     margin: 0;
     color: var(--ink-soft);
   }
-  h2 {
-    margin-bottom: 6px;
+  h2,
+  section > p {
+    margin: 0;
+  }
+  h2 small,
+  section > p,
+  small {
+    color: var(--ink-soft);
+  }
+  h2 small {
+    font-weight: 400;
+  }
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+    gap: 10px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
   }
   li {
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) auto auto;
-    gap: 8px 14px;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    gap: 14px;
     align-items: center;
-    min-height: 60px;
-    border-bottom: 1px solid var(--line);
+    padding: 12px 12px 12px 14px;
+    border-radius: 14px;
+    background: var(--hover);
   }
   .plain {
     grid-template-columns: minmax(0, 1fr) auto;
   }
   .names {
     display: grid;
+    gap: 3px;
     min-width: 0;
   }
   .names > :first-child {
     font-weight: 600;
   }
-  small {
-    color: var(--ink-soft);
+  /* How much of it was heard, the rest skipped. */
+  .bar {
+    width: min(100%, 170px);
+    height: 4px;
+    margin: 3px 0 1px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: color-mix(in oklab, var(--ink) 22%, transparent);
   }
-  @media (max-width: 720px) {
-    /* The choice under the name, over the whole width. */
-    li:not(.plain) {
-      grid-template-columns: 40px minmax(0, 1fr) auto;
-      padding-block: 8px;
-    }
-    li:has(.segments) .segments {
-      grid-column: 1 / -1;
-      grid-row: 2;
-    }
+  .bar i {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+  }
+  .forget {
+    color: inherit;
+    font: inherit;
+  }
+  .forget:hover {
+    text-decoration: underline;
+    color: var(--ink);
+  }
+  .say {
+    display: flex;
+    gap: 6px;
+  }
+  .say .round {
+    background: var(--panel);
+  }
+  .say [aria-pressed="true"] {
+    background: var(--fill);
+    color: var(--on-fill);
+  }
+  .all {
+    margin-top: 12px;
   }
 </style>
