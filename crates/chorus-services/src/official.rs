@@ -112,7 +112,16 @@ async fn replace(store: &Store, with: Finder<'_>, due: Due) -> Result<Looked> {
         return Ok(Looked::Nothing);
     }
     let names = names_of(store, &due.hints).await?;
-    let Some(official) = with.discover.official_row(&due.hints, &names).await? else { return Ok(Looked::NoProvider) };
+    let Some(mut official) = with.discover.official_row(&due.hints, &names).await? else {
+        return Ok(Looked::NoProvider);
+    };
+    if official.hit.is_none() && due.other.is_some() {
+        // The length kept for the song is that of something else. The same search, so nobody is asked twice.
+        let hints = EntryHints { duration_ms: None, ..due.hints.clone() };
+        if let Some(any_length) = with.discover.official_row(&hints, &names).await? {
+            official.hit = any_length.hit;
+        }
+    }
     if let Some(hit) = &official.hit
         && put_in_place(store, with, &due, hit).await?
     {

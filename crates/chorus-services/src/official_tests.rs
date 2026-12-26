@@ -164,6 +164,15 @@ async fn a_wrong_copy_is_replaced_and_the_song_keeps_all() {
     assert_eq!(w.pass(&providers(&[SONG])).await.tried, 0);
 }
 
+/// The mashup's length says nothing about the song it isn't.
+#[tokio::test]
+async fn a_mashup_of_another_length_is_replaced_too() {
+    let w = world().await;
+    let song = w.mashup_plays(LinkMethod::Provider).await;
+    assert_eq!(w.pass(&providers(&[("4IJI6soiQhI", "Night Forest", "Kite", 230)])).await.found, 1);
+    assert_eq!(w.plays().await, (song, vec![OWN.to_owned()]));
+}
+
 /// The stream is here already as a song of its own: the two become one.
 #[tokio::test]
 async fn an_own_stream_that_is_here_as_another_song_takes_all_over() {
