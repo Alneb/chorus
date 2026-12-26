@@ -482,11 +482,12 @@ impl Fetcher {
             Some(PlaySource::File(_)) => return Err(Trouble::Final("it is here already")),
             None => return Err(Trouble::Final("nothing plays this song any more")),
         };
-        self.from_any(first, song, &track, &folder, settings, next.format.unwrap_or(settings.download_format)).await
+        self.get_somewhere(first, song, &track, &folder, settings, next.format.unwrap_or(settings.download_format))
+            .await
     }
 
     /// The song's audio from `first`, else from whoever else has it.
-    async fn from_any(
+    async fn get_somewhere(
         &self,
         first: StreamRef,
         song: Id<Recording>,
@@ -495,7 +496,7 @@ impl Fetcher {
         settings: &ServerSettings,
         format: DownloadFormat,
     ) -> Result<Ready, Trouble> {
-        let mut why = match self.from_stream(first.clone(), track, folder, settings, format).await {
+        let mut why = match self.get_at(first.clone(), track, folder, settings, format).await {
             Ok(ready) => return Ok(ready),
             Err(e) => e,
         };
@@ -505,7 +506,7 @@ impl Fetcher {
             if tried.contains(&stream) {
                 continue;
             }
-            match self.from_stream(stream.clone(), track, folder, settings, format).await {
+            match self.get_at(stream.clone(), track, folder, settings, format).await {
                 Ok(ready) => return Ok(ready),
                 Err(e) => why = why.or(e),
             }
@@ -513,7 +514,7 @@ impl Fetcher {
         }
         if let Some(stream) = self.found_elsewhere(track, &tried).await {
             info!(stage = "download", song = song.raw(), %stream, "another service has the song");
-            match self.from_stream(stream, track, folder, settings, format).await {
+            match self.get_at(stream, track, folder, settings, format).await {
                 Ok(ready) => return Ok(ready),
                 Err(e) => why = why.or(e),
             }
@@ -522,7 +523,7 @@ impl Fetcher {
     }
 
     /// The song's audio from this stream, made and ready to be filed.
-    async fn from_stream(
+    async fn get_at(
         &self,
         stream: StreamRef,
         track: &TrackRow,
