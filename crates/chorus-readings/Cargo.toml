@@ -1,0 +1,16 @@
+[package]
+name = "chorus-readings"
+description = "Japanese in Latin letters by its grammar, with a dictionary: for the server alone"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+chorus-search.workspace = true
+# Already in the server for its archives.
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+unicode-normalization.workspace = true
+
+[lints]
+workspace = true

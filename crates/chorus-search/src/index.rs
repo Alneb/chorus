@@ -16,7 +16,7 @@
 use std::collections::HashMap;
 
 use crate::model::{Field, Signals, Weights};
-use crate::romanise::romanise;
+use crate::romanise::Romanise;
 use crate::text::tokens;
 use crate::typing::{allowed, mistakes};
 
@@ -182,7 +182,7 @@ fn postings(occ_off: &[u32], occ: &[Occ], words: usize) -> (Vec<u32>, Vec<u32>) 
 impl Index {
     /// Build the index. Documents keep their given order as the final tie-break, so callers pass
     /// them in a stable order (by id).
-    pub fn build(docs: &[Doc], weights: Weights) -> Self {
+    pub fn build(docs: &[Doc], weights: Weights, romanise: Romanise) -> Self {
         // Intern words with provisional ids, then renumber them in sorted order.
         let mut interned: HashMap<String, u32> = HashMap::new();
         let mut words: Vec<String> = Vec::new();
