@@ -10,6 +10,7 @@
 //! Pairing polls with [`wait_for`], which honours `interval` and `slow_down` the same way.
 
 use crate::gate::Gate;
+pub use crate::sign_in_here::LoginPage;
 use std::future::Future;
 use std::net::IpAddr;
 use std::time::Duration;
@@ -548,7 +549,7 @@ pub struct Offers {
 #[derive(Debug, Clone)]
 pub enum Way {
     /// As whoever just signed in at the login page in front of the server; where that isn't enough, as [`Self::Pair`].
-    Here,
+    Here(LoginPage),
     /// A code approved at `<server>/pair` by someone signed in.
     Pair,
     /// A code entered at the identity provider.
@@ -683,10 +684,10 @@ pub async fn log_in_with(
         complete,
         expires_in: Duration::from_secs(code.expires_in),
     };
-    let paired = async |here: bool| {
+    let paired = async |here: Option<LoginPage>| {
         let code = server.pair_start(device_name, kind, admin).await?;
-        if let (true, Some(gate)) = (here, &server.gate) {
-            match crate::sign_in_here::approve(&server.base, gate, &code.user_code).await {
+        if let (Some(page), Some(gate)) = (here, &server.gate) {
+            match crate::sign_in_here::approve(&server.base, gate, &page, &code.user_code).await {
                 // Decided already: no reason to wait before asking.
                 Ok(()) => {
                     return wait_for(Duration::ZERO, TRY_AGAIN * TRIES, || server.pair_poll(&code.device_code)).await;
@@ -712,15 +713,15 @@ pub async fn log_in_with(
             });
             match asked.await {
                 // An older server names every IdP, also one without a device flow: its own page asks that IdP.
-                Err(LoginError::Unsupported(_)) => paired(false).await?,
+                Err(LoginError::Unsupported(_)) => paired(None).await?,
                 tokens => {
                     let tokens = tokens?;
                     insist(LoginError::never_arrived, || server.idp_exchange(&tokens, device_name, kind, admin)).await?
                 }
             }
         }
-        Way::Pair => paired(false).await?,
-        Way::Here => paired(true).await?,
+        Way::Pair => paired(None).await?,
+        Way::Here(page) => paired(Some(page)).await?,
     };
     let user = insist(LoginError::passes, || server.whoami(&issued.api_key)).await?;
     let device = issued.device_name.clone();

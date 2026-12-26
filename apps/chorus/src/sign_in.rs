@@ -6,13 +6,14 @@ use std::sync::Arc;
 
 use chorus_client_core::credentials;
 use chorus_client_core::gate::Gate;
-use chorus_client_core::login::{self, LoginError, Offers, Prompt, Server, Way};
+use chorus_client_core::login::{self, LoginError, LoginPage, Offers, Prompt, Server, Way};
 use chorus_client_core::session::Account;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
 
 use crate::Shared;
+use crate::gate::AtGate;
 
 /// The first stored login, if any. The app keeps one; a second sign-in replaces it.
 pub fn stored(path: &Path) -> anyhow::Result<Option<Account>> {
@@ -105,14 +106,15 @@ pub enum Chosen {
     },
 }
 
-impl From<Chosen> for Way {
-    fn from(c: Chosen) -> Self {
-        match c {
-            Chosen::Here => Self::Here,
-            Chosen::Pair => Self::Pair,
-            Chosen::Idp => Self::Idp,
-            Chosen::Password { user, password } => Self::Password { user, password },
-            Chosen::Key { key } => Self::Key(key),
+impl Chosen {
+    /// `page`: what the login page in front of the server gave.
+    fn way(self, page: LoginPage) -> Way {
+        match self {
+            Self::Here => Way::Here(page),
+            Self::Pair => Way::Pair,
+            Self::Idp => Way::Idp,
+            Self::Password { user, password } => Way::Password { user, password },
+            Self::Key { key } => Way::Key(key),
         }
     }
 }
@@ -125,10 +127,12 @@ pub async fn log_in(
     name: Option<String>,
     admin: bool,
     prompts: Channel<Shown>,
+    at: State<'_, AtGate>,
     shared: State<'_, Arc<Shared>>,
 ) -> Result<(), String> {
     let gate = Gate::typed(gate.as_deref()).map_err(|e| e.to_string())?;
     let name = name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).unwrap_or_else(device_name);
+    let way = way.way(at.page().await);
     let path = shared.credentials();
     let fresh = path.with_extension("new.json");
     let _ = std::fs::remove_file(&fresh);
@@ -144,7 +148,7 @@ pub async fn log_in(
     // Into a file of its own, so a login that fails or is cancelled leaves the old one in place.
     let task = tokio::spawn({
         let fresh = fresh.clone();
-        async move { login::log_in_with(&fresh, &login::address(&server), gate, way.into(), &name, admin, show).await }
+        async move { login::log_in_with(&fresh, &login::address(&server), gate, way, &name, admin, show).await }
     });
     *shared.signing.lock().map_err(|e| e.to_string())? = Some(task.abort_handle());
     let done = match task.await {

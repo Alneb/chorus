@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -153,6 +154,9 @@ fun SignIn() {
       override fun show(code: Code) {
         approve = code
       }
+
+      // Kept there by the login page, in the app's own login too (AutheliaLogin.kt).
+      override fun cookies(url: String): String? = CookieManager.getInstance().getCookie(url)
     }
     scope.launch {
       try {
@@ -194,7 +198,7 @@ fun SignIn() {
   // Signed in at the login page here, and not in the phone's own browser: the server's page opens here too.
   if (waits != null && pass != null && kind == Kind.BROWSER) {
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-      WebPage("Let this phone in", "If the page asks for a code, it is ${waits.code}.", waits.complete ?: waits.page, { model.core.logInCancel() })
+      WebPage("Let this phone in", "Sign in if it asks, then press Approve. The page shows ${waits.code}.", waits.complete ?: waits.page, { model.core.logInCancel() })
     }
     return
   }
@@ -310,7 +314,7 @@ private fun ColumnScope.Approve(code: Code, inBrowser: Boolean, cancel: () -> Un
   }
   Back(if (inBrowser) "Go on in the browser" else "Enter this code", true, cancel)
   Text(
-    if (inBrowser) "Sign in there as usual and let this phone in. If it asks for a code, it is this one:"
+    if (inBrowser) "Sign in there if it asks, then press Approve. There is nothing to type: the page shows this code."
     else "On a phone or computer where you are signed in, open ${code.page}",
     color = colours.soft,
   )

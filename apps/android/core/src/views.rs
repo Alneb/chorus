@@ -787,6 +787,9 @@ pub struct Code {
 #[uniffi::export(with_foreign)]
 pub trait Prompt: Send + Sync {
     fn show(&self, code: Code);
+    /// The `Cookie` header this app's own browser would send to `url`, if it holds anything for it. Only the login
+    /// page's addresses are asked about.
+    fn cookies(&self, url: String) -> Option<String>;
 }
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use chorus_client_core::credentials;
 use chorus_client_core::gate::Gate;
-use chorus_client_core::login::{LogInError, LoginError, Offers, Prompt, Server, Way, log_in_with};
+use chorus_client_core::login::{LogInError, LoginError, LoginPage, Offers, Prompt, Server, Way, log_in_with};
 use serde_json::{Value, json};
 
 use crate::support;
@@ -229,7 +229,8 @@ async fn a_sign_in_at_the_login_page_in_front_is_enough() {
                 _ => pairing(base, path, yes.load(Ordering::Relaxed)),
             }
         });
-        let (user, shown) = signed_in(&url, Some(Gate::parse("Cookie: gate=g1").unwrap()), Way::Here).await;
+        let (user, shown) =
+            signed_in(&url, Some(Gate::parse("Cookie: gate=g1").unwrap()), Way::Here(LoginPage::default())).await;
         assert_eq!(user, "ben");
         assert_eq!(shown.len(), usize::from(asks_more), "asked only where the login asks more");
         assert_eq!(ended.load(Ordering::Relaxed), !asks_more, "the browser session is ended");
