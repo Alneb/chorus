@@ -255,6 +255,7 @@ private fun Pages(nav: Nav) {
           Side.GATE -> GateScreen()
           Side.MORE -> MoreSettingsScreen()
           Side.CORRECT -> CorrectScreen(here.id)
+          Side.SERVER -> ServerScreen()
         }
       }
     }

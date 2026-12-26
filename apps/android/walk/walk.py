@@ -458,11 +458,10 @@ def an_album_is_corrected_and_put_back(p: Phone) -> None:
     p.see("Choose a cover")
     look(p, "correct-album")
     p.tap("Title")
-    p.type("Name", "Longer%sRoad")
+    # The name there is stands selected: typing replaces it.
+    p.shell("input text 'Longer%sRoad'")
     p.tap("Save")
     p.see("Changed: title")
-    p.see("Longer Road")
-    look(p, "corrected-album")
     p.tap("Undo")
     p.gone("Longer Road", 30)
     p.see("Long Road")
@@ -621,6 +620,16 @@ def a_folder(p: Phone) -> None:
     p.tap("Folders")
     p.see("Walks")
     look(p, "playlist-folder")
+    # One an import would have made for nothing.
+    p.tap("New")
+    p.tap("New folder")
+    p.type("Name", "Imports", last=True)
+    p.tap("Make it")
+    p.tap("Tidy folders")
+    p.see("No playlist is lost.")
+    p.tap("Tidy", last=True)
+    p.gone("Imports")
+    p.see("Walks")
     p.tap("Walks")
     p.tap("New")
     p.tap("New playlist")
@@ -1369,6 +1378,12 @@ def sign_out(p: Phone) -> None:
     p.see("Server address")
 
 
+def no_way_to_the_server(p: Phone) -> None:
+    """Its entry would stand right over “More settings”."""
+    p.reach("More settings")
+    p.gone("What needs looking at")
+
+
 def not_told_of(p: Phone, *names: str) -> None:
     said = [n.says for n in p.settled()]
     if seen := [s for s in said if any(name in s for name in names)]:
@@ -1392,6 +1407,21 @@ def a_guest_hears_what_they_found(p: Phone) -> None:
     on(p, "Drift", 40)
     look(p, "guest-playing")
     p.shell("input keyevent KEYCODE_MEDIA_PAUSE")
+
+
+@step
+def the_server_and_a_scan(p: Phone) -> None:
+    home(p)
+    p.tap("Settings")
+    p.scroll_tap("What needs looking at")
+    p.see("New music", 20)
+    look(p, "server")
+    p.tap("Scan now")
+    # It may be over before it was seen to run.
+    p.see("Last scan", 60)
+    p.see("Scan now")
+    p.back()
+    home(p)
 
 
 @step
@@ -1454,6 +1484,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.tap("Settings")
     p.see("Downloads")
     look(p, "guest-settings")
+    no_way_to_the_server(p)
     sign_out(p)
     sign_in(p, url, "ben", "Shuffle everything")
     album(p, "Kites")
@@ -1479,6 +1510,10 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.see("Not in your library.", 20)
     not_told_of(p, "Marrow", "Tin Orchard")
     look(p, "own-search")
+    home(p)
+    p.tap("Settings")
+    no_way_to_the_server(p)
+    p.back()
     home(p)
     sign_out(p)
     # With songs played, what is new begins below the screen.

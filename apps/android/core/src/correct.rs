@@ -30,7 +30,7 @@ const LARGEST: usize = 20 * 1024 * 1024;
 
 /// What can be corrected of a song, an album or an artist.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum Part {
+pub enum CorrectPart {
     Title,
     /// Who an album is by.
     By,
@@ -52,7 +52,7 @@ pub struct OneOf {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ToCorrect {
-    pub part: Part,
+    pub part: CorrectPart,
     pub label: String,
     pub now: String,
     /// How it is written; empty where that is plain.
@@ -165,7 +165,12 @@ impl Chorus {
     }
 
     /// Give a part of it another value; empty: none by hand. Answers what [`Self::take_back_corrections`] takes.
-    pub async fn correct(self: Arc<Self>, place: Place, part: Part, value: String) -> Result<Vec<String>, Trouble> {
+    pub async fn correct(
+        self: Arc<Self>,
+        place: Place,
+        part: CorrectPart,
+        value: String,
+    ) -> Result<Vec<String>, Trouble> {
         self.curating(place, async move |live, thing| correct(&live, thing, part, value.trim()).await).await
     }
 
@@ -304,8 +309,9 @@ async fn song_now(api: &Api, id: RecordingUid) -> Result<Now, Failure> {
     let (song, genres) = (api.recording(id).await?, api.recording_genres(id).await?.genres);
     let versions = RecordingVersion::ALL.iter().filter(|v| **v != RecordingVersion::Unknown);
     let parts = vec![
-        part(Part::Title, "Title", Some(&song.title)).kept(),
-        part(Part::Version, "Version", song.version.map(RecordingVersion::as_str)).one_of(versions.map(|v| v.as_str())),
+        part(CorrectPart::Title, "Title", Some(&song.title)).kept(),
+        part(CorrectPart::Version, "Version", song.version.map(RecordingVersion::as_str))
+            .one_of(versions.map(|v| v.as_str())),
         genres_now(&genres),
     ];
     Ok(Now { title: song.title, parts, own_picture: None })
@@ -316,9 +322,9 @@ async fn album_now(api: &Api, id: ReleaseGroupUid) -> Result<Now, Failure> {
     let by = album.credit.iter().map(|c| c.credited_as.as_str()).collect::<Vec<_>>().join("; ");
     let kinds = PrimaryType::ALL.iter().map(|k| k.as_str());
     let parts = vec![
-        part(Part::Title, "Title", Some(&album.title)).kept(),
-        part(Part::By, "By", Some(&by)).kept().hinted("One; another"),
-        part(Part::Kind, "Kind", album.primary_type.map(PrimaryType::as_str)).one_of(kinds),
+        part(CorrectPart::Title, "Title", Some(&album.title)).kept(),
+        part(CorrectPart::By, "By", Some(&by)).kept().hinted("One; another"),
+        part(CorrectPart::Kind, "Kind", album.primary_type.map(PrimaryType::as_str)).one_of(kinds),
         genres_now(&genres),
     ];
     let own_picture = Some(chosen(&api.release_group_info(id).await?));
@@ -329,10 +335,10 @@ async fn artist_now(api: &Api, id: ArtistUid) -> Result<Now, Failure> {
     let artist = api.artist_profile(id).await?;
     let kinds = ArtistKind::ALL.iter().map(|k| k.as_str());
     let parts = vec![
-        part(Part::Name, "Name", Some(&artist.name)).kept(),
-        part(Part::SortedAs, "Sorted as", artist.sort_name.as_deref()).hinted("Beatles, The"),
-        part(Part::WhichOne, "Which one", artist.disambiguation.as_deref()).hinted("US grunge band"),
-        part(Part::Kind, "Kind", artist.kind.map(ArtistKind::as_str)).one_of(kinds),
+        part(CorrectPart::Name, "Name", Some(&artist.name)).kept(),
+        part(CorrectPart::SortedAs, "Sorted as", artist.sort_name.as_deref()).hinted("Beatles, The"),
+        part(CorrectPart::WhichOne, "Which one", artist.disambiguation.as_deref()).hinted("US grunge band"),
+        part(CorrectPart::Kind, "Kind", artist.kind.map(ArtistKind::as_str)).one_of(kinds),
         genres_now(&artist.genres),
     ];
     let own_picture = Some(chosen(&api.artist_info(id).await?));
@@ -344,7 +350,7 @@ fn chosen(info: &InfoDto) -> bool {
     info.picture.as_ref().is_some_and(|p| p.source == Source::User)
 }
 
-fn part(part: Part, label: &str, now: Option<&str>) -> ToCorrect {
+fn part(part: CorrectPart, label: &str, now: Option<&str>) -> ToCorrect {
     let now = now.unwrap_or_default().to_owned();
     ToCorrect { part, label: label.to_owned(), now, hint: String::new(), may_be_empty: true, of: Vec::new() }
 }
@@ -368,7 +374,7 @@ impl ToCorrect {
 }
 
 fn genres_now(genres: &[String]) -> ToCorrect {
-    part(Part::Genres, "Genres", Some(&genres.join("; "))).hinted("The main one first, with ; between")
+    part(CorrectPart::Genres, "Genres", Some(&genres.join("; "))).hinted("The main one first, with ; between")
 }
 
 /// A name of the API's in words: "a_cappella" as "A cappella".
@@ -432,9 +438,9 @@ fn page_of(source: Source, kind: &str, id: &str) -> Option<String> {
     }
 }
 
-async fn correct(live: &Live, thing: Thing, part: Part, value: &str) -> Result<Vec<String>, Trouble> {
+async fn correct(live: &Live, thing: Thing, part: CorrectPart, value: &str) -> Result<Vec<String>, Trouble> {
     let api = live.session.client.api();
-    if let (Thing::Album(id), Part::Title) = (thing, part) {
+    if let (Thing::Album(id), CorrectPart::Title) = (thing, part) {
         return rename_album(live, id, filled(value)?).await;
     }
     let before = Before::of(live, thing.entity(), thing.id()).await?;
@@ -447,36 +453,36 @@ async fn correct(live: &Live, thing: Thing, part: Part, value: &str) -> Result<V
     before.changes(live).await
 }
 
-fn song_edit(part: Part, value: &str) -> Result<RecordingEdit, Trouble> {
+fn song_edit(part: CorrectPart, value: &str) -> Result<RecordingEdit, Trouble> {
     let mut edit = RecordingEdit::default();
     match part {
-        Part::Title => edit.title = Some(filled(value)?),
-        Part::Version => edit.version = Some(one(value, RecordingVersion::parse)?),
-        Part::Genres => edit.genres = Some(several(value)),
+        CorrectPart::Title => edit.title = Some(filled(value)?),
+        CorrectPart::Version => edit.version = Some(one(value, RecordingVersion::parse)?),
+        CorrectPart::Genres => edit.genres = Some(several(value)),
         _ => return Err(no_such()),
     }
     Ok(edit)
 }
 
-fn album_edit(part: Part, value: &str) -> Result<ReleaseGroupEdit, Trouble> {
+fn album_edit(part: CorrectPart, value: &str) -> Result<ReleaseGroupEdit, Trouble> {
     let mut edit = ReleaseGroupEdit::default();
     match part {
-        Part::By => edit.artists = Some(credits(&filled(value)?)),
-        Part::Kind => edit.primary_type = Some(one(value, PrimaryType::parse)?),
-        Part::Genres => edit.genres = Some(several(value)),
+        CorrectPart::By => edit.artists = Some(credits(&filled(value)?)),
+        CorrectPart::Kind => edit.primary_type = Some(one(value, PrimaryType::parse)?),
+        CorrectPart::Genres => edit.genres = Some(several(value)),
         _ => return Err(no_such()),
     }
     Ok(edit)
 }
 
-fn artist_edit(part: Part, value: &str) -> Result<ArtistEdit, Trouble> {
+fn artist_edit(part: CorrectPart, value: &str) -> Result<ArtistEdit, Trouble> {
     let mut edit = ArtistEdit::default();
     match part {
-        Part::Name => edit.name = Some(filled(value)?),
-        Part::SortedAs => edit.sort_name = Some(filled(value).ok()),
-        Part::WhichOne => edit.disambiguation = Some(filled(value).ok()),
-        Part::Kind => edit.kind = Some(one(value, ArtistKind::parse)?),
-        Part::Genres => edit.genres = Some(several(value)),
+        CorrectPart::Name => edit.name = Some(filled(value)?),
+        CorrectPart::SortedAs => edit.sort_name = Some(filled(value).ok()),
+        CorrectPart::WhichOne => edit.disambiguation = Some(filled(value).ok()),
+        CorrectPart::Kind => edit.kind = Some(one(value, ArtistKind::parse)?),
+        CorrectPart::Genres => edit.genres = Some(several(value)),
         _ => return Err(no_such()),
     }
     Ok(edit)

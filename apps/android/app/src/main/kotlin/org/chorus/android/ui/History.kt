@@ -38,6 +38,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.chorus.android.Model
 import org.chorus.android.Past
 import org.chorus.android.note
 import org.chorus.android.said

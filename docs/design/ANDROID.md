@@ -259,12 +259,12 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Rename a genre, hide it, show it again | web only: curating the library stays on the web |  |  |
 | Merge and split (songs, editions, albums, artists; genres are only merged) | web only: curating the library stays on the web |  |  |
 | Credit rules (how artist credits are split) | web only: curating the library stays on the web |  |  |
-| Library scans (start one, see its progress, end it) | web only: administration stays on the web |  |  |
+| Library scans (start one, see its progress, end it) | `server_now`, `scan` (Settings, Server; for who may correct the library) |  |  |
 | Users (create, admin, curator, guest, disable, delete, bring back, password, log out) | web only: administration stays on the web |  |  |
 | Every user's devices (admin) | web only: administration stays on the web |  |  |
 | The extractor's automatic updates: status, history, hold, check now (admin) | web only: administration stays on the web |  |  |
 | YouTube cookies for when YouTube refuses the server: upload, remove (admin) | web only: administration stays on the web |  |  |
-| The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) | web only: administration stays on the web |  |  |
+| The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) | `server_now` (what needs looking at, for who manages the server); the rest web only: administration stays on the web |  |  |
 | Background jobs and every user's scrobble accounts (admin) | web only: administration stays on the web |  |  |
 | The server's CD drives and the audio CDs it copied: how far, how well, copy one again (admin) | web only: administration stays on the web |  |  |
 | What the server does by itself: each job, how it last went, run it now, stop it (admin) | web only: administration stays on the web |  |  |
@@ -298,7 +298,7 @@ missing, or "web only" with the reason.
 | Tidy up | web only: curating the library stays on the web |  |
 | Hidden genres | web only: curating the library stays on the web |  |
 | Say which song it is… (a listen no song is linked to) | “Choose the song…” in the listen's menu; one with a song has “It was another song…” |  |
-| Tidy folders (playlists) | — | One question and the web's `tidying` in Rust: a few hours |
+| Tidy folders (playlists) | the same, under “Folders” |  |
 | “Nothing is written so, this comes close” over a search | the same |  |
 
 ## Limitations

@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 80 done, 0 partial, 0 missing, of 80; and 33 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 82 done, 0 partial, 0 missing, of 82; and 31 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (80)
+## Done (82)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -93,8 +93,10 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 - Edit the library (artist, album, edition, song, copy; move a track) — `correct`
 - What genres a song or an album has, to correct them — `correcting`
+- Library scans (start one, see its progress, end it) — `server_now`, `scan`
+- The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) — `server_now`
 
-## Left to the web (33)
+## Left to the web (31)
 
 - Albums that are here in lossy files alone (tidying the library stays on the web)
 - Lossy files whose song is here in a lossless file too (tidying the library stays on the web)
@@ -117,12 +119,10 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Rename a genre, hide it, show it again (curating the library stays on the web)
 - Merge and split (songs, editions, albums, artists; genres are only merged) (curating the library stays on the web)
 - Credit rules (how artist credits are split) (curating the library stays on the web)
-- Library scans (start one, see its progress, end it) (administration stays on the web)
 - Users (create, admin, curator, guest, disable, delete, bring back, password, log out) (administration stays on the web)
 - Every user's devices (admin) (administration stays on the web)
 - The extractor's automatic updates: status, history, hold, check now (admin) (administration stays on the web)
 - YouTube cookies for when YouTube refuses the server: upload, remove (admin) (administration stays on the web)
-- The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) (administration stays on the web)
 - Background jobs and every user's scrobble accounts (admin) (administration stays on the web)
 - The server's CD drives and the audio CDs it copied: how far, how well, copy one again (admin) (administration stays on the web)
 - What the server does by itself: each job, how it last went, run it now, stop it (admin) (administration stays on the web)

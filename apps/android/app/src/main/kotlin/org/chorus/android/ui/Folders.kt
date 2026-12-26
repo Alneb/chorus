@@ -56,8 +56,10 @@ fun Playlists(lists: Lists) {
   val madeToo = forMe.isNotEmpty() || !foldered
   val rows = remember(lists, here, foldered, made) { if (!foldered) lists.playlists.filter { it.made == made } else lists.playlists.filter { p -> p.folder.takeIf { f -> lists.folders.any { it.id == f } } == here?.id } }
   val jumps = remember(rows, named == null) { if (named == null || here != null) jumps(rows.map { it.letter }) else emptyList() }
+  // How many playlists stand in folders an import made for no good reason; null: none does.
+  val untidy = remember(lists, foldered) { if (foldered) model.core.foldersToTidy()?.toInt() else null }
   // The lines over the first playlist: at the top the field, the count, the order and the loved songs; in a folder the way up.
-  val before = folders.size + if (made) 2 else if (here != null) 1 else 2 + listOf(lists.playlists.size >= MANY_PLAYLISTS, lists.playlists.size > 1, madeToo).count { it }
+  val before = folders.size + if (made) 2 else if (here != null) 1 else 2 + listOf(lists.playlists.size >= MANY_PLAYLISTS, lists.playlists.size > 1, madeToo, untidy != null).count { it }
   Letters(jumps, { at.firstVisibleItemIndex - before }, { at.scrollToItem(it + before) }) { LazyColumn(Modifier.fillMaxSize().keyboardAway(), at, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
     if (here == null && !made && lists.playlists.size >= MANY_PLAYLISTS) item("find") { Find(words, "Find a playlist", Modifier.padding(vertical = 6.dp)) { words = it } }
     // By name they are found in every folder.
@@ -75,6 +77,16 @@ fun Playlists(lists: Lists) {
           Text(if (lists.playlists.size == 1) "1 playlist" else "${lists.playlists.size} playlists", Modifier.weight(1f), style = Type.small, color = LocalColours.current.soft)
           if (lists.folders.isNotEmpty()) Quiet("Folders", Modifier.padding(end = 8.dp), on = foldered) { model.inFolders(!foldered) }
           Quiet("New", glyph = Glyph.PLUS) { menus.open("New", "", null, model.newPlaylists(nav, menus, null)) }
+        }
+      }
+      if (untidy != null) item("tidy") {
+        Quiet("Tidy folders", Modifier.padding(horizontal = GUTTER, vertical = 4.dp), glyph = Glyph.FOLDER) {
+          val moved = when (untidy) {
+            0 -> ""
+            1 -> ", and the playlist in them moves to one folder for each place they came from"
+            else -> ", and the $untidy playlists in them move to one folder for each place they came from"
+          }
+          menus.ask(Question.Sure("Tidy the folders?", "The folders imports made for every year and week go$moved. No playlist is lost.", "Tidy") { model.slowly { model.core.tidyFolders() } })
         }
       }
       if (lists.playlists.size > 1) item("tools") { Tools(Browsed.PLAYLISTS, Modifier.padding(start = GUTTER, end = 4.dp), hearts = false) }

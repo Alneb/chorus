@@ -42,6 +42,8 @@ fun SettingsScreen() {
   val menus = LocalMenus.current
   val newer by model.updates.newer.collectAsStateWithLifecycle()
   val getting by model.updates.here.collectAsStateWithLifecycle()
+  // Never for a guest.
+  val corrects by model.corrects.collectAsStateWithLifecycle()
   SettingsPage("Settings") {
     Subject("This phone") {
       newer?.let { v -> Goes("Update chorus", getting?.let { "Getting $v… $it %" } ?: "$v is out. This is ${BuildConfig.VERSION_NAME}.") { model.update() } }
@@ -76,6 +78,7 @@ fun SettingsScreen() {
       }
     }
     Subject("Everything else") {
+      if (corrects) Goes("Server", "What needs looking at, and a scan for new music") { nav.go(Screen.Aside(Side.SERVER)) }
       Goes("More settings", "Hidden music, weekly playlists, about chorus") { nav.go(Screen.Aside(Side.MORE)) }
     }
   }
