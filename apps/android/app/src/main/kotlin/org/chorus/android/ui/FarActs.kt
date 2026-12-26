@@ -122,5 +122,6 @@ private suspend fun Model.every(ours: Place.Artist?, name: String, albums: List<
     else -> ""
   }
   val left = if (without == 0) "" else " ${if (without == 1) "1 album" else "$without albums"} couldn’t be found now."
-  said.value = "${end}The server is downloading ${songs(asked)} by $name.$left"
+  val got = if (asked == 0) "No song by $name was found to download." else "The server is downloading ${songs(asked)} by $name."
+  said.value = "$end$got$left"
 }
