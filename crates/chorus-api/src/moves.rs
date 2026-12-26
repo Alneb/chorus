@@ -6,20 +6,19 @@ use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use chorus_domain::library_op::{ItemChange, ItemState, OpKind};
+use chorus_domain::library_op::{ItemChange, OpKind};
 use chorus_domain::path_rules::{DEFAULT_RULES, PathRules};
 use chorus_domain::scope::{CurateScope, Scope};
 use chorus_services::library_files::ops::OpError;
 use chorus_services::model::{OpItem, OpRow};
 use chorus_services::over_all;
 use chorus_wire::moves::{MoveApply, MoveDto, MoveFileDto, MoveIn, MovePage, MoveRules, MoveRulesChecked, MoveRulesIn};
-use serde::Deserialize;
 use tracing::warn;
 
 use crate::extract::Json;
 use crate::found::named;
 use crate::service_call::service_err;
-use crate::tag_writes::scope;
+use crate::tag_writes::{Which, scope};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 /// Moves listed.
@@ -185,16 +184,6 @@ pub async fn preview(
     }
     let op = state.svc().moves().plan(auth.principal.user().id, &scopes, &rules).await.map_err(op_err)?;
     Ok((StatusCode::CREATED, Json(dto(op, None))))
-}
-
-/// Which files of a move, and where the page starts.
-#[derive(Debug, Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct Which {
-    /// Only the files in this state.
-    state: Option<ItemState>,
-    /// The last page's `next`.
-    after: Option<u32>,
 }
 
 /// One move (or preview): how far it is, and its files, from where to where.

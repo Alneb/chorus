@@ -206,14 +206,14 @@ pub async fn preview(
     Ok((StatusCode::CREATED, Json(dto(op))))
 }
 
-/// Which files of a tag write, and where the page starts.
+/// Which files of a tag write or a move, and where the page starts.
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct Which {
     /// Only the files in this state.
-    state: Option<ItemState>,
+    pub(crate) state: Option<ItemState>,
     /// The last page's `next`.
-    after: Option<u32>,
+    pub(crate) after: Option<u32>,
 }
 
 /// One tag write (or preview): how far it is, and its files with what changes in each.
