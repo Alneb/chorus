@@ -12,6 +12,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
+use chorus_domain::id::PlaylistUid;
 use chorus_wire::catalog::{EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::likes::LikeDto;
 use chorus_wire::playlists::PlaylistList;
@@ -904,7 +905,7 @@ impl<T> IntoDocs<T> for chorus_wire::sync::SnapshotPage<T> {
 #[cfg(test)]
 mod tests {
     use chorus_domain::change::Op;
-    use chorus_domain::id::{PlaylistUid, Uid};
+    use chorus_domain::id::Uid;
 
     use super::*;
 
