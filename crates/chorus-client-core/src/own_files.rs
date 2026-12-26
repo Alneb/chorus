@@ -536,6 +536,9 @@ impl Parts {
             if is_first && !of_library.contains(&f.at) && theirs.is_none_or(|t| !known.contains_key(&t.id)) {
                 strange.songs.push(f.track());
                 strange.elsewhere.extend(theirs.cloned());
+            } else if theirs.is_some() {
+                // Loved, say, so the library has it: a queue of before still names it by its first id.
+                strange.elsewhere.push(f.track());
             }
         }
         songs.extend(known.clone());

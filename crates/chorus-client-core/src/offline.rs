@@ -522,6 +522,7 @@ mod tests {
         /// All of it in `dir`, for the server at `url`.
         pub(super) async fn of_test(dir: &Path, url: &str) -> Self {
             let api = Api::new(url, "chk_x".into()).unwrap();
+            std::fs::create_dir_all(dir.join("songs")).unwrap();
             Self {
                 mirror: Mirror::open(&dir.join("m.db"), url, "owner").await.unwrap(),
                 files: Files::new(dir.join("songs")),
