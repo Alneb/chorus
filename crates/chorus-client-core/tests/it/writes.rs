@@ -22,6 +22,7 @@ use chorus_wire::per_user::TargetRef;
 use chorus_wire::playlists::PlaylistPatch;
 use serde::Serialize;
 use serde_json::json;
+use tokio::sync::OnceCell;
 
 fn j<T: Serialize>(v: &T) -> serde_json::Value {
     unsigned(serde_json::to_value(v).unwrap())
@@ -222,19 +223,24 @@ async fn a_playlist_made_while_changes_are_read_stays_and_so_do_its_songs() {
 async fn what_is_done_while_changes_are_read_stays() {
     for behind in [0, 2_100] {
         let app: Arc<OnceLock<(Writes, Api, Vec<Op>)>> = Arc::default();
-        let (fired, held) = (Arc::new(AtomicBool::new(false)), app.clone());
+        let (fired, held) = (Arc::new(OnceCell::new()), app.clone());
         let once = fired.clone();
         let hook: support::Hook = Arc::new(move |_, path: String| {
             let (once, held) = (once.clone(), held.clone());
             Box::pin(async move {
                 let Some((writes, api, ops)) = held.get() else { return };
-                if path.starts_with("/api/batch") && !once.swap(true, Relaxed) {
+                if !path.starts_with("/api/batch") {
+                    return;
+                }
+                // A slow answer is asked for twice: neither comes before all this is done.
+                once.get_or_init(|| async {
                     for op in ops {
                         writes.queue(op.clone()).await.unwrap();
                     }
                     let done = writes.flush(api).await.unwrap();
                     assert_eq!((done.refused, done.left), (0, 0), "{done:?}");
-                }
+                })
+                .await;
             })
         });
         let server = support::start_hooked(Some(hook)).await;
@@ -262,7 +268,7 @@ async fn what_is_done_while_changes_are_read_stays() {
         ops.push(Op::RemoveEntries { playlist: list, entries: vec![entry] });
         app.set((Writes::new(mirror.clone()), api.clone(), ops)).unwrap();
         assert!(!engine.pass().await.unwrap().snapshot);
-        assert!(fired.load(Relaxed));
+        assert!(fired.initialized());
         let sizes = async || {
             (
                 Reads::likes(&mirror, 10).await.unwrap().len(),
@@ -284,7 +290,8 @@ fn marks(recording: RecordingUid, starred: StarTarget) -> Vec<Op> {
     let target = TargetRef::Recording(recording);
     vec![
         Op::Like { recording, feeling: Some(Feeling::Love) },
-        Op::Rate { target, stars: Stars::new(4) },
+        // Five: any fewer takes the like off again, on the server too.
+        Op::Rate { target, stars: Stars::new(5) },
         Op::Exclude { target, scope: ExclusionScope::ShuffleRadio, on: true },
         Op::Star { target: starred, on: true },
     ]
