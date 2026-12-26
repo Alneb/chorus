@@ -82,7 +82,7 @@ Keep the matrix as the last table of this page: every table row after its headin
 | Search the library | `search` | `search3`, `search2`, `search` | `search`, `server_hits` | `Search`, `view:Search` | `Search` | G-200 |
 | Search the stream providers (YouTube Music, YouTube) through the server | `discover_search` | `search3`, `search2`, `search` | `discover_search`, `search` | `ShowDiscover`, `Search`, `view:Discover` | `Search` | G-179, G-187 |
 | Play, love or playlist a stream found by a search (the server gives it a track) | `discover_materialise` | `stream`, `star`, `createPlaylist` | `materialise`, `note` | `Activate`, `Enqueue`, `PlayNext`, `Love`, `Hate`, `view:Discover` | `Search` | G-187 |
-| Play music that lies on the device and not on the server | `own_songs` | n/a (no such call) | `own_songs` | n/a (frozen) | `Downloads` | — |
+| Play music that lies on the device and not on the server | `own_songs` | n/a (no such call) | `own_songs` | n/a (frozen) | n/a (present outside the web's calls: the desktop app's core has it, `web/src/lib/ownFiles.svelte.ts`) | |
 | Play the audio CD in the computer's own drive | `look_at_disc` | n/a (no such call) | `look_at_disc` | n/a (frozen) | `Home` | G-485 |
 | Copy the audio CD in the computer's own drive into the library | `copy_disc`, `copy_disc_song` | n/a (no such call) | `copy_disc`, `copy_disc_song` | n/a (frozen) | `Home` | G-485 |
 | Upload music from a computer or phone into one's library, with covers and lyrics | `begin_upload`, `send_upload`, `give_up_upload` | n/a (no such call) | `begin_upload`, `send_upload`, `give_up_upload` | n/a (frozen) | `Downloads` | |
