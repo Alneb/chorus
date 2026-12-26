@@ -10,6 +10,8 @@ use crate::views::Trouble;
 pub struct Who {
     /// The server's version, when this app is of an older one.
     pub newer: Option<String>,
+    /// They may correct the library, for everybody: a guest never, a member only when an administrator lets them.
+    pub corrects: bool,
 }
 
 #[uniffi::export]
@@ -24,7 +26,7 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let me = live.session.client.api().me().await.map_err(Trouble::of)?;
-            Ok(Who { newer: me.version.as_deref().and_then(|v| newer(v, &app)) })
+            Ok(Who { newer: me.version.as_deref().and_then(|v| newer(v, &app)), corrects: me.curate })
         })
         .await
     }

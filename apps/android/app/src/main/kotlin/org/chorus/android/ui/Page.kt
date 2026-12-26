@@ -290,7 +290,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   if (record) {
     add(hideChoice(page.hidden) { model.hide(place, !page.hidden, page.title) })
   }
-  if (record || place is Place.Edition) add(Choice(Glyph.DISC, "Which files play", group = Group.MORE) { menus.files(model, place, page.title) })
+  if ((record || place is Place.Edition) && model.core.adds()) add(Choice(Glyph.DISC, "Which files play", group = Group.MORE) { menus.files(model, place, page.title) })
   // On its own page there is a button for both.
   if (arrange == null) ownChoice(page.songs) { model.own(place) }?.let(::add)
   if (arrange == null && keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.MAIN) { menus.keeping(place, page, model) })
@@ -299,7 +299,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
     if (place is Place.Artist) add(refuseChoice(page.refused) { model.refuse(place.id, page.title, !page.refused) })
     if (page.songs.isEmpty()) add(starsChoice(page.stars.toInt()) { model.rate(place, it) })
   }
-  if (place is Place.Artist) add(Choice(Glyph.EDIT, "Change genres", group = Group.MORE) { model.changeGenres(place.id, page.title, menus) })
+  if (place is Place.Artist && model.corrects.value) add(Choice(Glyph.EDIT, "Change genres", group = Group.MORE) { model.changeGenres(place.id, page.title, menus) })
   if (place is Place.Artist && model.core.adds()) add(Choice(Glyph.GET, "Download all their albums", group = Group.MORE) { model.ownEvery(place, page.title, menus) { model.core.elsewhere(place.id).albums } })
   if (record) add(wantChoice(To.Here(place), page.title, place is Place.Artist, model))
   if (list != null) add(Choice(Glyph.HEART, "Love every song", group = Group.MORE) { model.lovePlaylist(list.id) })

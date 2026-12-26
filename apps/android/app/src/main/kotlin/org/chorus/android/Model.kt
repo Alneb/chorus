@@ -157,6 +157,9 @@ class Model(private val context: Context) : Listener {
   /** The app of the server's release, when this one is older. */
   val updates = Updates(context)
 
+  /** The person may correct the library; not before the server said so. */
+  val corrects = MutableStateFlow(false)
+
   /** When the server said last who this is, by the phone's clock since it was started; 0: not yet. */
   @Volatile private var askedWho = 0L
 
@@ -165,6 +168,7 @@ class Model(private val context: Context) : Listener {
       val who = core.who(BuildConfig.VERSION_NAME)
       askedWho = SystemClock.elapsedRealtime()
       updates.newer.value = who.newer
+      corrects.value = who.corrects
     } catch (e: Trouble) {
       note("which release the server is: ${e.said()}")
     }
@@ -326,6 +330,7 @@ class Model(private val context: Context) : Listener {
     answers.forget()
     Searched.forget(context)
     updates.newer.value = null
+    corrects.value = false
     askedWho = 0
     _player.value = Heard(QUIET, 0)
     _entry.value = Entry.SignedOut
