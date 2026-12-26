@@ -19,7 +19,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Resumable listen imports — `imports`, `import_listens`
 - Hand a playlist over — `hand_over`
 - Browse albums and their editions — `albums`, `page`, `editions`
-- Artist pages (discography, credits) — `page`, `popular`, `elsewhere`, `related`, `wrote`
+- Artist pages (discography, credits) — `page`, `popular`, `elsewhere`, `discography`, `related`, `ties`, `wrote`
 - A song's details, its copies and its other versions at the providers — `details`, `told`, `choose_copy`, `versions`
 - Library totals (files per codec) — `totals`
 - A random mix (the user's shuffler over the library) — `play`
@@ -39,7 +39,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Upload music from a computer or phone into one's library, with covers and lyrics — `begin_upload`, `send_upload`, `add`
 - Discover home: new releases, artists for you, albums you don't have, albums magazines praise, songs to try, songs to rediscover; "not interested" — `discover`, `dismiss`: An article opens on the web only
 - Open an album or artist in full (every track, missing albums too), find a song's stream, save an album — `far_album`, `far_artist`, `whole_album`, `save_far`
-- Own a streamed song: its file comes into the library — `own`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches`
+- Own a streamed song: its file comes into the library — `own`, `own_far`, `ownEvery`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches`
 - How a playing stream is loading (resolving, bytes, buffering, failure reason) — `loading`
 - The songs of the library an artist is named on that stand on other people's albums — `also_on`
 - Artists related to an artist (bands, members, those who share people, similar) — `related`

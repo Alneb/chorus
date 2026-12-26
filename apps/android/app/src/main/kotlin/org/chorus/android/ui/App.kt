@@ -97,11 +97,7 @@ private fun Starting() {
 
 @Composable
 fun Message(title: String, text: String, does: String?, act: () -> Unit) {
-  Column(
-    Modifier.fillMaxSize().padding(32.dp),
-    Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-    Alignment.CenterHorizontally,
-  ) {
+  Middle(12.dp) {
     Text(title, style = Type.heading, textAlign = TextAlign.Center)
     Text(text, color = LocalColours.current.soft, textAlign = TextAlign.Center)
     if (does != null) Fill(does, onClick = act)

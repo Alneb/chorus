@@ -41,16 +41,12 @@ import org.chorus.android.Model
 import uniffi.chorus.About
 import uniffi.chorus.Album
 import uniffi.chorus.At
-import uniffi.chorus.Card
-import uniffi.chorus.Cards
 import uniffi.chorus.Edition
 import uniffi.chorus.Gap
-import uniffi.chorus.Heap
 import uniffi.chorus.Listed
 import uniffi.chorus.Own
 import uniffi.chorus.Page
 import uniffi.chorus.Place
-import uniffi.chorus.Ranked
 import uniffi.chorus.Song
 import uniffi.chorus.Sorting
 import uniffi.chorus.To
@@ -97,20 +93,20 @@ fun PageScreen(place: Place) {
           else -> Message("No longer in the library", "It may have been moved or removed.", "Go back") { nav.back() }
         }
       }
-      else -> if (arranging && place is Place.Playlist) Arranging(place.id, p) { arranging = false } else Opened(place, p, list) { arranging = true }
+      else -> if (arranging && place is Place.Playlist) Arranging(place.id, p) { arranging = false } else if (place is Place.Artist) ArtistPage(place, p, list) else Opened(place, p, list) { arranging = true }
     }
   }
 }
 
 /** A row of a page: a song with its place among all of the page's, or one of a playlist nobody could tell. */
-private sealed interface Entry {
+internal sealed interface Entry {
   val key: String
   data class Is(val i: Int, val song: Song) : Entry { override val key get() = "$i ${song.id}" }
   data class Lost(val n: Int, val gap: Gap) : Entry { override val key get() = "lost ${gap.entry ?: n}" }
 }
 
 /** Those with `words`, each in its place. */
-private fun rows(page: Page, words: String): List<Entry> = buildList {
+internal fun rows(page: Page, words: String): List<Entry> = buildList {
   val lost = page.gaps.groupBy({ it.at.toInt() }, { it })
   var n = 0
   for (i in 0..page.songs.size) {
@@ -124,51 +120,23 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   val model = LocalModel.current
   val playing = playingSong()
   val album = place is Place.Album || place is Place.Edition
-  val nav = LocalNav.current
-  var all by rememberSaveable { mutableStateOf(false) }
   var words by rememberSaveable { mutableStateOf("") }
   val shown = remember(page, words) { rows(page, words) }
   val core = model.core
-  val away = LocalAway.current
-  val artist = (place as? Place.Artist)?.id
   // Under this name what the server says of it is kept until one comes back.
   val id = Screen.Open(place).text()
-  // Why their songs or albums elsewhere aren't told, said once for both.
-  var silent by remember(place) { mutableStateOf<String?>(null) }
-  val known = asked<List<Listed>>(place, emptyList(), "popular $id", { silent = it ?: silent }) { artist?.let { core.popular(it) }.orEmpty() }
-  val most = asked<List<Ranked>>(place, emptyList(), "most $id") { artist?.let { core.mostOf(it) }.orEmpty() }
-  val elsewhere = asked<List<Cards>>(place, emptyList(), "elsewhere $id", { silent = it ?: silent }) { artist?.let { core.elsewhere(it) }.orEmpty() }
-  val also = asked<List<Song>>(place, emptyList(), "also $id") { artist?.let { core.alsoOn(it) }.orEmpty() }
-  val near = asked<List<Card>>(place, emptyList(), "near $id") { artist?.let { core.related(it) }.orEmpty() }
   val full = asked<WholeAlbum?>(page, null, "whole $id") { (place as? Place.Album)?.let { core.wholeAlbum(it.id) } }
   val whole = full?.songs.orEmpty()
-  val about = asked<About?>(place, null, "about $id") { if (place is Place.Album || artist != null) core.about(place) else null }
+  val about = asked<About?>(place, null, "about $id") { if (place is Place.Album) core.about(place) else null }
   val editions = asked<List<Edition>>(place, emptyList(), "editions $id") { (place as? Place.Album)?.let { core.editions(it.id) }.orEmpty() }
-  val wrote = asked<Heap?>(place, null, "wrote $id") { artist?.let { core.wrote(it) } }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, PaddingValues(bottom = 20.dp)) {
-      item("head") { Head(place, page, full, arrange) { shuffle -> if (whole.isEmpty()) model.play(place, null, shuffle) else model.playListed(whole, null, shuffle, place) } }
+      item("head") { Head(place, page, full, arrange, page.songs.isNotEmpty()) { shuffle -> if (whole.isEmpty()) model.play(place, null, shuffle) else model.playListed(whole, null, shuffle, place) } }
       page.follows?.let { item("follows") { FollowedFrom(it) } }
       if (editions.isNotEmpty()) item("editions") { Editions(editions) }
-      popular(known, all, playing, { all = true }) { model.playListed(known, it, false) }
-      if (most.isNotEmpty()) item("most") { Column { Top("You play most", most) } }
       if (page.albums.isNotEmpty()) item("albums") { AlbumShelf(page.albums, tile) }
-      items(elsewhere, { "elsewhere ${it.title}" }) { CardShelf(it.copy(title = "${it.title} you don’t have"), tile) }
-      if (also.isNotEmpty()) item("also") { Section("Also on") }
-      itemsIndexed(also, { _, s -> "also ${s.id}" }, { _, _ -> "song" }) { i, s ->
-        SongLine(s, s.id == playing, { model.play(Place.Picked(also.map { it.id }), At(i.toUInt(), s.id), false) }, under = s.album)
-      }
-      // Without the server every page is what this phone has, and the app says so.
-      silent?.takeIf { !away && (known.isEmpty() || elsewhere.isEmpty()) }?.let { why -> item("silent") { Soft("They may have more songs and albums. $why") } }
-      if (near.isNotEmpty()) item("near") { CardShelf(Cards("Related artists", near, true), tile) }
-      if (place is Place.Artist) {
-        // The server looks for them, so not without it.
-        if (!away) item("concerts") { Concerts(page.title) }
-        about?.let { item("about") { AboutIt(it, page.title) } }
-        wrote?.let { w -> item("wrote") { Line("Songs they wrote", w.note, { nav.open(w.place) }) } }
-      }
-      if (page.songs.isNotEmpty() && (place is Place.Artist || page.albums.isNotEmpty())) item("songs") { Section("Songs") }
+      if (page.songs.isNotEmpty() && page.albums.isNotEmpty()) item("songs") { Section("Songs") }
       // Some of the album isn't here: all of it, in its order.
       itemsIndexed(whole, { i, _ -> "whole $i" }, { _, _ -> "song" }) { i, s ->
         ListedLine(s, playing, number = true, under = if (s.artist == page.by) "" else s.artist) { model.playListed(whole, i, false, place) }
@@ -331,6 +299,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
     add(starsChoice(page.stars.toInt()) { model.rate(place, it) })
   }
   if (place is Place.Artist) add(Choice(Glyph.EDIT, "Change genres", group = Group.LIBRARY) { model.changeGenres(place.id, page.title, menus) })
+  if (place is Place.Artist && model.core.adds()) add(Choice(Glyph.GET, "Download all their albums", group = Group.LIBRARY) { model.ownEvery(place, page.title, menus) { model.core.elsewhere(place.id).albums } })
   if (record) add(wantChoice(To.Here(place), page.title, place is Place.Artist, model))
   if (list != null) add(Choice(Glyph.HEART, "Love every song", group = Group.LIBRARY) { model.lovePlaylist(list.id) })
   page.byId?.takeIf { place is Place.Album || place is Place.Composer }?.let { id -> add(Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) }) }
@@ -354,6 +323,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
     }
     add(Choice(Glyph.PLUS, "Save a copy", group = Group.MORE) { menus.ask(Question.Name("Copy the playlist", "Copy", "", "Name") { name -> model.copyPlaylist(list.id, name) { nav.open(Place.Playlist(it)) } }) })
   }
+  if (record || list != null) add(linkChoice(To.Here(place), model))
   if (record || list != null) add(Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(place) })
   if (list != null && page.mine) add(
     Choice(Glyph.TRASH, "Delete the playlist", group = Group.LAST) {
@@ -401,7 +371,7 @@ private fun keepable(place: Place) = place is Place.Album || place is Place.Arti
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Unit, play: (shuffle: Boolean) -> Unit) {
+internal fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Unit, plays: Boolean, play: (shuffle: Boolean) -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val menus = LocalMenus.current
@@ -445,14 +415,14 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
       }
     }
     Row(Modifier.align(Alignment.BottomEnd).padding(end = GUTTER, bottom = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-      Press(Glyph.SHUFFLE, "Shuffle", { play(true) }, enabled = page.songs.isNotEmpty())
-      RoundPlay(54.dp, false, { play(false) }, enabled = page.songs.isNotEmpty())
+      Press(Glyph.SHUFFLE, "Shuffle", { play(true) }, enabled = plays)
+      RoundPlay(54.dp, false, { play(false) }, enabled = plays)
     }
   }
 }
 
 /** From this many songs on, a list is worth looking through by words. */
-private const val LONG = 20
+internal const val LONG = 20
 
 private fun plain(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKD).filter { it.isLetterOrDigit() || it.isWhitespace() }.lowercase()
 
