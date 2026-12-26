@@ -306,6 +306,7 @@ class Model(private val context: Context) : Listener {
         uploads.goOn()
         read()
         readWho()
+        launch { readBought() }
       }
     }
   }

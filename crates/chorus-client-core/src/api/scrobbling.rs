@@ -4,6 +4,8 @@
 //! Devices, one's password and "log out everywhere" are session-only routes: a device key (this client) is refused
 //! there by design, so they have no method here.
 
+use std::time::Duration;
+
 use chorus_domain::id::ScrobbleAccountUid;
 use chorus_domain::listen::ImportFormat;
 use chorus_wire::imports::{BringPlaylist, ExportFound, ImportId, ImportStatus, PlaylistLink};
@@ -69,27 +71,30 @@ impl Api {
     ) -> Result<ImportStatus, Failure> {
         let mut url = self.at("api/imports")?;
         url.query_pairs_mut().append_pair("format", format.as_str());
-        let req = self.line.client().post(url).bearer_auth(self.key.expose()).multipart(form_of(files));
+        let req = self.line.client().post(url).bearer_auth(self.key.expose()).timeout(LONG).multipart(form_of(files));
         decode("api/imports", &self.checked(req).await?)
     }
 
     /// The playlists in an export's files (`(file name, bytes)`), to choose from: [`Self::bring_playlist`].
     pub async fn look_at_export(&self, files: Vec<(String, Vec<u8>)>) -> Result<ExportFound, Failure> {
         let path = "api/playlists/exports";
-        let req = self.line.client().post(self.at(path)?).bearer_auth(self.key.expose()).multipart(form_of(files));
+        let req = self.line.client().post(self.at(path)?).bearer_auth(self.key.expose());
+        let req = req.timeout(LONG).multipart(form_of(files));
         decode(path, &self.checked(req).await?)
     }
 
     /// The same for a playlist at YouTube, by its address.
     pub async fn look_at_playlist_link(&self, link: &str) -> Result<ExportFound, Failure> {
+        let path = "api/playlists/exports/link";
         let body = PlaylistLink { link: link.to_owned() };
-        self.send(Method::POST, "api/playlists/exports/link", Some(&body)).await
+        decode(path, &self.checked(self.asking(Method::POST, self.at(path)?).timeout(LONG).json(&body)).await?)
     }
 
     /// Make the playlist at this place of an export's the user's.
     pub async fn bring_playlist(&self, export: &str, playlist: u32) -> Result<PlaylistDto, Failure> {
-        let at = ["api", "playlists", "exports", export];
-        self.json_at(Method::POST, &at, Some(&BringPlaylist { playlist })).await
+        let at = self.at_segments(&["api", "playlists", "exports", export])?;
+        let req = self.asking(Method::POST, at).timeout(LONG).json(&BringPlaylist { playlist });
+        decode("api/playlists/exports", &self.checked(req).await?)
     }
 
     /// The user's listen imports since the server started, newest first.
@@ -101,6 +106,10 @@ impl Api {
         self.get(&format!("api/imports/{id}")).await
     }
 }
+
+/// For what the server reads or makes while it is asked: given up on sooner, a playlist was there all the same, and
+/// asked for again it was there twice.
+const LONG: Duration = Duration::from_secs(10 * 60);
 
 fn form_of(files: Vec<(String, Vec<u8>)>) -> reqwest::multipart::Form {
     files.into_iter().fold(reqwest::multipart::Form::new(), |form, (name, bytes)| {

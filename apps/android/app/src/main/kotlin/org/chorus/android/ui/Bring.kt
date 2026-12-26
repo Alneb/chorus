@@ -85,8 +85,12 @@ fun BringScreen() {
         busy = "Importing… ${made.size} done"
       }
     }
-    all.history?.takeIf { heard }?.let { model.importListens(context, it.toInt(), files) }
-    if (made.isNotEmpty()) model.said.value = broughtSays(made)
+    // What became of the history is said too, also when its files couldn't be read.
+    val listens = all.history?.takeIf { heard }?.let {
+      model.importListens(context, it.toInt(), files)
+      model.said.value
+    }
+    if (made.isNotEmpty()) model.said.value = listOfNotNull(broughtSays(made).trimEnd('.'), listens).joinToString(". ")
     withContext(Dispatchers.Main) {
       found = null
       made.singleOrNull()?.let { nav.open(Place.Playlist(it.id)) }

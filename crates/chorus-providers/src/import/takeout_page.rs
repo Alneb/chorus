@@ -112,6 +112,8 @@ fn time(said: &str) -> Option<String> {
     let mut hms = parts[clock].split(':').map(|n| n.parse::<u32>().ok());
     let (mut hour, minute, second) = (hms.next()??, hms.next()??, hms.next()??);
     let (half, zone) = match after {
+        // "2:55:12 p. m. GMT-5", as in Latin America.
+        [half, m, zone] => (Some(format!("{half}{m}").to_lowercase().replace('.', "")), zone),
         [half, zone] => (Some(half.to_lowercase().replace('.', "")), zone),
         [zone] => (None, zone),
         _ => return None,
@@ -213,6 +215,7 @@ mod tests {
         }
         assert_eq!(time("30 Sept 2026, 0:05:00 GMT-3:30").as_deref(), Some("2026-09-30T00:05:00-03:30"));
         assert_eq!(time("Jun 1, 2026, 12:00:00 AM UTC").as_deref(), Some("2026-06-01T00:00:00+00:00"));
+        assert_eq!(time("26 dic 2026, 2:55:12 p. m. GMT-5").as_deref(), Some("2026-12-26T14:55:12-05:00"));
         for said in ["6/7/2026, 14:55:12 CET", "26 Dec 2026, 14:55:12 IST", "26 Dec 2026", "yesterday", ""] {
             assert_eq!(time(said), None, "{said}");
         }

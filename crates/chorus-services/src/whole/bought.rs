@@ -15,7 +15,7 @@ use crate::metadata::albums::album_key;
 
 impl Whole<'_> {
     /// Put what is at `page` into the library of `user`, seen as that person: an album is saved, a song that belongs to
-    /// one is loved. The album here; `None`: a song, or an album none of whose songs has its place yet.
+    /// one is loved. The album here; `None`: a song.
     pub async fn own(&self, page: &BandcampItemUrl, user: UserId, now: UnixMs) -> Result<Option<ReleaseUid>> {
         match page.kind() {
             BandcampItem::Album => {
@@ -25,7 +25,8 @@ impl Whole<'_> {
                 if !album.tracks.is_empty() && album.tracks.iter().all(|t| filed(&t.play)) {
                     return Ok(album.ours);
                 }
-                Ok(self.save(&at, user, now).await?.album)
+                // None of its songs has its place yet: looked at again later.
+                self.save(&at, user, now).await?.album.map(Some).ok_or(ServiceError::NotFound("album's songs"))
             }
             BandcampItem::Track => self.own_song(page, user, now).await,
         }

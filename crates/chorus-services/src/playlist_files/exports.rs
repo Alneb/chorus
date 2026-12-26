@@ -119,9 +119,19 @@ fn may_hold_one(name: &str) -> bool {
     !hidden && (json || Format::of_path(path).is_some_and(|f| f != Format::Nsp))
 }
 
+/// Whether there are far more lines or things in it than any playlists of [`MOST_SONGS`] have. Read, they would take
+/// gigabytes.
+fn crowded(bytes: &[u8]) -> bool {
+    let count = |sign: u8| bytes.iter().filter(|b| **b == sign).count();
+    [(b'\n', 20), (b'{', 8), (b'<', 20)].into_iter().any(|(sign, each)| count(sign) > each * MOST_SONGS)
+}
+
 fn one_file(name: &str, from: impl Read, all: &mut Vec<Found>) -> Result<(), ExportError> {
     let mut bytes = Vec::new();
     from.take(MOST_BYTES).read_to_end(&mut bytes)?;
+    if crowded(&bytes) {
+        return Err(ExportError::TooMany);
+    }
     let path = Path::new(name);
     let named = |doc: Doc| Found { name: name_of(doc.title.as_deref(), path), doc };
     match Format::of_path(path) {
@@ -439,5 +449,14 @@ mod tests {
             start.elapsed()
         );
         assert_ne!(all, [] as [Found; 0]);
+    }
+
+    /// Millions of nothings in a small file are refused before they are read, not after.
+    #[test]
+    fn a_file_of_far_too_much_is_refused_unread() {
+        let nothings = format!(r#"{{"playlists":[{{"name":"x","items":[{}{{}}]}}]}}"#, "{},".repeat(8 * MOST_SONGS));
+        let read = one_file("Playlist1.json", nothings.as_bytes(), &mut Vec::new());
+        assert!(matches!(read, Err(ExportError::TooMany)));
+        assert!(!crowded(nothings[..1000].as_bytes()));
     }
 }

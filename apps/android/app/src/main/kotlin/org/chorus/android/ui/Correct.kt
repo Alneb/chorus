@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -63,7 +64,8 @@ private fun Corrections(place: Place, c: Correcting, again: () -> Unit) {
     if (c.disputed.isNotEmpty()) item("disputed") { Section("The sources disagree") }
     items(c.disputed, { "disputed ${it.field}" }) { Dispute(it) { claim -> model.corrected("${it.label}: ${claim.says}", again) { model.core.useClaim(place, it.field, claim.sourceId, claim.value) } } }
     if (c.matched.isNotEmpty()) item("matched") { Section("Matched with") }
-    items(c.matched, { "matched ${it.sourceId} ${it.link}" }) { Match(it) { model.corrected("No longer matched with ${it.source}", again) { model.core.notThisMatch(place, it.sourceId) } } }
+    // Two songs made one keep both their links to the same source: only their places tell them apart.
+    itemsIndexed(c.matched, { i, _ -> "matched $i" }) { _, it -> Match(it) { model.corrected("No longer matched with ${it.source}", again) { model.core.notThisMatch(place, it.sourceId) } } }
   }
 }
 
