@@ -9,7 +9,7 @@ use chorus_client_core::credentials::Stored;
 use chorus_client_core::library::{self, Hit, Library};
 use chorus_client_core::offline::Pin;
 use chorus_client_core::player::{Command, Transport};
-use chorus_client_core::session::{self, Account, Audio, Options, SyncView};
+use chorus_client_core::session::{self, Account, Audio, Options, SyncStatus, SyncView};
 use chorus_client_core::writes::Op;
 use chorus_domain::like::Feeling;
 use chorus_domain::queue::QueueOp;
@@ -65,8 +65,10 @@ async fn what_is_kept_plays_with_no_network() {
     assert_eq!(session.client.api().line().away(), Some(chorus_client_core::line::Why::Chosen));
     session.player(Command::Edit(QueueOp::Replace { tracks: vec![song], start: 0 }));
     until(&streams.snapshots, "it plays in offline mode", |s| s.transport == Transport::Playing).await;
+    until(&streams.sync, "no sync meanwhile", |v| matches!(v.status, SyncStatus::Offline)).await;
     session.rest(false).unwrap();
-    until(&streams.sync, "a sync once it is over", SyncView::synced).await;
+    // Nothing changed at the server, so only the pass itself tells.
+    until(&streams.sync, "a sync once it is over", |v| matches!(v.status, SyncStatus::Done { .. })).await;
     session.shutdown().await;
 }
 
