@@ -696,6 +696,34 @@ void test("a heart given on another device shows on the open list of loved songs
     await row.waitFor({ state: "detached" });
   }));
 
+void test("an open playlist follows an album's new name", () =>
+  flow("renamed elsewhere", DESK, async (page) => {
+    const { items } = await ask<{ items: { title: string; recording: string }[] }>(page, "/api/library/tracks?limit=50");
+    const song = items.find((t) => t.title === "Spool");
+    const wire = (await albums(page)).get("Wire");
+    assert.ok(song !== undefined && wire !== undefined, "Spool and Wire were scanned");
+    const { request } = page.context();
+    const headers = { origin: URL };
+    const made = await request.post("/api/playlists", { headers, data: { name: "Names" } });
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the server's own shape
+    const { id }: { id: string } = await made.json();
+    assert.ok((await request.post(`/api/playlists/${id}/entries`, { headers, data: { recordings: [song.recording] } })).ok());
+    await page.goto(`/playlist/${id}`);
+    const row = (album: string): Promise<void> => page.locator(".song-row", { hasText: "Spool" }).filter({ hasText: album }).waitFor();
+    await row("Wire");
+    const rename = async (title: string): Promise<void> => {
+      assert.ok((await request.patch(`/api/library/releases/${wire}`, { headers, data: { title } })).ok());
+    };
+    await rename("Cable");
+    try {
+      assert.ok(JSON.stringify(await ask(page, `/api/playlists/${id}`)).includes('"Cable"'), "the server says it");
+      await row("Cable");
+    } finally {
+      await rename("Wire");
+      await request.delete(`/api/playlists/${id}`, { headers });
+    }
+  }));
+
 void test("every page opens, on a desktop and on a phone", async () => {
   const pages = [
     "/", "/search", "/search?q=calm", "/albums", "/artists", "/songs", "/loved", "/history", "/playlists", "/now", "/now/more", "/marks", "/links", "/stats", "/learned", "/history/%22Calm%22", "/genres", "/composers", "/label/Quay%20%26%20Sons",
