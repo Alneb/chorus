@@ -1,6 +1,7 @@
 //! The person's own music files in a folder of this device (docs/design/DEVICE-FILES.md): read by their tags, and known
-//! as songs of the library where they are ones, which then play from here instead of streaming. The server gives the
-//! others tracks by their names ([`Api::own_songs`]), so that they queue and count as plays like any song.
+//! as songs of the library where they are ones, which then play from here instead of streaming. The others play from the
+//! first moment under ids worked out from their names ([`OwnSong::track`]), also with no server; it gives them tracks
+//! ([`Api::own_songs`]) that those ids lead to, so that they queue and count as plays like any song ([`strangers`]).
 //!
 //! No file is changed, moved or sent anywhere; the server hears a song's names and length, never its path.
 
@@ -10,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, UNIX_EPOCH};
 
+use chorus_domain::audio::Codec;
 use chorus_domain::id::TrackUid;
 use chorus_domain::matching::{fold, title_key};
 use chorus_domain::title::album_key;
@@ -27,6 +29,8 @@ use crate::mirror::Mirror;
 use crate::offline::Offline;
 use crate::prefs::{self, PrefsError};
 use crate::session::SyncView;
+
+pub(crate) mod strangers;
 
 /// Files read in one folder at most, and folders in folders: more is no music folder.
 const FILES: usize = 200_000;
@@ -52,17 +56,12 @@ pub struct OwnFile {
     pub disc: Option<u32>,
     pub year: Option<i32>,
     pub duration_ms: u64,
-    /// The track the server gave it, where it is no song of the library by [`known_as`].
+    /// The track the server has for it, where it is no song of the library by [`known_as`].
     #[serde(default)]
     pub track: Option<TrackDto>,
 }
 
 impl OwnFile {
-    /// Only what has a title and an artist can be a song somewhere else too.
-    fn is_named(&self) -> bool {
-        !self.title.is_empty() && !self.artist.is_empty()
-    }
-
     fn song(&self) -> OwnSong {
         OwnSong {
             title: self.title.clone(),
@@ -74,6 +73,51 @@ impl OwnFile {
             year: self.year,
             duration_ms: self.duration_ms,
         }
+    }
+
+    /// As its tags name it, under its own ids; the album and the artist are the server's once it answered.
+    fn track(&self) -> TrackDto {
+        let song = self.song();
+        if let Some(t) = &self.track {
+            return TrackDto { id: song.track(), ..t.clone() };
+        }
+        TrackDto {
+            id: song.track(),
+            recording: song.recording(),
+            title: song.title.clone(),
+            artist: song.artist.clone(),
+            artist_id: None,
+            artists: Vec::new(),
+            album_id: song.release(),
+            album: song.album,
+            disc: song.disc,
+            number: song.number,
+            year: song.year,
+            duration_ms: Some(song.duration_ms),
+            codec: codec_by(&self.at),
+            codec_known: false,
+            explicit: false,
+            bitrate_kbps: None,
+            streamed: None,
+            also_streams: None,
+            loudness: None,
+            cover_url: None,
+            stream_url: None,
+        }
+    }
+}
+
+/// What such a file usually holds.
+fn codec_by(at: &Path) -> Codec {
+    let ending = at.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    match ending.as_str() {
+        "flac" => Codec::Flac,
+        "mp3" => Codec::Mp3,
+        "opus" => Codec::Opus,
+        "ogg" | "oga" => Codec::Vorbis,
+        "wav" => Codec::Wav,
+        "aiff" | "aif" => Codec::Aiff,
+        _ => Codec::Aac,
     }
 }
 
@@ -253,7 +297,15 @@ pub struct OwnFiles {
     picked: PathBuf,
     changed: Arc<Notify>,
     view: watch::Receiver<OwnView>,
-    others: watch::Receiver<Vec<TrackDto>>,
+    others: watch::Receiver<Others>,
+}
+
+/// The songs of the folder that are in no library.
+#[derive(Debug, Clone, Default)]
+struct Others {
+    songs: Vec<TrackDto>,
+    /// The same by the server's ids: another device's queue and the history name them so.
+    elsewhere: Vec<TrackDto>,
 }
 
 impl OwnFiles {
@@ -278,7 +330,13 @@ impl OwnFiles {
 
     /// The songs of the folder that are in no library: only this device plays them.
     pub fn others(&self) -> Vec<TrackDto> {
-        self.others.borrow().clone()
+        self.others.borrow().songs.clone()
+    }
+
+    /// The names of those songs by every id they have, for what shows a queue.
+    pub fn names(&self) -> Vec<TrackDto> {
+        let others = self.others.borrow();
+        others.songs.iter().chain(&others.elsewhere).cloned().collect()
     }
 }
 
@@ -304,7 +362,7 @@ pub(crate) struct Parts {
 /// Read the picked folder at the start, on a change of it and every hour, and match it anew with every change of the
 /// library.
 pub(crate) fn spawn(mut parts: Parts) -> OwnFiles {
-    let ((view, seen), (tell, others)) = (watch::channel(OwnView::default()), watch::channel(Vec::new()));
+    let ((view, seen), (tell, others)) = (watch::channel(OwnView::default()), watch::channel(Others::default()));
     let own = OwnFiles { picked: parts.dir.join("own-files.toml"), changed: Arc::default(), view: seen, others };
     let handle = own.clone();
     tokio::spawn(async move {
@@ -370,13 +428,9 @@ impl Parts {
         files
     }
 
-    /// Which songs they are, by the library as it is now, and by the server for the rest. `false`: it didn't answer.
-    async fn know(
-        &self,
-        files: &mut [OwnFile],
-        view: &watch::Sender<OwnView>,
-        others: &watch::Sender<Vec<TrackDto>>,
-    ) -> bool {
+    /// Which songs they are, by the library as it is now. The rest play at once, and are named to the server. `false`:
+    /// it didn't answer.
+    async fn know(&self, files: &mut [OwnFile], view: &watch::Sender<OwnView>, others: &watch::Sender<Others>) -> bool {
         let known = if files.is_empty() {
             HashMap::new()
         } else {
@@ -389,19 +443,24 @@ impl Parts {
             }
         };
         let of_library: HashSet<PathBuf> = known.values().cloned().collect();
+        let is_new = |f: &OwnFile| f.track.is_none() && f.song().is_named() && !of_library.contains(&f.at);
+        let unknown: Vec<usize> = files.iter().enumerate().filter(|(_, f)| is_new(f)).map(|(i, _)| i).collect();
+        // Before anybody can press play: a play the server knows no song for would be lost.
+        let songs: Vec<OwnSong> = unknown.iter().filter_map(|i| files.get(*i)).map(OwnFile::song).collect();
+        if !songs.is_empty()
+            && let Err(e) = strangers::wait(&self.mirror, &songs).await
+        {
+            warn!(error = %e, "own files: they can't be kept for the server; they wait");
+            return false;
+        }
         self.tell(files, &known, &of_library, view, others);
-        let unknown: Vec<usize> = (0..files.len())
-            .filter(|i| files.get(*i).is_some_and(|f| f.track.is_none() && f.is_named() && !of_library.contains(&f.at)))
-            .collect();
         if unknown.is_empty() {
             return true;
         }
-        view.send_modify(|v| v.reading = true);
         let answered = self.ask(files, &unknown).await;
         let (kept, now) = (self.dir.join("own-files.json"), files.to_vec());
         // Without it they are asked for again at the next start.
         let _written = tokio::task::spawn_blocking(move || keep(&kept, &now)).await;
-        view.send_modify(|v| v.reading = false);
         self.tell(files, &known, &of_library, view, others);
         answered
     }
@@ -409,9 +468,12 @@ impl Parts {
     /// Tracks for the files at `unknown`, as far as the server answers.
     async fn ask(&self, files: &mut [OwnFile], unknown: &[usize]) -> bool {
         for some in unknown.chunks(MOST) {
-            let songs = some.iter().filter_map(|i| files.get(*i)).map(OwnFile::song).collect();
-            match self.api.own_songs(songs).await {
+            let songs: Vec<OwnSong> = some.iter().filter_map(|i| files.get(*i)).map(OwnFile::song).collect();
+            match self.api.own_songs(songs.clone()).await {
                 Ok(tracks) => {
+                    if let Err(e) = strangers::known(&self.mirror, &songs).await {
+                        debug!(error = %e, "own files: they are named to the server once more next time");
+                    }
                     for (i, track) in some.iter().zip(tracks) {
                         if let Some(f) = files.get_mut(*i) {
                             // Signed addresses end; this is kept for long.
@@ -436,20 +498,31 @@ impl Parts {
         known: &HashMap<TrackUid, PathBuf>,
         of_library: &HashSet<PathBuf>,
         view: &watch::Sender<OwnView>,
-        others: &watch::Sender<Vec<TrackDto>>,
+        others: &watch::Sender<Others>,
     ) {
-        // Two files of one song: one of them plays.
-        let mut strange: HashMap<TrackUid, (&PathBuf, &TrackDto)> = HashMap::new();
-        for f in files.iter().filter(|f| !of_library.contains(&f.at)) {
-            if let Some(t) = f.track.as_ref().filter(|t| !known.contains_key(&t.id)) {
-                strange.insert(t.id, (&f.at, t));
+        let (mut songs, mut nameless) = (HashMap::new(), 0);
+        let mut strange = Others::default();
+        for f in files {
+            let song = f.song();
+            if !song.is_named() {
+                nameless += usize::from(!of_library.contains(&f.at));
+                continue;
+            }
+            // Also of what is the library's now: a queue may still name it so.
+            let is_first = songs.insert(song.track(), f.at.clone()).is_none();
+            let theirs = f.track.as_ref();
+            if let Some(t) = theirs {
+                songs.insert(t.id, f.at.clone());
+            }
+            // Two files of one song: one line. One that is the library's stands there.
+            if is_first && !of_library.contains(&f.at) && theirs.is_none_or(|t| !known.contains_key(&t.id)) {
+                strange.songs.push(f.track());
+                strange.elsewhere.extend(theirs.cloned());
             }
         }
-        let nameless = files.iter().filter(|f| !f.is_named() && !of_library.contains(&f.at)).count();
-        let counts = (of_library.len(), strange.len(), nameless);
-        others.send_replace(strange.values().map(|(_, t)| (*t).clone()).collect());
-        let songs: HashMap<_, _> =
-            strange.into_iter().map(|(id, (at, _))| (id, at.clone())).chain(known.clone()).collect();
+        songs.extend(known.clone());
+        let counts = (of_library.len(), strange.songs.len(), nameless);
+        others.send_replace(strange);
         let other = self.songs.tracks() != songs.keys().copied().collect();
         self.songs.put(songs);
         view.send_if_modified(|v| {

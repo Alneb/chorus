@@ -146,7 +146,7 @@ pub async fn offline_songs(ids: Vec<TrackUid>, shared: State<'_, Arc<Shared>>) -
     let mut songs = flat::tracks(core.session.client.reads(), &ids).await.map_err(|e| e.to_string())?;
     let named: HashSet<TrackUid> = songs.iter().map(|t| t.id).collect();
     // One's own songs that are in no library.
-    let others = core.session.own_files.others();
+    let others = core.session.own_files.names();
     songs.extend(others.into_iter().filter(|t| ids.contains(&t.id) && !named.contains(&t.id)));
     Ok(songs)
 }

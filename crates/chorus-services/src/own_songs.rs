@@ -23,7 +23,7 @@ crate::services::area!(
 
 impl OwnSongTracks<'_> {
     /// Their tracks, in the order asked; `None` for one without a title or an artist. The same names have the same
-    /// track, whoever asks and from whichever device.
+    /// track, whoever asks and from whichever device, and it is found by the ids the device gave it too.
     pub async fn tracks(&self, songs: &[OwnSong]) -> Result<Vec<Option<Id<Track>>>> {
         let nowhere = LibPath::existing("Own/song.flac").map_err(|e| StoreError::Refused(e.to_string()))?;
         let mut out = Vec::with_capacity(songs.len());
@@ -31,15 +31,19 @@ impl OwnSongTracks<'_> {
             let named: Vec<Option<(String, DiscSong)>> = some
                 .iter()
                 .map(|s| {
-                    is_named(s).then(|| {
+                    s.is_named().then(|| {
                         let tags = crate::scanner::facts_from_tag(Some(&tag(s)), &nowhere);
                         (place(s), DiscSong { track: 1, length: DurationMs(s.duration_ms), tags })
                     })
                 })
                 .collect();
             crate::services::write(self.store, async |tx| {
-                for (place, song) in named.iter().flatten() {
-                    tx.place_disc(place, std::slice::from_ref(song)).await?;
+                for (s, named) in some.iter().zip(&named) {
+                    if let Some((place, song)) = named {
+                        tx.place_disc(place, std::slice::from_ref(song)).await?;
+                        // The device may have played it already.
+                        tx.also_known(place, s.track(), s.recording()).await?;
+                    }
                 }
                 Ok(())
             })
@@ -55,22 +59,10 @@ impl OwnSongTracks<'_> {
     }
 }
 
-fn is_named(s: &OwnSong) -> bool {
-    !s.title.trim().is_empty() && !s.artist.trim().is_empty()
-}
-
-/// Where the song lies, in place of a disc's id: by its names and its length in whole seconds, never by its path, which
-/// is nobody's business here.
+/// Where the song lies, in place of a disc's id: by its names and its length, never by its path, which is nobody's
+/// business here.
 fn place(s: &OwnSong) -> String {
-    let mut h = blake3::Hasher::new();
-    for part in [&s.title, &s.artist, &s.album, &s.album_artist] {
-        h.update(part.trim().to_lowercase().as_bytes());
-        h.update(&[0]);
-    }
-    for n in [s.disc.map_or(0, u64::from), s.number.map_or(0, u64::from), s.duration_ms / 1000] {
-        h.update(&n.to_le_bytes());
-    }
-    format!("own-{}", h.finalize().to_hex())
+    format!("own-{}", s.track())
 }
 
 fn tag(s: &OwnSong) -> Tag {
@@ -126,5 +118,23 @@ mod tests {
         let row = store.track(first[0].unwrap()).await.unwrap().unwrap();
         assert_eq!((row.title.as_str(), row.artist.as_str(), row.source), ("Harbour", "Ana", RowSource::Disc));
         assert!(store.album_tracks(row.album_id).await.unwrap().is_empty(), "nobody else sees them");
+    }
+
+    /// A device plays them before the server ever heard of them: what it tells afterwards finds the song.
+    #[tokio::test]
+    async fn the_ids_a_device_gave_them_lead_to_them() {
+        let (store, _dir) = store().await;
+        let own = Services::new(&store).own_songs();
+        let asked = [song("Harbour", "Ana"), song("Noon", "Ana")];
+        assert_eq!(store.resolve_uid(asked[0].track()).await.unwrap().id(), None);
+        for _ in 0..2 {
+            let placed = own.tracks(&asked).await.unwrap();
+            for (s, track) in asked.iter().zip(placed) {
+                assert_eq!(store.resolve_uid(s.track()).await.unwrap().id(), track);
+                let recording = store.track(track.unwrap()).await.unwrap().unwrap().recording;
+                assert_eq!(store.resolve_uid(s.recording()).await.unwrap().id(), Some(recording));
+            }
+        }
+        assert!(store.events(&chorus_store::EventFilter { limit: 9, ..Default::default() }).await.unwrap().is_empty());
     }
 }

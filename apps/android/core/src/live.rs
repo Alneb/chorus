@@ -567,7 +567,7 @@ async fn kept(live: Live) {
         let missed: HashSet<_> =
             failed.iter().filter_map(|(t, _)| before.library.track(*t).map(|t| t.recording)).collect();
         // One's own songs that are in no library have their names from the server, kept with the folder.
-        live.know(live.session.own_files.others());
+        live.know(live.session.own_files.names());
         if before.here != here || *before.pins != pins || *before.missed != missed {
             live.mark(|s| {
                 s.missed = Arc::new(missed);

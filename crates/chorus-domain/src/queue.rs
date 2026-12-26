@@ -228,6 +228,28 @@ pub enum QueueOp {
 }
 
 impl QueueOp {
+    /// The songs it brings.
+    pub fn tracks(&self) -> &[TrackUid] {
+        match self {
+            Self::PlayContext { tracks, .. }
+            | Self::Replace { tracks, .. }
+            | Self::Append { tracks }
+            | Self::PlayNext { tracks }
+            | Self::Insert { tracks, .. }
+            | Self::Fill { tracks, .. } => tracks,
+            Self::Remove { .. }
+            | Self::Move { .. }
+            | Self::Arrange { .. }
+            | Self::Jump { .. }
+            | Self::Advance { .. }
+            | Self::Previous { .. }
+            | Self::SetShuffle { .. }
+            | Self::ClearUserQueue
+            | Self::Clear
+            | Self::SetRepeat { .. } => &[],
+        }
+    }
+
     /// Whether the whole queue makes way for something else.
     pub const fn replaces(&self) -> bool {
         matches!(self, Self::PlayContext { .. } | Self::Replace { .. } | Self::Clear)

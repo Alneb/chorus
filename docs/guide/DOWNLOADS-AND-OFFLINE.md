@@ -76,7 +76,9 @@ can play them, and they stay when you sign out. On older versions they stay insi
 ### Play music that is already on your phone
 Open **Downloads → This phone** and go to **Music already on this phone**. Press **Pick a folder…**, allow chorus to read your
 music, and choose the folder. Songs in it that are in your library too then play from there instead of being streamed, also
-without a connection. No file is changed or sent anywhere. **Read again** finds new files at once.
+without a connection. The others are listed under **On this device** and play too, only from this phone. You need no
+connection for that, not even the first time: what you heard is counted when there is one again. No file is changed or sent
+anywhere. **Read again** finds new files at once.
 
 ## Keep music on a computer
 The desktop app does the same. A browser can't. In the menu of an album, artist or playlist, choose **To this device…**.
@@ -93,7 +95,8 @@ stay when you sign out. What chorus keeps by itself stays inside the app.
 
 chorus reads the tags of the files and says how many of them are songs of your library. Those play from your computer
 instead of being streamed, also without a connection, and count as listens as always. No file is changed or sent anywhere.
-Files that are not in your library are counted, but don't show in it yet.
+The others are under **On this device** in **Downloads**: they play like any song, only from this computer. A file with
+no artist in its tags or its name isn't played.
 
 New files are found within the hour, or at once with **Read it again**. **Don’t use it any more** leaves the files as they are.
 

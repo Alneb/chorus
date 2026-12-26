@@ -123,9 +123,19 @@ impl<T> Uid<T> {
     }
 
     /// A fixed id from a number, for tests and fixtures (`00000000-…-000000000007`). Real ids
-    /// are minted (`Uuid::now_v7`), never derived.
+    /// are minted (`Uuid::now_v7`), save [`Self::derived`]'s.
     pub const fn from_u128(n: u128) -> Self {
         Self::from_uuid(Uuid::from_u128(n))
+    }
+
+    /// The id that `words` have as a `kind`, on whatever device it is worked out: for what gets its row only later
+    /// (`chorus_wire::own_songs`). A UUIDv8, so it is none that was minted.
+    pub fn derived(kind: &str, words: &str) -> Self {
+        let mut h = blake3::Hasher::new();
+        h.update(kind.as_bytes()).update(&[0]).update(words.as_bytes());
+        let mut bytes = [0; 16];
+        h.finalize_xof().fill(&mut bytes);
+        Self::from_uuid(uuid::Builder::from_custom_bytes(bytes).into_uuid())
     }
 
     /// Parse any spelling `Uuid` accepts; the nil uuid is refused (never issued).

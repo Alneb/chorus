@@ -41,6 +41,7 @@ use crate::mirror::moved::take_over;
 use crate::mirror::{Mirror, MirrorError};
 use crate::offline::{self, LocalFirst, Offline};
 use crate::outbox::Outbox;
+use crate::own_files::strangers::Introducing;
 use crate::own_files::{self, OwnFiles, OwnSongs};
 use crate::player::{self, Command, PlayerError, PlayerHandle, PlayerParts, ServerSource, Snapshot};
 use crate::playing::new_seed;
@@ -215,7 +216,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         source: Arc::new(source),
         sink: Arc::new(outbox),
         clock: clock.clone(),
-        queue_remote: Some(Arc::new(api.clone())),
+        queue_remote: Some(Arc::new(Introducing { api: api.clone(), mirror: mirror.clone() })),
         pending: Some(Arc::new(mirror.clone())),
     });
     // Before anybody can press play: on an empty queue nothing would come of it.

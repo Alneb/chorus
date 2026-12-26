@@ -157,26 +157,7 @@ impl WriteTx {
 
     /// The tracks `op` names that aren't there, or that this guest never reached.
     async fn missing_tracks(&mut self, op: &QueueOp) -> Result<Vec<Uid<Track>>> {
-        let tracks = match op {
-            QueueOp::PlayContext { tracks, .. }
-            | QueueOp::Replace { tracks, .. }
-            | QueueOp::Append { tracks }
-            | QueueOp::PlayNext { tracks }
-            | QueueOp::Insert { tracks, .. }
-            | QueueOp::Fill { tracks, .. } => tracks,
-            QueueOp::Remove { .. }
-            | QueueOp::Move { .. }
-            | QueueOp::Arrange { .. }
-            | QueueOp::Jump { .. }
-            | QueueOp::Advance { .. }
-            | QueueOp::Previous { .. }
-            | QueueOp::SetShuffle { .. }
-            | QueueOp::ClearUserQueue
-            | QueueOp::Clear
-            | QueueOp::SetRepeat { .. } => {
-                return Ok(Vec::new());
-            }
-        };
+        let tracks = op.tracks();
         if tracks.is_empty() {
             return Ok(Vec::new());
         }

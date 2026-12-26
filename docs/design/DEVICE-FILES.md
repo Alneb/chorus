@@ -35,10 +35,14 @@ The person picks a folder. The app reads tags, length and size, and remembers th
    2 s, or 5 s on an album of the same name. A file that could be two different songs is neither, because a wrong song is
    worse than a stream. A match plays in place of streaming, at every place that song has in the library, also offline.
    Our own id, the MusicBrainz id and the ISRC in the tags are not used yet: the mirror doesn't carry them.
-2. **No match.** The server gives such a song a track by its names and length (`POST /api/own-songs`, at most 100 at once), as
-   it does for a CD in a computer's drive: it stands under "On this device", queues, is loved, counts as a play. No list of
-   the library shows it, and other devices can't play it. The path is never sent. The tracks are kept with the folder, so it
-   plays offline afterwards. The first time needs the server; it is asked again every two minutes until it answers.
+2. **No match.** The song plays at once by its own tags, also the first time and with no server. Its ids are worked out from
+   its names and its length (`OwnSong::track`, `recording`), so they are the same on every device. The server gives it a
+   track (`POST /api/own-songs`, at most 100 at once), as it does for a CD in a computer's drive, and the ids of the device
+   lead to that track as a merged song's do (`also_known`): it stands under "On this device", queues, is loved, counts as a
+   play. No list of the library shows it, and other devices can't play it. The path is never sent.
+   The server refuses a play, an edit of the queue or a love of a song it doesn't know, and what it refuses is lost. So a
+   song it wasn't told of waits in the mirror (`own_song`), and whatever sends one of those three names its songs to the
+   server first (`own_files/strangers.rs introduce`). It is asked again every two minutes until it answers.
    A file without tags goes by its name, "Artist - Title". One that names no artist isn't played, and the page counts it.
 3. **Nothing is uploaded** and no file is changed. "Add to the server" stays a separate act.
 4. **Listens** of these files count and are sent as others are.
