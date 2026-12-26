@@ -237,17 +237,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     let (sync_tx, sync) = watch::channel(SyncView::default());
     tokio::spawn(sync_loop(client.clone(), player.clone(), snapshots.clone(), restored, sync_wake.clone(), sync_tx));
     let feeds = offline::Feeds { snapshots: snapshots.clone(), sync: sync.clone() };
-    let songs = kept.own.clone();
-    let offline = offline::spawn(kept, feeds);
-    let own_files = own_files::spawn(own_files::Parts {
-        api: client.api().clone(),
-        mirror: mirror.clone(),
-        dir: path.parent().unwrap_or(&path).to_owned(),
-        not: opts.music_dir.clone(),
-        songs,
-        sync: sync.clone(),
-        offline: offline.clone(),
-    });
+    let (offline, own_files) = files_here(kept, feeds, &path, opts.music_dir.clone());
     let (problems_tx, problems) = unbounded_channel();
     let commands = command_port(player.clone(), problems_tx);
     let session = Session {
@@ -275,6 +265,15 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         _watch: Arc::new(watch),
     };
     Ok((session, Streams { snapshots, connect: connect_rx, sync, problems, _connect_off: connect_off }))
+}
+
+/// What keeps songs on this device, and what plays those that were on it before. `not`: the folder downloads go to.
+fn files_here(kept: offline::Parts, feeds: offline::Feeds, mirror: &Path, not: Option<PathBuf>) -> (Offline, OwnFiles) {
+    let (api, songs, sync) = (kept.api.clone(), kept.own.clone(), feeds.sync.clone());
+    let (dir, own_mirror) = (mirror.parent().unwrap_or(mirror).to_owned(), kept.mirror.clone());
+    let offline = offline::spawn(kept, feeds);
+    let own = own_files::Parts { api, mirror: own_mirror, dir, not, songs, sync, offline: offline.clone() };
+    (offline, own_files::spawn(own))
 }
 
 /// `chorus` in the person's own music folder (`~/Music`), where this system has one.

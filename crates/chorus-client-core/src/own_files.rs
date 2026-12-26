@@ -98,22 +98,25 @@ pub fn read(folder: &Path, known: Vec<OwnFile>, not: &[PathBuf]) -> std::io::Res
         for entry in entries.flatten() {
             // A link isn't followed: it may lead back here.
             let (at, Ok(kind)) = (entry.path(), entry.file_type()) else { continue };
-            if entry.file_name().to_string_lossy().starts_with('.') || not.contains(&at) {
+            let hidden = entry.file_name().to_string_lossy().starts_with('.');
+            if hidden || not.contains(&at) {
                 continue;
             }
             if kind.is_dir() && deep < DEEP {
                 folders.push((at, deep + 1));
             } else if kind.is_file() && plays(&at) && found.len() < FILES {
-                let Some(mark) = entry.metadata().ok().as_ref().and_then(mark) else { continue };
-                match known.remove(&at).filter(|f| f.mark == mark) {
-                    Some(f) => found.push(f),
-                    None => found.extend(told(at, mark)),
-                }
+                found.extend(file_at(&entry, at, &mut known));
             }
         }
     }
     found.sort_by(|a, b| a.at.cmp(&b.at));
     Ok(found)
+}
+
+/// As it was read before, unless it changed.
+fn file_at(entry: &fs::DirEntry, at: PathBuf, known: &mut HashMap<PathBuf, OwnFile>) -> Option<OwnFile> {
+    let mark = mark(&entry.metadata().ok()?)?;
+    known.remove(&at).filter(|f| f.mark == mark).or_else(|| told(at, mark))
 }
 
 fn plays(at: &Path) -> bool {

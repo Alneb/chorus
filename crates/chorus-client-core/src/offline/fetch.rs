@@ -251,13 +251,6 @@ mod tests {
     use tokio::net::TcpListener;
 
     use super::*;
-    use crate::api::Api;
-    use crate::cover::Covers;
-    use crate::lookup::LookUps;
-    use crate::lyrics::LyricsStore;
-    use crate::mirror::Mirror;
-    use crate::offline::Files;
-    use crate::own_files::OwnSongs;
 
     const SONG: &[u8] = b"OggS: every byte of this song has its place in it";
 
@@ -306,18 +299,7 @@ mod tests {
         let (wall, asked) = (Arc::new(AtomicU64::new(20)), Arc::new(Mutex::new(Vec::new())));
         let url = server(wall.clone(), asked.clone()).await;
         let dir = tempfile::tempdir().unwrap();
-        let parts = || async {
-            let api = Api::new(&url, "chk_x".into()).unwrap();
-            Parts {
-                mirror: Mirror::open(&dir.path().join("m.db"), &url, "owner").await.unwrap(),
-                files: Files::new(dir.path().to_owned()),
-                covers: Covers::new(api.clone(), dir.path().join("covers")),
-                lyrics: LyricsStore::new(api.clone(), dir.path().join("lyrics")),
-                look_ups: LookUps::new(),
-                own: OwnSongs::default(),
-                api,
-            }
-        };
+        let parts = || Parts::of_test(dir.path(), &url);
         let song = TrackUid::from_u128(1);
         let first = from_server(&parts().await, "/stream", song).await;
         assert!(matches!(first, Err(DownloadError::Cut)), "{first:?}");

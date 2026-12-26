@@ -251,12 +251,20 @@ impl Worker {
                     self.server_is_back();
                 }
             }
-            () = sleep_until(self.paused), if self.paused.is_some() => self.paused = None,
-            () = sleep_until(self.waiting.values().min().copied()), if !self.waiting.is_empty() => {
-                self.waiting.retain(|_, until| *until > Instant::now());
-            }
+            () = sleep_until(self.next_try()) => self.try_again(),
         }
         Some(false)
+    }
+
+    /// When something that failed may be asked for again.
+    fn next_try(&self) -> Option<Instant> {
+        self.paused.into_iter().chain(self.waiting.values().copied()).min()
+    }
+
+    fn try_again(&mut self) {
+        let now = Instant::now();
+        self.paused = self.paused.filter(|until| *until > now);
+        self.waiting.retain(|_, until| *until > now);
     }
 
     /// What broke off with the connection goes on at once. A song its service refuses has the rest of its time.
@@ -681,9 +689,11 @@ fn old(path: &Path) -> bool {
     written.and_then(|w| w.elapsed().ok()).is_some_and(|age| age > PARTS_KEPT)
 }
 
+/// `None`: for ever.
 async fn sleep_until(at: Option<Instant>) {
-    if let Some(at) = at {
-        tokio::time::sleep_until(at).await;
+    match at {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
     }
 }
 
@@ -741,27 +751,11 @@ async fn download(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::Api;
     use crate::audio::sound::TrackSound;
-    use crate::cover::Covers;
-    use crate::lookup::LookUps;
-    use crate::lyrics::LyricsStore;
-    use crate::mirror::Mirror;
-    use crate::offline::Files;
-    use crate::own_files::OwnSongs;
 
     async fn worker(dir: &Path) -> Worker {
-        let api = Api::new("http://127.0.0.1:1", "chk_x".into()).unwrap();
-        let parts = Parts {
-            mirror: Mirror::open(&dir.join("m.db"), "http://127.0.0.1:1", "owner").await.unwrap(),
-            files: Files::new(dir.join("songs")),
-            covers: Covers::new(api.clone(), dir.join("covers")),
-            lyrics: LyricsStore::new(api.clone(), dir.join("lyrics")),
-            look_ups: LookUps::new(),
-            own: OwnSongs::default(),
-            api,
-        };
-        let mut w = Worker::new(parts, watch::channel(OfflineView::default()).0);
+        let mut w =
+            Worker::new(Parts::of_test(dir, "http://127.0.0.1:1").await, watch::channel(OfflineView::default()).0);
         w.open().await.unwrap();
         w
     }

@@ -7,7 +7,6 @@ use chorus_domain::scope::StreamScope;
 use chorus_wire::own_songs::{MOST, OwnSongTracks, OwnSongs};
 
 use crate::extract::Json;
-use crate::library::track_dto;
 use crate::media::Urls;
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
@@ -35,7 +34,7 @@ pub async fn own_songs(
             Some(id) => state.svc().library().track(id).await.map_err(service_err)?,
             None => None,
         };
-        tracks.push(row.map(|row| track_dto(&state, &urls, &row)));
+        tracks.push(row.map(|row| crate::library::track_dto(&state, &urls, &row)));
     }
     Ok(Json(OwnSongTracks { tracks }))
 }
