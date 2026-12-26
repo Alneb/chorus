@@ -12,8 +12,8 @@ use chorus_domain::stream::{ProviderId, RemoteRef};
 use chorus_domain::stream_evidence::Reading;
 use chorus_domain::stream_match::{
     AliasRelation, AliasSource, Aliases, ArtistBasis, Kin, MatchProfile, Offer, OfferKind, Pick, Poster, SongOrigin,
-    StreamScore, VersionAgreement, Wanted, could_be, kind_of, may_be_guessed, played_by_many, player_is_known,
-    rank_versions, rank_with, read_as, same_but_for_script, score_with,
+    StreamScore, VersionAgreement, Wanted, could_be, kind_of, may_be_guessed, played_by_many, played_by_others,
+    player_is_known, rank_versions, rank_with, read_as, same_but_for_script, score_with,
 };
 use chorus_providers::stream::{Kinds, RemoteHit, Tongue};
 use chorus_store::{Store, StoreError};
@@ -274,7 +274,8 @@ fn judge_as(wanted: &Wanted<'_>, readings: &[Reading], names: &Aliases, hits: &[
     let sure = sure.filter(|sure| {
         !many || ranked.iter().any(|(i, s)| i == sure && player_is_known(wanted, &offers[*i], s, names))
     });
-    match sure {
+    let other = |i: usize| ranked.iter().any(|(r, s)| *r == i && played_by_others(wanted, &offers[i], s, names));
+    match sure.filter(|i| !other(*i)) {
         Some(i) => Identified::Sure(Box::new(playable[i].clone())),
         None if ranked.is_empty() => Identified::NotFound(NotFound::NoResult),
         None => Identified::Unsure { hits: offered(&ranked, &playable), partly: false },

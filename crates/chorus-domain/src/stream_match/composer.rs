@@ -2,8 +2,12 @@
 
 use std::collections::BTreeSet;
 
-use super::titles::credit_parts;
-use super::{ArtistBasis, NameEvidence, Offer, OfferKind, StreamScore, VersionAgreement, Wanted, same_artist_with};
+use super::guess::latin;
+use super::titles::{contained, credit_parts};
+use super::{
+    ArtistBasis, MatchProfile, NameEvidence, Offer, OfferKind, StreamScore, VersionAgreement, Wanted, same_artist_with,
+    text_key,
+};
 
 /// How well an album's name must agree to say which recording is meant.
 const SAME_ALBUM: f64 = 0.95;
@@ -34,6 +38,31 @@ pub fn played_by_many(w: &Wanted<'_>, rows: &[(&Offer<'_>, &StreamScore)], names
 /// Whether a row of such a piece is the one meant all the same: its album was named, or its player was.
 pub fn player_is_known(w: &Wanted<'_>, o: &Offer<'_>, s: &StreamScore, names: &dyn NameEvidence) -> bool {
     s.album.is_some_and(|a| a >= SAME_ALBUM) || credit_parts(w.artist).len() > 1 && others(w, o, names).is_empty()
+}
+
+/// Each name of a credit once. A word that also stands inside a longer name says nothing by itself ("Orff" beside
+/// "Carl Orff"; the "Orchestra" of "Chicago Symphony Chorus and Orchestra", which every orchestra has).
+fn people(credit: &str) -> Vec<String> {
+    // The first part is the whole credit.
+    let parts: Vec<String> = credit_parts(credit).into_iter().skip(1).collect();
+    let inside = |p: &String| !p.contains(' ') && parts.iter().any(|q| q != p && contained(p, q));
+    parts.iter().filter(|p| !inside(p)).cloned().collect()
+}
+
+/// Whether both sides name who plays, and name quite other people beside the one they share ("Carl Orff, James Levine"
+/// and "Carl Orff, Fritz Mahler"). The length or the album can still say that it is one recording, but not an album
+/// that only has the piece's own name. Names in another script are no evidence: they may be the same people.
+pub fn played_by_others(w: &Wanted<'_>, o: &Offer<'_>, s: &StreamScore, names: &dyn NameEvidence) -> bool {
+    let same_album = s.album.is_some_and(|a| a >= SAME_ALBUM);
+    let named_after_piece = w.album.is_some_and(|a| contained(&text_key(a), &text_key(w.title)));
+    if s.length_ok(MatchProfile::Stream) == Some(true) || same_album && !named_after_piece {
+        return false;
+    }
+    let ours = people(w.artist);
+    let is_ours = |a: &String| ours.iter().any(|p| same_artist_with(p, std::slice::from_ref(a), names));
+    let (shared, theirs): (Vec<&String>, Vec<&String>) = o.artists.iter().partition(|a| is_ours(a));
+    let ours_only = ours.iter().any(|p| latin(p) && !same_artist_with(p, o.artists, names));
+    shared.len() == 1 && ours_only && theirs.iter().any(|a| latin(&text_key(a)))
 }
 
 #[cfg(test)]
@@ -100,5 +129,35 @@ mod tests {
         let both = "Ludwig van Beethoven, A Pianist";
         assert!(known(&wanted(both, "Für Elise", None), &[WHO, "A Pianist"]));
         assert!(!known(&wanted(both, "Für Elise", None), &[WHO, "Another One"]));
+    }
+
+    /// From a real history: Levine's Carmina Burana was taken for Fritz Mahler's, because both albums are called that.
+    #[test]
+    fn a_piece_by_other_players_is_another_recording() {
+        let others = |artist: &str, album: Option<&str>, ms: Option<u64>, artists: &[&str]| {
+            let w =
+                Wanted { duration_ms: ms, ..wanted(artist, "Carmina Burana: I. Primo vere, 5. Ecce gratum", album) };
+            let artists: Vec<String> = artists.iter().map(|a| (*a).to_owned()).collect();
+            let title = "Carmina Burana - I. Primo vere 5. Ecce gratum";
+            let o = Offer {
+                title,
+                artists: &artists,
+                album: album.map(|_| "Carmina Burana"),
+                duration_ms: Some(156_000),
+                version: Title::parse(title).version(),
+                kind: OfferKind::Song,
+            };
+            played_by_others(&w, &o, &score(&w, &o), &Aliases::default())
+        };
+        let levine = "Orff; Carl Orff; June Anderson, Bernd Weikl, Philip Creech, Chicago Symphony Chorus and \
+                      Orchestra, Chicago Symphony Orchestra, James Levine";
+        let mahler = ["Carl Orff", "Hartford Symphony Orchestra and Choir", "Fritz Mahler"];
+        assert!(others(levine, Some("Carmina Burana"), None, &mahler), "the album only names the piece");
+        assert!(others(levine, None, None, &mahler));
+        assert!(!others(levine, None, Some(156_000), &mahler), "the length says it is this one");
+        assert!(!others(levine, None, None, &["Carl Orff", "James Levine", "Chicago Symphony Orchestra"]));
+        assert!(!others("Carl Orff", None, None, &mahler), "no player was named");
+        assert!(!others(levine, None, None, &["Carl Orff"]), "the row names none");
+        assert!(!others("Carl Orff, 小澤征爾", None, None, &["Carl Orff", "Seiji Ozawa"]), "maybe the same man");
     }
 }
