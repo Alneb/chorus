@@ -20,7 +20,7 @@ use chorus_store::{Store, StoreError};
 
 use super::readings::other_words;
 use super::search::ProviderOutcome;
-use super::{Discover, SearchStatus};
+use super::{Discover, SearchAnswer, SearchStatus};
 use crate::error::Result;
 
 /// Longer than a typed search waits: nobody looks at it, and an answer is kept.
@@ -399,6 +399,13 @@ impl Discover {
         self.identify_by(hints, names, true).await
     }
 
+    /// `answer` with what the services have for `words` too, each row once.
+    async fn also_searched(&self, mut answer: SearchAnswer, words: &str) -> Result<SearchAnswer> {
+        answer.hits.extend(self.search(words, Kinds::TRACKS, ROWS, DEADLINE).await?.hits);
+        answer.hits = once_each(answer.hits);
+        Ok(answer)
+    }
+
     /// As [`Self::identify_as`]. The other names the song has by its ISRC always count for the rows; the services are
     /// asked once more in those words only if `ask_again`.
     pub(crate) async fn identify_by(&self, hints: &EntryHints, names: &Aliases, ask_again: bool) -> Result<Identified> {
@@ -412,18 +419,14 @@ impl Discover {
             && !matches!(found, Identified::Sure(_))
             && let Some(words) = other_words(hints, &readings)
         {
-            let more = self.search(&words, Kinds::TRACKS, ROWS, DEADLINE).await?;
-            answer.hits.extend(more.hits);
-            answer.hits = once_each(answer.hits);
+            answer = self.also_searched(answer, &words).await?;
             found = judge_read(hints, &readings, names, &answer.hits);
         }
         // A long list of names hides the song from a search: once more by fewer, or by its album.
         if matches!(found, Identified::NotFound(NotFound::NoResult))
             && let Some(words) = fewer_words(title, artist, said(hints.album.as_deref()))
         {
-            let more = self.search(&words, Kinds::TRACKS, ROWS, DEADLINE).await?;
-            answer.hits.extend(more.hits);
-            answer.hits = once_each(answer.hits);
+            answer = self.also_searched(answer, &words).await?;
             found = judge_read(hints, &readings, names, &answer.hits);
         }
         let names_of = [Some(title), Some(artist), said(hints.album.as_deref())];
