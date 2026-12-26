@@ -584,6 +584,7 @@ pub fn count(n: usize) -> u32 {
 #[cfg(test)]
 pub mod tests {
     use chorus_domain::id::Uid;
+    use chorus_domain::time::UnixMs;
 
     use super::*;
     use crate::views::Page;
@@ -893,9 +894,9 @@ pub mod tests {
             let how = Sorting { reversed: back, ..by(by_what) };
             s.playlists(&how).into_iter().map(|p| p.name).collect::<Vec<_>>()
         };
-        assert_eq!(names("name", false), ["Cherry", "Apple", "Berry", "Date"]);
-        assert_eq!(names("name", true), ["Cherry", "Date", "Berry", "Apple"]);
-        assert_eq!(s.playlists(&by("name"))[0].letter, "", "no letter leads to it");
+        assert_eq!(names("title", false), ["Cherry", "Apple", "Berry", "Date"]);
+        assert_eq!(names("title", true), ["Cherry", "Date", "Berry", "Apple"]);
+        assert_eq!(s.playlists(&by("title"))[0].letter, "", "no letter leads to it");
         let takers: Vec<_> = s.takers(&[]).into_iter().map(|t| t.playlist.name).collect();
         assert_eq!(takers, ["Cherry", "Apple", "Berry", "Date"]);
     }

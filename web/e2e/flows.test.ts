@@ -293,9 +293,9 @@ void test("a pinned playlist stands first, out of its folder too, until it is un
     await menu("Pin to the top");
     await first.getByText("Zz last by name").waitFor();
     await page.getByText("Pinned · ").first().waitFor();
-    await page.getByRole("button", { name: "Folders" }).click();
+    await page.getByRole("main").getByRole("button", { name: "Folders", exact: true }).click();
     await page.locator("main a", { hasText: "Zz last by name" }).first().waitFor();
-    await page.getByRole("button", { name: "Folders" }).click();
+    await page.getByRole("main").getByRole("button", { name: "Folders", exact: true }).click();
     await page.reload();
     await first.getByText("Zz last by name").waitFor();
     await menu("Unpin");
@@ -878,7 +878,9 @@ void test("a guest has every place, and an empty library", async () => {
 void test("an album a guest loves is on their first page, and nothing calls their library empty", async () => {
   let album: { id: string; name: string } | undefined;
   await flow("an album for a guest", DESK, async (page) => {
-    album = (await ask<{ items: { id: string; name: string }[] }>(page, "/api/library/albums")).items[0];
+    // The one that streams too: of the owner's files a guest is never told.
+    const { items } = await ask<{ items: { id: string; name: string }[] }>(page, "/api/library/albums");
+    album = items.find((a) => a.name === "Fence");
   });
   assert.ok(album);
   const { id, name } = album;
