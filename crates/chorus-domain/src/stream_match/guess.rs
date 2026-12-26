@@ -1,6 +1,8 @@
 //! Which rows may stand for a song nobody is sure of. A search always answers with something: for a song no
 //! service has, with others of the same words or the same people. Such a row is no guess.
 
+use std::collections::HashSet;
+
 use super::titles::{contained, work_key};
 use super::{ArtistBasis, MatchProfile, Offer, OfferKind, StreamScore, WHOLE_CONCERT_MS, Wanted, text_key};
 
@@ -15,13 +17,22 @@ pub fn could_be(w: &Wanted<'_>, o: &Offer<'_>, s: &StreamScore) -> bool {
     let artist = s.basis != ArtistBasis::Unmatched;
     let album = s.album.is_some_and(|a| a >= ALIKE);
     let (ours, theirs) = (text_key(w.title), text_key(o.title));
+    let upload = upload_of_one_song(o);
+    let work = || upload && names_work(w, &theirs);
     if s.title >= ALIKE || contained(&ours, &theirs) {
-        return artist
-            || album
-            || s.length_ok(MatchProfile::Stream) == Some(true)
-            || (upload_of_one_song(o) && names_work(w, &theirs));
+        return artist || album || s.length_ok(MatchProfile::Stream) == Some(true) || work();
+    }
+    if upload && says_its_words(&ours, &theirs) && (artist || work()) {
+        return true;
     }
     artist && s.length_ok(MatchProfile::Own) == Some(true) && (album || latin(&ours) != latin(&theirs))
+}
+
+/// Whether the title has every word of the one wanted, in another order: "Pursuit - Ace Attorney 6: Spirit of Justice"
+/// for "Spirit of Justice - Pursuit". Every one: two movements of a symphony differ by a single word.
+fn says_its_words(ours: &str, theirs: &str) -> bool {
+    let said: HashSet<&str> = theirs.split(' ').collect();
+    ours.split(' ').count() >= 3 && ours.split(' ').all(|w| said.contains(w))
 }
 
 /// Not an hour of somebody playing the game, and not a service's own song: that one credits its players, and would
