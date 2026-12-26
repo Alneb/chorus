@@ -17,6 +17,7 @@ const ONLY: Record<"member" | "guest", readonly (readonly [RegExp, string])[]> =
     [/^(Downloads|Upload)$/, "files on the server"],
     [/^Download (to the server|a song to the server when I love it)$/, "files on the server"],
     [/^(All|On the server|Only yours)$/, "a guest's music all streams: there are no parts to choose between"],
+    [/^(Save its files \(ZIP\)|Which files play…)$/, "files on the server"],
     [/^When a song has several files/, "a guest's songs have none"],
     [/^Albums you would like to have\. An album is ticked off by itself/, "it is once its files are here"],
     [/^The albums you bought there .* You can download them from their menu\.$/, "files on the server"],
