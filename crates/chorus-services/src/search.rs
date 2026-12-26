@@ -319,6 +319,16 @@ impl Search {
             None => self.store.tracks_page(limit, offset).await,
         }
     }
+
+    /// [`Self::tracks`], a song of several editions of an album once: what our own apps show.
+    pub async fn tracks_once(&self, query: &str, limit: u32) -> chorus_store::Result<Vec<TrackRow>> {
+        let Some(ids) = self.ranked(Kind::Tracks, query, limit.saturating_mul(2), 0).await? else {
+            return self.store.tracks_page(limit, 0).await;
+        };
+        let mut once = self.store.one_place_each(&ids).await?;
+        once.truncate(limit as usize);
+        self.store.track_rows(&once).await
+    }
 }
 
 /// Read the library and build its index. The generation is read *first*: a write landing during

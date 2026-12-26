@@ -619,7 +619,7 @@ pub async fn search(
     let urls = Urls::for_principal(&auth.principal);
     let artists = s.artists(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
     let albums = s.albums_once(&q.q, limit).await.map_err(|e| store_err(&e))?;
-    let tracks = s.tracks(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
+    let tracks = s.tracks_once(&q.q, limit).await.map_err(|e| store_err(&e))?;
     let mut lyrics = s.lyrics(&q.q).await.map_err(|e| store_err(&e))?;
     lyrics.retain(|hit| tracks.iter().all(|t| t.recording != hit.track.recording));
     let guessed = !(artists.is_empty() && albums.is_empty() && tracks.is_empty())

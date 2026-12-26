@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use chorus_wire::catalog::{EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::likes::LikeDto;
-use chorus_wire::playlists::{PlaylistList, PlaylistUid};
+use chorus_wire::playlists::PlaylistList;
 use chorus_wire::settings::UserSettingsDto;
 use chorus_wire::sync::{
     ChangeDto, MIRROR_SHAPE, MIRROR_SHAPES, MirrorShapes, SHAPES_OF_0_0_14, SyncChange as Change, SyncPage,
@@ -904,7 +904,7 @@ impl<T> IntoDocs<T> for chorus_wire::sync::SnapshotPage<T> {
 #[cfg(test)]
 mod tests {
     use chorus_domain::change::Op;
-    use chorus_domain::id::Uid;
+    use chorus_domain::id::{PlaylistUid, Uid};
 
     use super::*;
 
