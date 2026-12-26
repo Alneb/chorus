@@ -24,7 +24,7 @@ const LOOK_EVERY_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// More of one kind to read again than this, and the whole kind is copied by its bulk route: 500 come in one answer
 /// there, 64 when each is asked for by name.
-const COPY_OVER: usize = 2_000;
+pub(super) const COPY_OVER: usize = 2_000;
 
 /// Documents summed at once here: the text of a few hundred is read in one go.
 const SUMMED_AT_ONCE: u32 = 200;

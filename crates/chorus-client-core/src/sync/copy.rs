@@ -5,7 +5,8 @@ use futures_util::future;
 use tracing::info;
 
 use super::fetch::retrying;
-use super::{AT_ONCE, Place, SnapshotKind, SnapshotProgress, SyncEngine, SyncError};
+use super::sums::COPY_OVER;
+use super::{AT_ONCE, Place, Plan, SnapshotKind, SnapshotProgress, SyncEngine, SyncError};
 use crate::api::{Api, Failure};
 use crate::mirror::{Doc, DocKey};
 use crate::writes::Mark;
@@ -65,6 +66,8 @@ impl SyncEngine {
             info!(?kind, ms = started.elapsed().as_millis(), "sync: snapshot kind copied");
         }
 
+        self.ask_for_the_rest().await?;
+        self.follow_unlisted().await?;
         let mut tx = self.mirror.write().await?;
         let from = tx.finish_snapshot().await?;
         tx.set_checked_at(crate::writes::now().0).await?;
@@ -74,6 +77,39 @@ impl SyncEngine {
         info!(from, ?counts, "sync: snapshot done");
         let state = self.mirror.state().await?;
         Ok(Place { cursor: from, mark: state.mark, shape: state.shape, shapes: state.shapes })
+    }
+
+    /// What is here and not in the copy may have been merged into something else, which only the log said, and nobody
+    /// reads that part of it any more: asked for by its old id, the server leads on. Forgotten instead, a song kept
+    /// under that id would be lost. A whole library that went (the person has another now) is only forgotten.
+    async fn ask_for_the_rest(&self) -> Result<(), SyncError> {
+        let docs = self.mirror.not_copied(COPY_OVER + 1).await?;
+        if docs.is_empty() || docs.len() > COPY_OVER {
+            return Ok(());
+        }
+        let batch = self.refetch(&Plan { docs, ..Plan::default() }).await?;
+        self.write_batch(&batch).await?.commit().await?;
+        Ok(())
+    }
+
+    /// What was here and isn't listed any more may have been merged into another: only asking for it tells, and what is
+    /// known by the old id (a page that is open, music kept here) must lead on. Not for a whole other library.
+    async fn follow_unlisted(&self) -> Result<(), SyncError> {
+        let left = self.mirror.unlisted().await?;
+        if left.is_empty() || left.len() > COPY_OVER {
+            return Ok(());
+        }
+        info!(unlisted = left.len(), "sync: asking where they went");
+        let found = self.fetch_all(left).await?;
+        let mut tx = self.mirror.write().await?;
+        for (key, doc) in found.got {
+            if let Some(into) = doc.map(|d| d.key()).filter(|into| *into != key) {
+                tx.moved(key, into).await?;
+            }
+        }
+        tx.doubt(&found.failed).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// The person's own data of this moment, instead of all of it that is here.

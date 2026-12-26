@@ -85,7 +85,7 @@ impl Api {
     }
 
     /// The same connection, for a mirror.
-    pub(crate) fn for_keeping(self) -> Self {
+    pub fn for_keeping(self) -> Self {
         Self { keeps: true, ..self }
     }
 

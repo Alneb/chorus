@@ -341,6 +341,24 @@ async fn far_behind_only_what_differs_is_read() {
     assert_eq!(engine.pass().await.unwrap().refetched, 0, "once");
 }
 
+/// Songs were merged while the phone was away for longer than the log goes back: it copies everything anew, and what
+/// it knew by the old id still leads to the song (a storm found it, 2026-12-26).
+#[tokio::test]
+async fn a_song_merged_before_a_new_copy_is_found_by_its_old_id() {
+    let server = support::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let engine = SyncEngine::new(server.api(), mirror.clone());
+    engine.pass().await.unwrap();
+    let (old, new) = (server.tracks[1].1, server.tracks[0].1);
+    server.api().merge(LibraryRef::Recording(old), LibraryRef::Recording(new)).await.unwrap();
+    server.many_changes(20).await;
+    server.store.compact_changes(std::time::Duration::ZERO, 1).await.unwrap();
+    assert!(engine.pass().await.unwrap().snapshot);
+    assert_eq!(mirror.recording(old).await.unwrap().id, new);
+    assert_eq!(mirror.recording_copies(old).await.unwrap().recording, new);
+}
+
 /// "Show hidden" brings rows that no change names; far behind, the comparison sees them too.
 #[tokio::test]
 async fn far_behind_a_switched_show_hidden_is_followed() {
@@ -511,4 +529,24 @@ async fn a_playlists_best_guess_reaches_the_library_of_an_app() {
     assert_eq!(shown.tracks, [server.tracks[0].0], "it plays");
     assert!(shown.guesses.contains(&shown.places[0]), "and is said to be a guess");
     assert_eq!(shown.gaps.iter().map(|g| (g.title.as_str(), g.after)).collect::<Vec<_>>(), [("Nobody has it", 1)]);
+}
+
+/// The log is cut before the phone read that a song was merged into another: it copies everything again, and still
+/// finds the song by the id it knew. What was kept for playing without the server stands under that id.
+#[tokio::test]
+async fn a_song_merged_in_a_part_of_the_log_nobody_reads_any_more_is_found_by_its_old_id() {
+    let server = support::start().await;
+    let (old, kept) = (server.tracks[1].1, server.tracks[0].1);
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let engine = SyncEngine::new(server.api(), mirror.clone());
+    engine.pass().await.unwrap();
+    let body = json!({"from": {"kind": "recording", "id": old}, "into": {"kind": "recording", "id": kept}});
+    let sent = serde_json::to_vec(&body).unwrap();
+    let merges = "/api/merges";
+    let done = server.admin_api().raw(reqwest::Method::POST, merges, Some("application/json"), sent).await.unwrap();
+    assert!(done.status.is_success(), "{}", done.status);
+    server.store.compact_changes(std::time::Duration::ZERO, 0).await.unwrap();
+    assert!(engine.pass().await.unwrap().snapshot);
+    assert_eq!(mirror.recording(old).await.unwrap().id, kept);
 }

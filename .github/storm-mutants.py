@@ -6,6 +6,7 @@ MUTANTS = [
     ("a commit nobody waits for leaves no note", "mirror.rs",
      "        let done = tokio::spawn(async move {", "        let done = std::panic::AssertUnwindSafe(async move {",
      "cut_short"),
+    ("a copy forgets what was merged", "sync/copy.rs", "        self.ask_for_the_rest().await?;\n", "", "nobody_reads_any_more"),
     ("what was sent meanwhile isn't put on top", "mirror/answers.rs",
      "let acts = self.sent.since(asked);", "let acts = { let _ = self.sent.since(asked); Vec::new() };", STORM),
     ("an older answer replaces a newer one", "mirror/answers.rs",

@@ -1,6 +1,9 @@
 //! What the mirror keeps: a [`Doc`] under its [`DocKey`], and the entities each one shows.
 
+use std::borrow::Cow;
+
 use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
+use chorus_search::reading;
 use chorus_wire::catalog::{ArtistProfile, CopyList, CreditPartDto, EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::likes::LikeDto;
 use chorus_wire::per_user::{ExclusionDto, RatingDto, StarDto};
@@ -243,10 +246,10 @@ impl Doc {
         out
     }
 
-    /// The column lists built from documents sort by.
-    pub(super) fn sort(&self) -> Option<&str> {
+    /// The column lists built from documents sort by: a title in another script by its reading, as on the server.
+    pub(super) fn sort(&self) -> Option<Cow<'_, str>> {
         match self {
-            Self::Group(p) => Some(&p.group.title),
+            Self::Group(p) => Some(reading(&p.group.title, [])),
             _ => None,
         }
     }
