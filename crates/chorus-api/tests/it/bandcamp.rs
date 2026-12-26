@@ -121,6 +121,13 @@ async fn what_was_bought_stands_in_the_library_and_streams() {
             assert_eq!((status, &asked["waiting"]), (StatusCode::OK, &json!(2)), "{asked}");
             assert_eq!(ask("GET", "/api/downloads", None).await.1["items"], json!([]), "no other service is asked");
             assert_eq!(ask("GET", "/api/bandcamp", None).await.1["purchases"][0]["state"], "waiting");
+            // Bandcamp's sign-in ended: nothing would come from there, so the songs are looked for elsewhere.
+            let mut tx = store.write().await.unwrap();
+            tx.bandcamp_failed(user, "signed out", None).await.unwrap();
+            tx.commit().await.unwrap();
+            assert_eq!(ask("POST", "/api/downloads", Some(json!({"recordings": all}))).await.0, StatusCode::OK);
+            let listed = ask("GET", "/api/downloads", None).await.1;
+            assert_eq!(listed["items"].as_array().unwrap().len(), 2, "{listed}");
         } else {
             assert_eq!(status, StatusCode::FORBIDDEN);
             assert_eq!(ask("POST", "/api/bandcamp/fetch", Some(json!({}))).await.0, StatusCode::FORBIDDEN);
