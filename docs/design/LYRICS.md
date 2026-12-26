@@ -68,7 +68,7 @@ service is asked and clients show nothing.
 
 ## 5. Scanning
 
-**Tags.** chorus reads `LYRICS`, `UNSYNCEDLYRICS` and `LYRICS-<language>` in Vorbis comments, `USLT` and `SYLT` in ID3,
+**Tags.** Words tagged as `ja-Latn` or the like are a romanisation, all others the original. chorus reads `LYRICS`, `UNSYNCEDLYRICS` and `LYRICS-<language>` in Vorbis comments, `USLT` and `SYLT` in ID3,
 `©lyr` in MP4 and `Lyrics` in APE. Of several texts with one kind and language, the timed one is kept.
 
 **Files beside the song.** The name must be the song's, in the same folder; letter case doesn't matter.
@@ -95,6 +95,11 @@ service is asked and clients show nothing.
 5. the newest.
 
 The same text from two sources is shown once.
+
+**Latin letters below the lines.** Under an original in another script, the web and the phone show the song's own
+romanised version when it has one: line for line when both have as many, else by their times, up to half a second apart.
+When fewer than half of the lines find theirs, or there is no such version, the server's reading is shown
+([METADATA](METADATA.md#romanised-names)).
 
 ## 7. API
 

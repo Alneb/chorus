@@ -15,8 +15,7 @@ use crate::{ApiError, ApiState, Authed, ErrorBody};
 const MOST_TEXTS: usize = 1_000;
 const MOST_BYTES: usize = 100_000;
 
-/// Texts in Latin letters, in the order asked; `null` for one written in them already. The lines of a song belong in
-/// one request: together they tell Chinese from Japanese. An artist's
+/// Texts in Latin letters, in the order asked; `null` for one written in them already. An artist's
 /// own romanised name (from MusicBrainz or tags) wins over a reading.
 #[utoipa::path(post, path = "/api/romanise", tag = "library", operation_id = "romanise",
     request_body = RomaniseIn,

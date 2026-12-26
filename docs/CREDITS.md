@@ -14,6 +14,7 @@ non-commercial licences is never copied; such projects are studied for their beh
 | `crates/chorus-domain/src/name.rs` | coldstore, `backend/src/music/naming.rs` | by the author of chorus |
 | `crates/chorus-api/src/client_addr.rs`: the right-to-left walk of `X-Forwarded-For` | fileparty, `crates/fp-auth/src/client_ip.rs`, by the author of chorus | AGPL-3.0-or-later |
 | `extract/src/chorus_extract/items.py`: the normalisation of YouTube Music rows | coldstore, `runtime/music/ytm_helper.py` | by the author of chorus |
+| `crates/chorus-readings/data/japanese.bin.gz`: words, readings and costs, repacked by `docs/scripts/japanese-dictionary.py` | [IPA dictionary for MeCab](https://taku910.github.io/mecab/) 2.7.0-20070801, by the Nara Institute of Science and Technology and ICOT | NAIST-2003: free to use, change and pass on with its [notice](../crates/chorus-readings/data/LICENCE-IPADIC.txt), which the container image and the server's releases carry |
 | `docs/scripts/ci-annotate.mjs`, adapted to the stages of chorus's gate | Atlas, `scripts/dev/ci-annotate.mjs`, by the author of chorus | AGPL-3.0-or-later |
 | `.github/actions/rust-cache`, `.github/actions/system-libs`, the layer cache of the image workflow, the release workflow and the Dependabot policy | Atlas, by the author of chorus | AGPL-3.0-or-later |
 | `crates/chorus-providers/src/stream/innertube.rs`: the shape of the search request and the row-parsing rules, rewritten in Rust | [ytmusicapi](https://github.com/sigma67/ytmusicapi) | MIT |
@@ -49,8 +50,8 @@ files: `Cargo.lock`, `apps/*/Cargo.lock`, `web/package-lock.json` and `extract/u
 | [fractional_index](https://github.com/jamsocket/fractional_index) | MIT | The order of playlist entries |
 | [strsim](https://github.com/rapidfuzz/strsim-rs) | MIT | Similarity of names when matching |
 | [caseless](https://github.com/unicode-rs/rust-caseless) | MIT | Unicode case folding |
-| [kakasi](https://crates.io/crates/kakasi) by ThetaDev, with a dictionary from pykakasi | GPL-3.0 | Latin readings of Japanese names |
-| [any_ascii](https://github.com/anyascii/anyascii) by Hunter WB | ISC | Latin readings of names in other scripts |
+| [kakasi](https://crates.io/crates/kakasi) by ThetaDev, with a dictionary from pykakasi | GPL-3.0 | Latin readings of Japanese names in the apps' own lists; the server has the dictionary above |
+| [any_ascii](https://github.com/anyascii/anyascii) by Hunter WB | ISC | Latin readings of letters in other scripts |
 | [rand_pcg](https://crates.io/crates/rand_pcg) | MIT OR Apache-2.0 | The seeded generator behind shuffle |
 | [uuid](https://github.com/uuid-rs/uuid) | Apache-2.0 OR MIT | Public ids |
 | [rustix](https://github.com/bytecodealliance/rustix) | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | Free disk space |

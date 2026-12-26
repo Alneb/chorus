@@ -88,6 +88,8 @@ RUN cd /tmp/extract \
 COPY docs/scripts/music-map.py docs/scripts/song-map.py docs/scripts/catalogue-prepare.py /usr/share/chorus/data/
 COPY --chmod=755 docs/scripts/chorus-data /usr/local/bin/chorus-data
 COPY --from=build /usr/local/bin/chorusd /usr/local/bin/chorusd
+# The notice of the dictionary inside chorusd (docs/CREDITS.md) goes where it goes.
+COPY crates/chorus-readings/data/LICENCE-IPADIC.txt /usr/share/doc/chorus/
 COPY --from=web /web/dist /usr/share/chorus/web
 USER chorus
 ENV CHORUS_DB=/data/chorus.db \

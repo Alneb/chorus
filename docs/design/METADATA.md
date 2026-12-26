@@ -493,16 +493,45 @@ the server. See [Local copy and offline](MIRROR.md).
 
 A name in another script can be shown in Latin letters beside the original.
 
-- An artist's own romanised alias is used where a source gives one. Otherwise chorus generates a reading, from a
-  dictionary for Japanese and by letter for other scripts.
-- Text written only in Han characters is read as Japanese unless that is impossible.
+- An artist's own romanised alias is used where a source gives one. Otherwise chorus generates a reading.
 - A generated reading is never used to decide identity. Search also finds names by it.
 - Lists place a name in another script by its Latin form: of an artist the sort name if that is Latin, else the
   romanised alias, else the reading; of titles and printed credits the reading. "Волна" stands under V. The server keeps
   the form in `sorts_as` beside the name, so that a list still comes from an index; it is read when a change is committed,
   and again when the title, the sort name or the romanised alias changes. The clients' own lists follow the same rule
   (`sorting` in `chorus-client-core`).
-- `POST /api/romanise` answers readings for up to 1,000 texts, 100,000 bytes together.
+- `POST /api/romanise` answers readings for up to 1,000 texts, 100,000 bytes together. The lines of a song belong in one
+  request: together they tell which language it is in.
+- A song's own romanised lyrics go before a generated reading ([LYRICS](LYRICS.md) §6).
+
+How each script is read:
+
+| Script | How | What to expect |
+|---|---|---|
+| Japanese | By its grammar on the server (`chorus-readings`) | "Kesarete yomichi o hau koe-tachi ni kotaete". Right for most lines; a character with several readings can get the wrong one |
+| Chinese | Pinyin without tones, a space between syllables (`chinese.rs`) | Good. Characters with several readings by a short list. Cantonese is read as Mandarin |
+| Korean | Revised Romanisation, with the sounds that change inside a word | Good |
+| Greek | ELOT 743 | Good |
+| Cyrillic | Letter by letter; Ukrainian has its own rules, seen by its letters | Good |
+| Scripts of India | By letter, with the vowel each consonant has, and without those nobody says | Good for Hindi, fair for the others |
+| Thai | By letter, with vowels in the order they are said | Fair: no spaces between words, vowels that aren't written are missing |
+| Arabic, Persian, Hebrew | By letter | Poor: most vowels aren't written |
+| Others | By letter, from the tables of any_ascii | Fair |
+
+- **Japanese.** The text is cut into words with the IPA dictionary, as MeCab does it: of all ways to cut it, the likeliest.
+  Verbs and their endings are written as one word, particles apart, as "wa", "e" and "o". It is Hepburn, with long
+  vowels as they are written ("ou", "uu") and "n'" before a vowel. A name written in hiragana alone stays one word:
+  "Itoukanako".
+- The dictionary is in the program, 4 MB, so no build and no server downloads anything. In memory it takes about 15 MB
+  from its first use. `docs/scripts/japanese-dictionary.py` makes it, and holds the corrections for songs, such as 灯 as
+  "hi". **Why this one:** on 78 lines its readings were wrong in 10 as it is, those of UniDic in 11 and of Sudachi in 13;
+  both of these take over 100 MB on disk. The cutting is a small piece of code here (`analysis.rs`) and
+  no library, because the usual one for Rust, lindera, downloads its dictionary while it builds.
+- **The apps** don't carry it. They ask the server, and sort their own lists with a simpler reader (`kakasi`), so the
+  place of a Japanese name can differ a little between an app's own list and the server's.
+- **Japanese or Chinese.** A text with kana is Japanese. One of Han characters alone is Chinese when it has characters or
+  words that Japanese doesn't, or when the texts asked about with it are Chinese. Else it is Japanese, so the name of a
+  Chinese artist in traditional characters is often read as Japanese, unless a source gives a romanised one.
 
 ## Limitations
 
