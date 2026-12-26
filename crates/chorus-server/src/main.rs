@@ -296,6 +296,12 @@ async fn open_scans(
         scans.start()?;
     }
     tracing::info!(warm_ms = store.warm().await?, "store warmed up");
+    let kept = store.clone();
+    tokio::spawn(async move {
+        if let Err(e) = kept.keep_log_short().await {
+            tracing::warn!(error = %e, "the database's log is left to whoever saves something");
+        }
+    });
     Ok(scans)
 }
 

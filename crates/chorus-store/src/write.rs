@@ -37,7 +37,7 @@ pub struct WriteTx {
     signals: Signals,
     /// The download list changed in this transaction.
     downloads: bool,
-    _held: Held,
+    held: Held,
 }
 
 /// Held longer than this, the writer keeps somebody's change waiting for long enough to notice.
@@ -48,11 +48,13 @@ const LONG: Duration = Duration::from_millis(700);
 pub(crate) struct Held {
     by: &'static Location<'static>,
     since: Instant,
+    /// When the commit itself began: the rest is what was done before it.
+    committing: Option<Instant>,
 }
 
 impl Held {
     pub(crate) fn new(by: &'static Location<'static>) -> Self {
-        Self { by, since: Instant::now() }
+        Self { by, since: Instant::now(), committing: None }
     }
 }
 
@@ -60,7 +62,8 @@ impl Drop for Held {
     fn drop(&mut self) {
         let held = self.since.elapsed();
         if held > LONG {
-            tracing::info!(by = %self.by, ms = held.as_millis(), "the writer was held for long: what people save waited");
+            let commit_ms = self.committing.map_or(0, |c| c.elapsed().as_millis());
+            tracing::info!(by = %self.by, ms = held.as_millis(), commit_ms, "the writer was held for long: what people save waited");
         }
     }
 }
@@ -78,7 +81,7 @@ pub(crate) struct Signals {
 impl WriteTx {
     pub(crate) fn new(tx: Transaction<'static, Sqlite>, now: UnixMs, signals: Signals, held: Held) -> Self {
         let (changes, seen, touched) = (Vec::new(), HashMap::new(), HashSet::new());
-        Self { tx, now, changes, seen, touched, signals, downloads: false, _held: held }
+        Self { tx, now, changes, seen, touched, signals, downloads: false, held }
     }
 
     /// The connection, for repository methods.
@@ -155,6 +158,7 @@ impl WriteTx {
             last = Some(seq);
         }
         let named = self.name_write(changes.iter().flatten().any(crate::once::is_a_write)).await?;
+        self.held.committing = Some(Instant::now());
         self.tx.commit().await?;
         if named {
             crate::once::named();
