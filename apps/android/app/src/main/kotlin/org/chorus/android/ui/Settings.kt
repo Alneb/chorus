@@ -70,6 +70,10 @@ fun SettingsScreen() {
         OwnData()
         ToBandcamp()
         Goes("Loved and rated", "Hearts, stars and hidden things, with undo") { nav.go(Screen.Aside(Side.MARKS)) }
+        Goes("Never played again", "Songs and artists you turned away") {
+          nav.past = LEARNED
+          nav.first(Screen.History)
+        }
       }
       Subject("Account", "${account.user} on ${account.server}") {
         Goes("Your devices", "This one is ${account.device}. Opens in the browser.") { model.webPage(pages, "settings/apps") }

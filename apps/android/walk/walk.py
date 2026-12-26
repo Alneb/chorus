@@ -388,8 +388,8 @@ def marks_on_a_song(p: Phone) -> None:
     look(p, "song-menu")
     p.tap("4 stars")
     p.tap("More about Lantern")
-    p.scroll_tap("Less like this…")
-    look(p, "song-menu-less")
+    p.scroll_tap("More…")
+    look(p, "song-menu-more")
     p.tap("Hate this song")
     look(p, "album-marked")
     home(p)
@@ -1182,21 +1182,35 @@ def an_artist_turned_away_comes_back(p: Phone) -> None:
     # An earlier step left this page far down: opened again it begins at its top.
     p.scroll_tap("Harbour Lights")
     p.tap("More about Harbour Lights")
-    p.scroll_tap("Less like this…")
-    p.tap("No more of this artist")
+    p.scroll_tap("Never play Harbour Lights again")
+    p.see("Harbour Lights won’t play again unless you pick them.")
     home(p)
-    p.tap("History", last=True)
-    library_tab(p, "What it learned")
+    p.tap("Settings")
+    p.scroll_tap("Never played again")
     look(p, "learned")
-    p.reach("Bring back")
     p.see("Harbour Lights")
-    look(p, "learned-hidden")
-    p.tap("Bring back")
-    p.gone("Never played unasked")
+    p.tap("Play again")
+    p.gone("Never played again")
     # Refused and brought back: one line each, though the server keeps two changes of both.
     library_tab(p, "Loved and rated")
-    p.see("No more of Harbour Lights")
+    p.see("Never again: Harbour Lights")
     p.see("Playing again: Harbour Lights")
+
+
+@step
+def a_songs_menu_turns_its_artist_away(p: Phone) -> None:
+    """And says how to take that back in the same place; the song itself is a line of its own."""
+    album(p, "First Light")
+    p.tap("More about Morning")
+    p.reach("Never play this song again")
+    look(p, "song-menu-never")
+    p.scroll_tap("Never play Harbour Lights again")
+    p.tap("Undo")
+    p.tap("More about Morning")
+    p.scroll_tap("Never play Harbour Lights again")
+    p.tap("More about Morning")
+    p.scroll_tap("Play Harbour Lights again")
+    p.see("Harbour Lights can play again.")
 
 
 @step

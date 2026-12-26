@@ -112,6 +112,17 @@ fun LearnedView() {
     now == null && problem != null -> Message("The server didn’t answer", problem, "Try again") { scope.launch { read() } }
     now == null -> Soft("Reading it…")
     else -> LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
+      if (now.hidden.isNotEmpty()) item("hidden") {
+        Column {
+          Section("Never played again")
+          Soft("Songs and artists you turned away. They still play when you pick them.")
+        }
+      }
+      items(now.hidden, { "hidden ${it.id}" }) { h ->
+        Line(h.title, h.under, { if (h.artist) nav.open(Place.Artist(h.id)) }) {
+          Quiet("Play again", Modifier.padding(end = 12.dp)) { change { model.core.bringBack(h) } }
+        }
+      }
       if (now.artists.isNotEmpty()) item("field") {
         Column {
           Soft("What you finish moves an artist up, what you skip moves them down, and the large ones you played most. Press one to change it.")
@@ -124,12 +135,6 @@ fun LearnedView() {
           FlowRow(Modifier.padding(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (g in now.genres.sortedByDescending { it.lean }) Leans(g) { open(g) }
           }
-        }
-      }
-      if (now.hidden.isNotEmpty()) item("hidden") { Section("Never played unasked") }
-      items(now.hidden, { "hidden ${it.id}" }) { h ->
-        Line(h.title, h.under, { if (h.artist) nav.open(Place.Artist(h.id)) }) {
-          Quiet("Bring back", Modifier.padding(end = 12.dp)) { change { model.core.bringBack(h) } }
         }
       }
       if (now.artists.isEmpty() && now.hidden.isEmpty() && now.genres.isEmpty()) item("none") { Soft("Nothing yet. Listen for a while and it shows up here.") }

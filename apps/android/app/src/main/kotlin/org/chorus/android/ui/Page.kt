@@ -288,7 +288,8 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   }
   if (page.songs.isNotEmpty() && (record || list != null || place is Place.Genre)) add(Choice(Glyph.MIX, "Start radio", group = Group.MAIN) { model.radio(place) })
   if (record) {
-    add(hideChoice(page.hidden) { model.hide(place, !page.hidden, page.title) })
+    if (place is Place.Artist) add(awayChoice(page.title, Away.THEM, page.refused) { model.turnAway(place, !page.refused, page.title) })
+    else add(awayChoice("this album", Away.IT, page.hidden) { model.turnAway(place, !page.hidden, page.title) })
   }
   if ((record || place is Place.Edition) && model.core.adds()) add(Choice(Glyph.DISC, "Which files play", group = Group.MORE) { menus.files(model, place, page.title) })
   // On its own page there is a button for both.
@@ -296,7 +297,6 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   if (arrange == null && keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.MAIN) { menus.keeping(place, page, model) })
   if (record) {
     add(Choice(Glyph.HEART, if (page.starred) "Loved" else "Love", fill = page.starred, group = Group.QUICK) { model.star(place, !page.starred) })
-    if (place is Place.Artist) add(refuseChoice(page.refused) { model.refuse(place.id, page.title, !page.refused) })
     if (page.songs.isEmpty()) add(starsChoice(page.stars.toInt()) { model.rate(place, it) })
   }
   // Only who may is offered it, a guest never.

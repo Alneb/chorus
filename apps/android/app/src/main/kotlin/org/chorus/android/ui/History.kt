@@ -51,7 +51,8 @@ import uniffi.chorus.Sounding
 import uniffi.chorus.Trouble
 
 private val VIEWS = listOf("Played", "Statistics", "Your year", "Loved and rated", "What it learned", "Your map")
-private const val LEARNED = 4
+/** What was learned from the plays, and who was turned away. */
+internal const val LEARNED = 4
 private const val MAP = 5
 /** As they stand on the page. */
 private val ORDER = listOf(0, 1, MAP, 2, 3, LEARNED)
