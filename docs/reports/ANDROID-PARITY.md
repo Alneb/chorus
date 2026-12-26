@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 82 done, 0 partial, 0 missing, of 82; and 31 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 83 done, 0 partial, 0 missing, of 83; and 30 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (82)
+## Done (83)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -68,6 +68,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Most played artists, and listening statistics — `statistics`
 - One's music as a map: artists as places, areas, plays by year, the day's suggestions among them — `taste_map`
 - Who took part in an album and its songs, by Discogs' public file — `took_part`
+- Fix listen links (unlinked, suspicious, link, unlink, re-resolve) — `listen_is`, `listen_is_not`, `listen_was`
 - Names and lyrics in other scripts, with their Latin reading — `latin`
 - The shared queue and Chorus Connect (play here, move playback, remote control) — `queue`, `play_on`, `arrange`, `jump`, `unqueue`
 - Another app's player (what it plays now; pause, next, volume from here; the queue there and back) — `steer_app`, `hand_app`, `take_app`
@@ -96,7 +97,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Library scans (start one, see its progress, end it) — `server_now`, `scan`
 - The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) — `server_now`
 
-## Left to the web (31)
+## Left to the web (30)
 
 - Albums that are here in lossy files alone (tidying the library stays on the web)
 - Lossy files whose song is here in a lossless file too (tidying the library stays on the web)
@@ -110,7 +111,6 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - The metadata sources: on/off and what each has said (curating the library stays on the web)
 - Find the right release: ask a source now, candidates judged against ours (curating the library stays on the web)
 - Which recording does a song sound like (AcoustID, on demand) (curating the library stays on the web)
-- Fix listen links (unlinked, suspicious, link, unlink, re-resolve) (curating the library stays on the web)
 - Import a folder of playlist files; write playlist files now (admin) (administration stays on the web)
 - Review inbox (merge suggestions, batch decisions) (curating the library stays on the web)
 - Library history and undo (curating the library stays on the web)

@@ -225,7 +225,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Most played artists, and listening statistics | `statistics` |  |  |
 | One's music as a map: artists as places, areas, plays by year, the day's suggestions among them | `taste_map` |  |  |
 | Who took part in an album and its songs, by Discogs' public file | `took_part` |  |  |
-| Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | web only: curating the library stays on the web |  |  |
+| Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | `listen_is`, `listen_is_not`, `listen_was` (one listen, from its menu; guests too); the lists of doubtful ones web only: for a big screen |  |  |
 | Names and lyrics in other scripts, with their Latin reading | `latin` |  |  |
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |
 | Another app's player (what it plays now; pause, next, volume from here; the queue there and back) | `steer_app`, `hand_app`, `take_app` |  |  |
