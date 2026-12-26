@@ -4,14 +4,15 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use axum::http::StatusCode;
+use chorus_domain::scope::LibraryScope;
 use chorus_services::bandcamp::{BandcampError, BandcampSale, SaleState};
 use chorus_wire::bandcamp::{BandcampDto, ConnectBandcamp, FetchPurchases, PurchaseDto, PurchaseState, SetBandcamp};
 
 use crate::extract::Json;
 use crate::service_call::service_err;
-use crate::{Adder, ApiError, ApiState, ErrorBody};
+use crate::{Adder, ApiError, ApiState, Authed, ErrorBody};
 
-fn bandcamp_err(e: BandcampError) -> ApiError {
+pub(crate) fn bandcamp_err(e: BandcampError) -> ApiError {
     match e {
         BandcampError::NoCookie => {
             ApiError::BadRequest("this isn't Bandcamp's cookie: copy the value of the one that is called identity")
@@ -34,6 +35,7 @@ async fn mine(state: &ApiState, user: chorus_domain::id::UserId) -> Result<Json<
         id: s.listed.sale,
         artist: s.listed.artist,
         title: s.listed.title,
+        album: s.album,
         state: match s.state {
             SaleState::There => PurchaseState::There,
             SaleState::Waiting => PurchaseState::Waiting,
@@ -43,40 +45,45 @@ async fn mine(state: &ApiState, user: chorus_domain::id::UserId) -> Result<Json<
         next_try_at: s.next_at.filter(|_| s.reason.is_some()).map(|t| t.0),
         reason: s.reason,
     };
+    let to_come = u32::try_from(sales.iter().filter(|s| s.to_come).count()).unwrap_or(u32::MAX);
     Ok(Json(BandcampDto {
         name: account.fan,
         automatic: account.automatic,
         looked_at: account.looked_at.map(|t| t.0),
         next_look_at: account.due_at.map(|t| t.0),
         failure: account.failure,
+        to_come,
         purchases: sales.into_iter().map(purchase).collect(),
     }))
 }
 
 /// The caller's account at Bandcamp and what they bought there.
 #[utoipa::path(get, path = "/api/bandcamp", tag = "library", operation_id = "bandcamp",
-    security(("device_key" = ["curate"]), ("session" = [])),
+    security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = BandcampDto), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 404, body = ErrorBody, description = "none is connected")))]
-pub async fn get(Adder(who): Adder, State(state): State<Arc<ApiState>>) -> Result<Json<BandcampDto>, ApiError> {
-    mine(&state, who.user().id).await
+pub async fn get(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<BandcampDto>, ApiError> {
+    mine(&state, auth.principal.user().id).await
 }
 
-/// Connect the caller's account at Bandcamp, or connect it again. What they own there is listed soon after; it is only
-/// fetched when they ask for it.
+/// Connect the caller's account at Bandcamp, or connect it again. What they own there stands in their
+/// library soon after and streams from there; it is only saved here when they ask for it.
 #[utoipa::path(put, path = "/api/bandcamp", tag = "library", operation_id = "connect_bandcamp",
-    request_body = ConnectBandcamp, security(("device_key" = ["curate"]), ("session" = [])),
+    request_body = ConnectBandcamp, security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = BandcampDto), (status = 400, body = ErrorBody, description = "that is no such cookie"),
         (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "Bandcamp doesn't know that sign-in"),
         (status = 502, body = ErrorBody, description = "Bandcamp didn't answer")))]
 pub async fn connect(
-    Adder(who): Adder,
+    auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Json(new): Json<ConnectBandcamp>,
 ) -> Result<Json<BandcampDto>, ApiError> {
-    state.bandcamp.connect(who.user().id, &new.cookie).await.map_err(bandcamp_err)?;
-    mine(&state, who.user().id).await
+    state.bandcamp.connect(auth.principal.user().id, &new.cookie).await.map_err(bandcamp_err)?;
+    mine(&state, auth.principal.user().id).await
 }
 
 /// Whether what the caller buys at Bandcamp from now on comes into their library by itself.
@@ -95,11 +102,14 @@ pub async fn set(
 
 /// Forget the caller's account at Bandcamp. The music that came from there stays.
 #[utoipa::path(delete, path = "/api/bandcamp", tag = "library", operation_id = "disconnect_bandcamp",
-    security(("device_key" = ["curate"]), ("session" = [])),
+    security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 204), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 404, body = ErrorBody, description = "none is connected")))]
-pub async fn disconnect(Adder(who): Adder, State(state): State<Arc<ApiState>>) -> Result<StatusCode, ApiError> {
-    let gone = state.bandcamp.disconnect(who.user().id).await.map_err(bandcamp_err)?;
+pub async fn disconnect(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<StatusCode, ApiError> {
+    let gone = state.bandcamp.disconnect(auth.principal.user().id).await.map_err(bandcamp_err)?;
     if gone { Ok(StatusCode::NO_CONTENT) } else { Err(ApiError::NotFound("Bandcamp account")) }
 }
 

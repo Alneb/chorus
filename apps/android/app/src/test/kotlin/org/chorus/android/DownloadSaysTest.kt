@@ -30,11 +30,10 @@ class DownloadSaysTest {
 
   @Test
   fun bandcampSaysHowItStands() {
-    val mine = Bandcamp("somebody", false, 1L, null, 0u, false, emptyList())
-    assertEquals("Not connected", stands(null))
+    val mine = Bandcamp("somebody", "2 purchases in your library", false, null, false, false, emptyList(), emptyList())
+    assertEquals("Your purchases, in your library", stands(null))
     assertEquals("Connected as somebody", stands(mine))
-    assertEquals("Connected as somebody, 3 to get", stands(mine.copy(left = 3u)))
-    assertEquals("Connected as somebody, but nothing comes now", stands(mine.copy(trouble = "Nothing comes", left = 3u)))
+    assertEquals("Connected as somebody, but nothing new comes now", stands(mine.copy(trouble = "Nothing comes")))
   }
 
   @Test

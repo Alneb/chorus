@@ -160,16 +160,29 @@ A deleted playlist is kept for 30 days. At the end of the **Playlists** page, op
 **Bring it back**.
 
 ### Playlists from elsewhere
-**To bring in playlists from another app**, put their files in a music folder. chorus reads `.m3u8`, `.xspf`, `.jspf` and
-Navidrome's `.nsp` files with every scan. For Spotify playlists, save them with [Exportify](https://exportify.net) as
-`.csv`. They become playlists of the server's first administrator.
+**To bring your playlists from Spotify, YouTube or another service**, press **New playlist** on the **Playlists** page
+(on Android **New**) and choose **Import playlists…**. Say where they come from, and follow the short instructions there
+to get the file. Then choose the file, tick the playlists you want, and press **Import**. Guests can do this too.
+
+| From | The file |
+|---|---|
+| Spotify | The zip of [Exportify](https://exportify.net), at once; or Spotify's own "Account data", which takes days |
+| YouTube, YouTube Music | The zip of [Google Takeout](https://takeout.google.com): only **YouTube and YouTube Music**, and of it only **history** and **playlists**, with the history as **JSON**. For one public or unlisted playlist its link is enough |
+| Apple Music, Deezer, Tidal and others | The `.csv` of a converter such as TuneMyMusic or Soundiiz |
+| Another player | `.m3u8`, `.xspf` or `.jspf` |
+
+Songs that aren't in the library are looked for in the next hours, and stream. Spotify's own file also holds what you heard
+in the last year, and Google's your whole history at YouTube Music: chorus offers to bring that in too.
+
+**An administrator** can also put playlist files in a music folder: chorus reads `.m3u8`, `.xspf`, `.jspf`, `.csv` and
+Navidrome's `.nsp` with every scan. They become playlists of the server's first administrator.
 
 - Songs that chorus isn't sure about play as its best guess and are marked with a question mark. Press it to say that the
   guess is right, or to choose another song.
 - The buttons above the songs in the web app, and **Songs to check** in a playlist's menu on Android, list the guesses
   and the songs that are missing by why, such as "no service has". **Choose the song…** in the web app settles one.
-- If you deleted an imported playlist, the next scan doesn't bring it back. **Deleted imports** on the **Playlists** page
-  can let it come back.
+- If you deleted a playlist that came from a music folder, the next scan doesn't bring it back. **Deleted imports** on the
+  **Playlists** page can let it come back.
 
 ### Playlists and ListenBrainz
 **To keep a playlist at ListenBrainz too**, connect your account first
@@ -187,14 +200,20 @@ Only its maker changes its songs; to change them yourself, choose **Save a copy�
 In the other direction, chorus keeps every playlist as a file, so other programs can read it. An administrator switches
 that under **Server → Settings** with **Keep every playlist as a file too**.
 
-## Bring what you bought on Bandcamp
-In the web app on a computer, open **Downloads → Bandcamp** and follow the three steps there: they copy your sign-in from
-the browser. Then **Bring … into the library** fetches everything you own there, in full quality, and **Bring** beside an
-album only that one.
+## What you bought on Bandcamp
+Connect your account once, and the albums you own there stand in your library, marked **Bandcamp**. They stream right
+away, and guests can do this too.
 
-- What you buy later comes by itself, within half a day. Take the tick away to choose each time.
-- An album that didn't come says why, and has **Try again**.
-- **Disconnect** makes chorus forget the sign-in. The music stays.
+- **On Android:** open **Settings → Bandcamp** and sign in on Bandcamp's own page.
+- **In the web app:** open **Settings**, find **Bandcamp** and follow the three steps there, on a computer. They copy your
+  sign-in from the browser.
+
+**To have an album as files**, choose **Download** in its menu: it comes from Bandcamp in full quality. Tick **Download
+what I buy from now on** to have that done by itself. Guests have no folder on the server, so they only stream.
+
+- What you buy later appears within half a day.
+- To take an album out of the library, take its heart away. Purchases you hid at Bandcamp don't appear.
+- **Disconnect** makes chorus forget the sign-in. The albums stay.
 
 ## Search
 Press **Search**, or `/` in the web app, and type. Results from your library come first, then those of the streaming

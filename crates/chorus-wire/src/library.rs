@@ -100,12 +100,15 @@ pub struct WaveformDto {
 /// of those ahead for it (docs/design/CLIENT-LOOKUPS.md).
 pub const LOOKS_UP_HEADER: &str = "x-chorus-looks-up";
 
-/// A track's YouTube video and how to ask for its audio without the server [G-450].
+/// How an app gets a track's audio without the server [G-450]: a YouTube video and how to ask for it, or an address.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct LookUpDto {
-    /// `null`: ask the server for the stream, as for any track.
+    /// `null`, with no `sound` either: ask the server for the stream, as for any track.
     pub video: Option<String>,
+    /// Where Bandcamp keeps the audio, good for a while and for whoever asks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound: Option<String>,
     /// Who to say one is, best first. The running yt-dlp's own words, so they change with it.
     pub clients: Vec<LookUpClientDto>,
 }

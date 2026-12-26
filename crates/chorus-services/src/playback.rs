@@ -267,11 +267,13 @@ async fn send(
     result.map(|planned| planned.on_board(watch))
 }
 
-/// A video an app may ask YouTube for by itself, and how (docs/design/CLIENT-LOOKUPS.md).
+/// What an app may fetch by itself (docs/design/CLIENT-LOOKUPS.md).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LookUp {
-    pub video: VideoId,
-    pub clients: Vec<LookUpClient>,
+pub enum LookUp {
+    /// A video to ask YouTube for, and how.
+    Video { video: VideoId, clients: Vec<LookUpClient> },
+    /// Where Bandcamp keeps the sound: it answers whoever has the address.
+    Sound(String),
 }
 
 /// What `user`'s app may get by itself when `track` plays. `None` where the server does better: a
@@ -291,14 +293,19 @@ pub async fn look_up(
     if discover.kept(&s.stream).is_some() {
         return Ok(None);
     }
-    let Some(video) = s.stream.video() else { return Ok(None) };
+    if !matches!(s.stream.provider(), ProviderId::YtMusic | ProviderId::YouTube | ProviderId::Bandcamp) {
+        return Ok(None);
+    }
     let preset = store.stream_quality(user, device).await?.on(Network::Any);
     let wish = StreamWish { device, ..StreamWish::default() };
     if !as_it_is && !matches!(choose(s.codec, s.bitrate_kbps, &wish, Some(preset)), Delivery::Original) {
         return Ok(None);
     }
+    let Some(video) = s.stream.video() else {
+        return Ok(discover.audio(&s.stream).await.ok().map(|a| LookUp::Sound(a.resolved().url.clone())));
+    };
     let clients = discover.look_up_clients(&s.stream);
-    Ok((!clients.is_empty()).then(|| LookUp { video: video.clone(), clients }))
+    Ok((!clients.is_empty()).then(|| LookUp::Video { video: video.clone(), clients }))
 }
 
 /// What plays for a track, and how the listener wants it: what an app's own abilities are held against.

@@ -19,6 +19,7 @@ pub mod lastfm;
 pub mod listenbrainz;
 pub mod maloja;
 pub mod spotify;
+mod takeout_page;
 pub mod youtube_music;
 
 use std::collections::BTreeMap;
@@ -112,6 +113,7 @@ impl ExternalListen {
         t.release_artist = chorus_domain::listen::optional("release_artist", self.release_artist.as_deref())?;
         t.track_number = self.track_number;
         t.duration = self.duration;
+        t.heard = self.played;
         t.recording_mbid = self.recording_mbid.as_deref().and_then(|m| Mbid::parse(m).ok());
         t.release_mbid = self.release_mbid.as_deref().and_then(|m| Mbid::parse(m).ok());
         t.artist_mbids = self.artist_mbids.iter().filter_map(|m| Mbid::parse(m).ok()).collect();

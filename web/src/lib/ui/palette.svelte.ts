@@ -47,7 +47,6 @@ const PLACES: readonly Command[] = [
   place("Loved and rated", "heart", { page: "marks" }),
   place("Now playing", "play", { page: "now" }),
   place("Downloads", "down", { page: "downloads" }),
-  place("Bandcamp purchases", "down", { page: "bandcamp" }),
   place("Tidy up", "tidy", { page: "tidy" }),
   place("Settings", "settings", { page: "settings" }),
   place("Apps & passwords", "settings", { page: "settings", tab: "apps" }),

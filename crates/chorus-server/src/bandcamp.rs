@@ -1,9 +1,12 @@
 //! What people bought on Bandcamp [G-219]: the service with its addresses, and the job that runs it.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
+use chorus_api::ApiState;
 use chorus_auth::seal::Sealer;
+use chorus_providers::stream::budget::{self, Who};
 use chorus_services::background::Job;
 use chorus_services::bandcamp::{BandcampBuys, Purchases};
 use chorus_services::scans::Scans;
@@ -32,6 +35,23 @@ pub fn bringing(purchases: &Purchases) -> Job {
             purchases.pass().await?;
             Ok(false)
         }
+    })
+    .woken_by(wake)
+}
+
+/// Put what people bought into their libraries, one after the other.
+pub fn showing(api: Arc<ApiState>) -> Job {
+    let wake = api.bandcamp.listed();
+    Job::new("Bandcamp albums", EVERY, move || {
+        let api = api.clone();
+        budget::asked_by(Who::Later, async move {
+            let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
+            let shown = api.bandcamp.show(&whole, chorus_services::scrobble::now()).await?;
+            if shown {
+                tokio::time::sleep(PACE).await;
+            }
+            Ok(shown)
+        })
     })
     .woken_by(wake)
 }

@@ -188,6 +188,30 @@ class Items(unittest.TestCase):
             handlers.album(Album("1", "soundcloud"))
         self.assertEqual(e.exception.cls, "not_found")
 
+    def test_a_playlists_songs_are_read_as_an_albums(self):
+        asked = []
+
+        class Page:
+            def get_playlist(self, at, limit):
+                asked.append((at, limit))
+                if at == "PLgone":
+                    raise RuntimeError("Server returned HTTP 400: Bad Request.\nRequest contains an invalid argument.")
+                if at == "PLodd":
+                    raise RuntimeError("Server returned HTTP 503: Service Unavailable.")
+                song = {"videoId": "4IJI6soiQhI", "title": "Karma Police", "artists": [{"name": "Radiohead", "id": "UC1"}],
+                        "album": {"name": "OK Computer", "id": "MPREb_1"}, "duration_seconds": 264}
+                return {"title": "On the way", "tracks": [song, {**song, "videoId": None}]}
+
+        with mock.patch.object(handlers, "_ytm", Page):
+            a = handlers.album(Album("PLabc"))
+            self.assertEqual((a["title"], [t["title"] for t in a["tracks"]]), ("On the way", ["Karma Police"]))
+            self.assertEqual((a["tracks"][0]["duration_s"], a["tracks"][0]["album"]["name"]), (264, "OK Computer"))
+            for at, cls in (("PLgone", "not_found"), ("PLodd", "unavailable")):
+                with self.assertRaises(ProtocolError) as e:
+                    handlers.handle(Album(at))
+                self.assertEqual(e.exception.cls, cls)
+        self.assertEqual(asked[0], ("PLabc", handlers.MAX_PLAYLIST_TRACKS))
+
     def test_a_soundcloud_users_page_tells_albums_from_singles(self):
         pages = {
             "users/5": {"id": 5, "username": "Kai", "avatar_url": "https://i1.sndcdn.com/avatars-x-large.jpg"},

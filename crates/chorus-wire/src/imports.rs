@@ -97,6 +97,9 @@ pub struct ExportFound {
     /// What to bring them in by. It is good for an hour, or until the next export is looked at.
     pub id: String,
     pub playlists: Vec<ExportedPlaylist>,
+    /// The same files hold a listening history: they can be sent to `POST /api/imports` in this format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<ImportFormat>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,6 +109,13 @@ pub struct ExportedPlaylist {
     pub songs: u32,
     /// The caller has a playlist of this name.
     pub there: bool,
+}
+
+/// A playlist at YouTube or YouTube Music that anybody with its address may see.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlaylistLink {
+    pub link: String,
 }
 
 /// Which of the playlists found to bring in.

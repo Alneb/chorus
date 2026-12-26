@@ -585,6 +585,26 @@ def a_smart_playlist(p: Phone) -> None:
 
 
 @step
+def what_can_be_brought_from_elsewhere(p: Phone) -> None:
+    """The way to it and what it asks for; the files are chosen in Android's own window, and no service is asked here."""
+    library(p)
+    p.tap("Playlists")
+    p.tap("New")
+    p.scroll_tap("Import playlists from Spotify, YouTube…")
+    p.see("Choose the file")
+    look(p, "import-playlists")
+    p.back()
+    p.tap("Home", last=True)
+    p.tap("Settings")
+    p.scroll_tap("Bandcamp")
+    p.see("Bandcamp isn’t connected")
+    p.see("Sign in at Bandcamp")
+    look(p, "bandcamp")
+    p.back()
+    p.back()
+
+
+@step
 def a_folder(p: Phone) -> None:
     library(p)
     p.tap("Playlists")
@@ -1352,7 +1372,7 @@ def a_guest_hears_what_they_found(p: Phone) -> list[str]:
 
 
 # What only a member is shown, being about files on the server (web/e2e/standing.test.ts has the web's).
-ONLY_A_MEMBER = {"On the server", "Downloads", "The server", "Upload", "Upload a folder", "Bandcamp", "Shuffle what is on the server"}
+ONLY_A_MEMBER = {"On the server", "Downloads", "The server", "Upload", "Upload a folder", "Shuffle what is on the server"}
 
 
 def everything_shown(p: Phone, name: str) -> dict[str, set[str]]:
@@ -1395,9 +1415,10 @@ def a_guest_beside_a_member(p: Phone, url: str, song: str) -> None:
     seen = {}
     for name in ("mia", "gus"):
         them = Admin(port, name)
-        them.ask("PUT", f"stars/release_group/{album}")
-        them.ask("PUT", f"likes/{song}", {"feeling": "love"})
+        # The list first: nobody is told of a song, or its album, before it is on something of theirs.
         them.playlist("The same", [song])
+        them.ask("PUT", f"likes/{song}", {"feeling": "love"})
+        them.ask("PUT", f"stars/release/{album}")
         sign_out(p)
         sign_in(p, url, name, "Home")
         library(p)

@@ -277,11 +277,14 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `account_revoke_device` | `DELETE /api/devices/{id}` | online | — (browser only, or a person's own account action) |
 | `account_device_admin` | `POST /api/devices/{id}/admin` | online | — (browser only, or a person's own account action) |
 | `alerts` | `GET /api/alerts` | online | `alerts` (an `alerts` sync change bumps `SyncView::alerts`; apps ask again) |
+| `bring_playlist` | `POST /api/playlists/exports/{id}` | online | `bring_playlist` |
 | `discogs_page` | `GET /api/discogs/{kind}/{id}` | online | `discogs_page` (never kept: Discogs' terms) |
 | `discogs_list` | `GET /api/discogs/{kind}/{id}/list` | online | `discogs_list` (editions or records, page by page) |
 | `discogs_search` | `GET /api/discogs/search` | online | `discogs_search` |
 | `discover_search` | `GET /api/discover/search` | online | `discover_search`, `discover::search` (the server searches; remote hits are stateless, DISCOVERY.md §6) |
 | `discover_materialise` | `POST /api/discover/materialise` | online | `materialise` (a `discover::Row`'s `hit` becomes a track; `Library::note` names it until the mirror has it) |
+| `look_at_export` | `POST /api/playlists/exports` | online | `look_at_export` |
+| `look_at_playlist_link` | `POST /api/playlists/exports/link` | online | `look_at_playlist_link` |
 | `taste_map` | `GET /api/discover/map` | online | `taste_map` (one's music as a map; `made_at` null: not made yet) |
 | `discover_home` | `GET /api/discover/home` | online | `discover_home` (shelves with why; skip kinds you don't know) |
 | `discover_related_artists` | `GET /api/discover/artists/{id}/related` | online | `related_artists` (most aren't in the library) |

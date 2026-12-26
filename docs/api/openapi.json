@@ -3850,7 +3850,7 @@
         "security": [
           {
             "device_key": [
-              "curate"
+              "library"
             ]
           },
           {
@@ -3862,7 +3862,7 @@
         "tags": [
           "library"
         ],
-        "summary": "Connect the caller's account at Bandcamp, or connect it again. What they own there is listed soon after; it is only\nfetched when they ask for it.",
+        "summary": "Connect the caller's account at Bandcamp, or connect it again. What they own there stands in their\nlibrary soon after and streams from there; it is only saved here when they ask for it.",
         "operationId": "connect_bandcamp",
         "requestBody": {
           "content": {
@@ -3936,7 +3936,7 @@
         "security": [
           {
             "device_key": [
-              "curate"
+              "library"
             ]
           },
           {
@@ -3984,7 +3984,7 @@
         "security": [
           {
             "device_key": [
-              "curate"
+              "library"
             ]
           },
           {
@@ -6539,7 +6539,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "Fetch these songs into the library as files, in the background. Asking again for a failed\nor finished one tries it again.",
+        "summary": "Fetch these songs into the library as files, in the background. Asking again for a failed\nor finished one tries it again. An album the caller bought at Bandcamp comes from there, whole.",
         "operationId": "ask_downloads",
         "requestBody": {
           "content": {
@@ -11412,7 +11412,7 @@
         "tags": [
           "library"
         ],
-        "summary": "How an app gets a streamed track's audio from YouTube by itself, so the question and the bytes\ncome from the listener's address and not the server's [G-450]. `video` is `null` when it should ask this server\nas usual: a file or a kept stream plays, the quality setting wants a transcode, or no way in is light enough.\nIt is answered as usual while YouTube refuses this server.",
+        "summary": "How an app gets a streamed track's audio from YouTube or Bandcamp by itself, so the bytes (and at YouTube the\nquestion too) come to the listener's address and not over the server [G-450]. `video` is `null` when it should ask this server\nas usual: a file or a kept stream plays, the quality setting wants a transcode, or no way in is light enough.\nIt is answered as usual while YouTube refuses this server.",
         "operationId": "track_look_up",
         "parameters": [
           {
@@ -15289,6 +15289,94 @@
           },
           "413": {
             "description": "over 1 GiB"
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/exports/link": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "The same for one playlist at YouTube or YouTube Music, by its address: a public or an unlisted one.",
+        "operationId": "look_at_playlist_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaylistLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportFound"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no address of such a playlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "YouTube shows no such playlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "YouTube doesn't answer now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -22488,6 +22576,7 @@
         "required": [
           "name",
           "automatic",
+          "to_come",
           "purchases"
         ],
         "properties": {
@@ -22527,6 +22616,12 @@
               "$ref": "#/components/schemas/PurchaseDto"
             },
             "description": "The last found first."
+          },
+          "to_come": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Purchases that will stand in the library soon.",
+            "minimum": 0
           }
         }
       },
@@ -26713,6 +26808,17 @@
           "playlists"
         ],
         "properties": {
+          "history": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImportFormat",
+                "description": "The same files hold a listening history: they can be sent to `POST /api/imports` in this format."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "description": "What to bring them in by. It is good for an hour, or until the next export is looked at."
@@ -29647,7 +29753,7 @@
       },
       "LookUpDto": {
         "type": "object",
-        "description": "A track's YouTube video and how to ask for its audio without the server [G-450].",
+        "description": "How an app gets a track's audio without the server [G-450]: a YouTube video and how to ask for it, or an address.",
         "required": [
           "clients"
         ],
@@ -29659,12 +29765,19 @@
             },
             "description": "Who to say one is, best first. The running yt-dlp's own words, so they change with it."
           },
+          "sound": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where Bandcamp keeps the audio, good for a while and for whoever asks."
+          },
           "video": {
             "type": [
               "string",
               "null"
             ],
-            "description": "`null`: ask the server for the stream, as for any track."
+            "description": "`null`, with no `sound` either: ask the server for the stream, as for any track."
           }
         }
       },
@@ -33066,6 +33179,18 @@
           "generated"
         ]
       },
+      "PlaylistLink": {
+        "type": "object",
+        "description": "A playlist at YouTube or YouTube Music that anybody with its address may see.",
+        "required": [
+          "link"
+        ],
+        "properties": {
+          "link": {
+            "type": "string"
+          }
+        }
+      },
       "PlaylistList": {
         "type": "object",
         "description": "`GET /api/playlists`: the caller's own and shared playlists, and their own folders.",
@@ -33583,6 +33708,17 @@
           "state"
         ],
         "properties": {
+          "album": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseUid",
+                "description": "The album here that it is; `null` until it stands in the library, and for a single song."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "artist": {
             "type": "string"
           },

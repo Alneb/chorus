@@ -22,6 +22,7 @@ use chorus_services::model::{
     AlbumOrder, AlbumRow, ArtistRow, Editions, Hole, HoledAlbum, ListScope, LossyAlbum, PlaySource, RowSource,
     SpareFile, SpareFolder, TrackOrder, TrackRow,
 };
+use chorus_services::playback::LookUp;
 use chorus_wire::genres::YearDto;
 use chorus_wire::library::{
     AlbumDto, AlbumPage, ArtistDto, ArtistPage, HoleDto, HoledAlbumDto, LookUpClientDto, LookUpDto, LossyAlbumDto,
@@ -570,8 +571,8 @@ pub struct LookUpQuery {
     pub as_it_is: Option<bool>,
 }
 
-/// How an app gets a streamed track's audio from YouTube by itself, so the question and the bytes
-/// come from the listener's address and not the server's [G-450]. `video` is `null` when it should ask this server
+/// How an app gets a streamed track's audio from YouTube or Bandcamp by itself, so the bytes (and at YouTube the
+/// question too) come to the listener's address and not over the server [G-450]. `video` is `null` when it should ask this server
 /// as usual: a file or a kept stream plays, the quality setting wants a transcode, or no way in is light enough.
 /// It is answered as usual while YouTube refuses this server.
 #[utoipa::path(get, path = "/api/library/tracks/{id}/look-up", tag = "library", operation_id = "track_look_up",
@@ -588,12 +589,16 @@ pub async fn track_look_up(
     let as_it_is = q.as_it_is.unwrap_or(false);
     let found =
         state.svc().library().look_up(&state.discover, id, user.id, device, as_it_is).await.map_err(service_err)?;
-    let (video, clients) = found.map_or((None, Vec::new()), |l| (Some(l.video.as_str().to_owned()), l.clients));
+    let (video, clients, sound) = match found {
+        Some(LookUp::Video { video, clients }) => (Some(video.as_str().to_owned()), clients, None),
+        Some(LookUp::Sound(at)) => (None, Vec::new(), Some(at)),
+        None => (None, Vec::new(), None),
+    };
     let clients = clients
         .into_iter()
         .map(|c| LookUpClientDto { name_id: c.name_id, host: c.host, context: c.context, params: c.params })
         .collect();
-    Ok(Json(LookUpDto { video, clients }))
+    Ok(Json(LookUpDto { video, clients, sound }))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

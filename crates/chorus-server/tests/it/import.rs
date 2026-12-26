@@ -69,6 +69,87 @@ async fn every_format_imports_once_and_nothing_is_forwarded() {
     }
 }
 
+/// A moment of 2023-11-14 or the night after it, as Spotify writes it.
+fn at_utc(secs: i64) -> String {
+    let (day, rest) = ((secs - 1_699_920_000) / 86_400, (secs - 1_699_920_000) % 86_400);
+    format!("2023-11-{}T{:02}:{:02}:{:02}Z", 14 + day, rest / 3600, rest / 60 % 60, rest % 60)
+}
+
+/// Spotify's quick file tells the last year to the minute, the extended history all years to the second. Whoever brings
+/// both, in either order, has every listen once.
+#[tokio::test]
+async fn both_of_spotifys_histories_together_add_nothing_twice() {
+    let (dir, mut quick, mut full) = (tempfile::tempdir().unwrap(), Vec::new(), Vec::new());
+    for (i, at) in ["18:05:00", "18:09:59", "18:14:30", "18:20:01"].iter().enumerate() {
+        let title = format!("Song {i}");
+        quick.push(serde_json::json!({"endTime": format!("2026-01-31 {}", &at[..5]), "artistName": "A Band",
+            "trackName": title, "msPlayed": 200_000}));
+        full.push(serde_json::json!({"ts": format!("2026-01-31T{at}Z"), "ms_played": 200_000,
+            "master_metadata_track_name": title, "master_metadata_album_artist_name": "A Band",
+            "master_metadata_album_album_name": "An Album"}));
+    }
+    // From before the quick file begins.
+    full.push(serde_json::json!({"ts": "2019-05-01T10:00:00Z", "ms_played": 200_000,
+        "master_metadata_track_name": "Song 0", "master_metadata_album_artist_name": "A Band"}));
+    let write = |name: &str, rows: &Vec<serde_json::Value>| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, serde_json::to_vec(rows).unwrap()).unwrap();
+        path
+    };
+    let quick = write("StreamingHistory_music_0.json", &quick);
+    let full = write("Streaming_History_Audio_2019-2026_0.json", &full);
+    for (paths, new) in [([&quick, &full], [4, 1]), ([&full, &quick], [5, 0])] {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        tx.commit().await.unwrap();
+        let s = Scrobbles::new(store.clone());
+        for (path, new) in paths.into_iter().zip(new) {
+            let r = import_file(&s, user, ImportFormat::Spotify, path, false).await.unwrap();
+            assert_eq!((r.inserted, r.not_listens), (new, 0), "{}: {r:?}", path.display());
+        }
+        assert_eq!(store.recent_listens(user, ListenRange::Latest, 100).await.unwrap().len(), 5);
+    }
+}
+
+/// ListenBrainz keeps a listen it had from Spotify at the time it ended, and no length. Spotify's own history brought
+/// afterwards, or before, adds only what was missing.
+#[tokio::test]
+async fn a_history_from_two_places_counts_once() {
+    let dir = tempfile::tempdir().unwrap();
+    // Three songs one after the other, heard to their ends; ListenBrainz missed the last.
+    let (began, long) = (1_700_000_000_i64, [210_i64, 420, 180]);
+    let (mut at, mut spotify, mut brainz) = (began, Vec::new(), String::new());
+    for (i, secs) in long.into_iter().enumerate() {
+        at += secs;
+        spotify.push(serde_json::json!({"ts": at_utc(at), "ms_played": secs * 1000,
+            "master_metadata_track_name": format!("Song {i}"), "master_metadata_album_artist_name": "A Band"}));
+        if i < 2 {
+            let row = serde_json::json!({"listened_at": at + 4,
+                "track_metadata": {"artist_name": "A Band", "track_name": format!("Song {i}")}});
+            brainz.push_str(&format!("{row}\n"));
+        }
+    }
+    let theirs = dir.path().join("11.jsonl");
+    std::fs::write(&theirs, brainz).unwrap();
+    let own = dir.path().join("Streaming_History_Audio_2023_0.json");
+    std::fs::write(&own, serde_json::to_vec(&spotify).unwrap()).unwrap();
+
+    let (store, _dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let s = Scrobbles::new(store.clone());
+    for (format, path, new, there) in [
+        (ImportFormat::ListenBrainz, &theirs, 2, 0),
+        (ImportFormat::Spotify, &own, 1, 2),
+        (ImportFormat::Spotify, &own, 0, 3),
+    ] {
+        let r = import_file(&s, user, format, path, false).await.unwrap();
+        assert_eq!((r.inserted, r.duplicates), (new, there), "{format:?}: {r:?}");
+    }
+}
+
 /// The API's import report (what `/api/imports/{id}` shows per file) counts the listens the user
 /// had deleted: they stay deleted (SCROBBLES.md Q15, the tombstone) and are said so, not
 /// lumped in with "already there".

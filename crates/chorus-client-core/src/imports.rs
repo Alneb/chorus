@@ -81,8 +81,8 @@ pub const fn format_label(f: ImportFormat) -> &'static str {
         ImportFormat::ListenBrainz => "ListenBrainz export (zip or JSONL)",
         ImportFormat::LastFm => "Last.fm export",
         ImportFormat::Maloja => "Maloja backup",
-        ImportFormat::Spotify => "Spotify extended streaming history",
-        ImportFormat::YouTubeMusic => "YouTube Music, from Google Takeout (as JSON)",
+        ImportFormat::Spotify => "Spotify",
+        ImportFormat::YouTubeMusic => "YouTube Music, from Google Takeout",
     }
 }
 
@@ -93,7 +93,7 @@ pub const fn export_steps(f: ImportFormat) -> (Option<&'static str>, &'static [&
             Some("https://www.spotify.com/account/privacy/"),
             &[
                 "Open your privacy page at Spotify and go down to “Download your data”.",
-                "Tick only “Extended streaming history”. “Account data” holds a single year and can’t be read here.",
+                "Tick only “Extended streaming history”. “Account data” comes sooner, but holds a single year.",
                 "Press “Request data”, and confirm it in the mail Spotify sends you.",
                 "Wait: Spotify takes up to 30 days, often fewer. A second mail then has the download.",
                 "Choose the zip here as it is.",
@@ -104,10 +104,10 @@ pub const fn export_steps(f: ImportFormat) -> (Option<&'static str>, &'static [&
             &[
                 "Open Google Takeout with the account you listen with, and press “Deselect all”.",
                 "Tick “YouTube and YouTube Music”, far down the list.",
-                "Under it press “Multiple formats” and change History from HTML to JSON.",
-                "Press “All YouTube data included”, deselect all and tick only “history”.",
+                "Press “All YouTube data included”, deselect all and tick only “history” and “playlists”. Leave “videos” off: your own can make it many gigabytes.",
+                "Press “Multiple formats” and change History from HTML to JSON. It is the surest to read.",
                 "Press “Next step”, then “Create export”. Google sends a mail when it is ready.",
-                "Choose the zip here as it is.",
+                "Choose the zip here as it is. For the playlists in it, choose the same zip under Playlists → New → Import playlists.",
             ],
         ),
         ImportFormat::ListenBrainz => (
@@ -138,7 +138,7 @@ pub const PLAYLIST_SOURCES: &[(&str, Option<&str>, &[&str])] = &[
         Some("https://www.spotify.com/account/privacy/"),
         &[
             "Open your privacy page at Spotify and go down to “Download your data”.",
-            "Tick “Account data”. The extended history has no playlists in it.",
+            "Tick “Account data”. It also holds what you heard in the last year. The extended history has no playlists in it.",
             "Press “Request data”, and confirm it in the mail Spotify sends you. The download comes within days.",
             "Choose the zip here as it is.",
         ],
@@ -148,7 +148,8 @@ pub const PLAYLIST_SOURCES: &[(&str, Option<&str>, &[&str])] = &[
         Some("https://takeout.google.com/"),
         &[
             "Open Google Takeout, press “Deselect all” and tick “YouTube and YouTube Music”.",
-            "Press “All YouTube data included”, deselect all and tick only “playlists”.",
+            "Press “All YouTube data included”, deselect all and tick only “history” and “playlists”. Leave “videos” off: your own can make it many gigabytes.",
+            "Press “Multiple formats” and change History from HTML to JSON. It is the surest to read.",
             "Press “Next step”, then “Create export”. Google sends a mail when it is ready.",
             "Choose the zip here as it is. Google names only videos: the songs’ names appear one by one.",
         ],

@@ -1,4 +1,5 @@
-//! YouTube's streams, asked for by this app instead of the server [G-450] (docs/design/CLIENT-LOOKUPS.md):
+//! YouTube's streams, asked for by this app instead of the server [G-450] (docs/design/CLIENT-LOOKUPS.md); of Bandcamp's the
+//! server tells the address, and this app reads the bytes there. YouTube:
 //! the question and the bytes then come from the listener's address, and the server's stays clean.
 //!
 //! One plain request gets a stream's address, as long as it comes from a client YouTube trusts with one.
@@ -285,7 +286,8 @@ impl LookUps {
         want: Want,
         network: u64,
     ) -> Option<Found> {
-        if !of_youtubes(provider) || self.resting(api) {
+        let bandcamps = provider == ProviderId::Bandcamp;
+        if !bandcamps && (!of_youtubes(provider) || self.resting(api)) {
             return None;
         }
         let how = match api.track_look_up(track, want == Want::AsItIs).await {
@@ -295,6 +297,9 @@ impl LookUps {
                 return None;
             }
         };
+        if bandcamps {
+            return self.at_bandcamp(track, &how.sound?).await;
+        }
         let Some(video) = how.video else {
             // Kept there, or wanted as a transcode: what plays next may be the same, so it may prepare it.
             api.set_looks_up(false);
@@ -312,6 +317,21 @@ impl LookUps {
                 info!(%track, error = %e, "look-up: the server is asked instead");
                 None
             }
+        }
+    }
+
+    /// The sound at an address of Bandcamp's; any trouble there is the server's to get round, and says nothing of YouTube.
+    async fn at_bandcamp(&self, track: TrackUid, sound: &str) -> Option<Found> {
+        if self.0.stand_in.is_none() && !from_bandcamp(sound) {
+            return None;
+        }
+        match tokio::time::timeout(DEADLINE, self.check(sound.to_owned())).await {
+            Ok(Ok(found)) => Some(found),
+            Ok(Err(e)) => {
+                info!(%track, error = %e, "look-up: Bandcamp doesn't send it here; the server is asked instead");
+                None
+            }
+            Err(_) => None,
         }
     }
 
@@ -714,6 +734,12 @@ impl Player {
 /// Whether an app can ask for `provider`'s streams by itself.
 fn of_youtubes(provider: ProviderId) -> bool {
     matches!(provider, ProviderId::YtMusic | ProviderId::YouTube)
+}
+
+/// Whether an address is one of Bandcamp's file servers.
+fn from_bandcamp(url: &str) -> bool {
+    let Ok(url) = Url::parse(url) else { return false };
+    url.scheme() == "https" && url.host_str().is_some_and(|h| h.ends_with(".bcbits.com"))
 }
 
 /// Whether an address in an answer is one of YouTube's file servers.

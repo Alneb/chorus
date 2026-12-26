@@ -198,7 +198,8 @@ means:
 
 - within 30 seconds, whoever sent them; or
 - less than one song length apart, when they came from different sources. Some scrobblers stamp the start of a song and
-  others its end.
+  others its end. When nobody says how long the song is, the library's length counts, or how long it was heard, or else
+  five minutes.
 
 The check runs inside the write transaction. Submitting again answers with the listen that is there, so a client may
 always resend. A listen that was deleted is not added again when a late client repeats it.

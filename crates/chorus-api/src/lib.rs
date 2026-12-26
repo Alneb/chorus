@@ -419,6 +419,7 @@ fn playlist_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(listenbrainz::put, listenbrainz::take_off))
         .routes(routes!(listenbrainz::follow))
         .routes(routes!(exports::look))
+        .routes(routes!(exports::look_at_link))
         .routes(routes!(exports::bring))
 }
 

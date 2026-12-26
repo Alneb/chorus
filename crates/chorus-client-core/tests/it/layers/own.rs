@@ -41,7 +41,12 @@ pub(super) async fn call_what_is_sent(api: &Api, seen: &mut Seen) {
 
 /// The calls of [`call_what_is_sent`] with an account at Bandcamp that has a purchase.
 pub(super) async fn call_purchases(server: &support::Server) {
-    let sale = chorus_store::BandcampListed { sale: "p1".into(), artist: "A Band".into(), title: "Tides".into() };
+    let sale = chorus_store::BandcampListed {
+        sale: "p1".into(),
+        artist: "A Band".into(),
+        title: "Tides".into(),
+        shown_at: None,
+    };
     let mut tx = server.store.write().await.unwrap();
     tx.connect_bandcamp(server.user, "some-one", &chorus_domain::secret::Sealed::from_bytes(vec![1])).await.unwrap();
     tx.put_bandcamp_sales(server.user, &[sale], chorus_domain::time::UnixMs(i64::MAX)).await.unwrap();

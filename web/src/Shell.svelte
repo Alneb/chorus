@@ -43,7 +43,6 @@
   import Album from "./pages/Album.svelte";
   import Artist from "./pages/Artist.svelte";
   import Device from "./pages/Device.svelte";
-  import Bandcamp from "./pages/Bandcamp.svelte";
   import Downloads from "./pages/Downloads.svelte";
   import Edit from "./pages/Edit.svelte";
   import Discogs from "./pages/Discogs.svelte";
@@ -111,7 +110,7 @@
     curation.adds = adds(me);
     downloading.read();
     // Whether the side bar has a place for it; nothing else waits for that.
-    if (curation.adds && !offline.away) void bandcamp.load().catch(() => undefined);
+    if (!offline.away) void bandcamp.load().catch(() => undefined);
     notices.attempt(Promise.all([player.start(), me.admin && !offline.away ? giving.load() : undefined]));
   });
 
@@ -207,7 +206,6 @@
     {:else if route.page === "edit" && me.curate}{#key route.of.id}<Edit of={route.of} />{/key}
     {:else if route.page === "tidy" && me.curate}<Tidy admin={me.admin} tab={"tab" in route ? route.tab : "todo"} />
     {:else if route.page === "downloads" && adds(me)}<Downloads />
-    {:else if route.page === "bandcamp" && adds(me)}<Bandcamp />
     {:else if route.page === "genres" || route.page === "composers"}{#key route.page}<Genres what={route.page} />{/key}
     {:else if route.page === "genre" || route.page === "composer"}{#key route.id}<Genre of={route} />{/key}
     {:else if route.page === "label"}{#key route.name}<Label name={route.name} />{/key}

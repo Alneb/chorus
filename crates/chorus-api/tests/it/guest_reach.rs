@@ -13,10 +13,11 @@ use chorus_domain::entity::{Recording, Track};
 use chorus_domain::id::{Id, UserId};
 use chorus_domain::lyrics::{LyricsKind, Version};
 use chorus_domain::scope::Scope;
+use chorus_domain::stream::{AlbumRef, ProviderId};
 use chorus_domain::time::UnixMs;
 use chorus_domain::user::UserName;
 use chorus_services::Services;
-use chorus_services::discover::{Canned, Discover, StreamCache};
+use chorus_services::discover::{Canned, Discover, RemoteAlbum, StreamCache};
 use chorus_services::playlists::Finder;
 use chorus_store::Store;
 use chorus_store::testutil::{DIR, add_file, file};
@@ -64,7 +65,18 @@ impl World {
 
         let (url, _) = discover::cdn(dir.path()).await;
         let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
-        state.discover = Discover::new(vec![Arc::new(Canned::ytmusic(songs).playing(url, "webm", Vec::new()))], None);
+        let mut canned = Canned::ytmusic(songs).playing(url, "webm", Vec::new());
+        canned.album = Some(RemoteAlbum {
+            target: AlbumRef::parse(ProviderId::YtMusic, "PLsomebodys").unwrap(),
+            title: "Somebody's evening".into(),
+            artists: Vec::new(),
+            year: None,
+            album_type: Some("Playlist".into()),
+            thumbnail: None,
+            tracks: canned.rows.clone(),
+            tags: Vec::new(),
+        });
+        state.discover = Discover::new(vec![Arc::new(canned)], None);
         let kept = StreamCache::new(dir.path().join("kept"), 1_000_000).unwrap();
         state.discover.keep_streams(kept.clone());
         let state = Arc::new(state);

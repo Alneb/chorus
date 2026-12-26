@@ -730,21 +730,26 @@ void test("the mark of a download says each step, fills, and turns when the file
     assert.equal(await page.getByText("YouTube Music").count(), 0, "nor does anything say it streams");
   }));
 
-void test("Bandcamp is among the accounts, and in the side bar once one is connected", () =>
+void test("what was bought at Bandcamp is marked in the library, and the account is in the settings", () =>
   flow("bandcamp", DESK, async (page) => {
+    const { items } = await ask<{ items: { id: string; name: string }[] }>(page, "/api/library/albums");
+    const album = items.find((a) => a.name === "Wire");
+    assert.ok(album);
     let mine: object | null = null;
     // Each question by itself: inside a batch, the server's own answer would come instead of this one.
     await page.route(/\/api\/batch$/, (route) => route.fulfill({ status: 405 }));
     await page.route(/\/api\/bandcamp$/, (route) => (mine === null ? route.fulfill({ status: 404, json: { error: "none" } }) : route.fulfill({ json: mine })));
-    const place = page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "Bandcamp purchases" });
     await page.goto("/settings/history");
-    await page.getByRole("link", { name: "Connect Bandcamp" }).waitFor();
-    assert.equal(await place.count(), 0);
-    mine = { name: "somebody", automatic: true, looked_at: Date.now(), purchases: [] };
+    await page.getByText("Connect Bandcamp").click();
+    await page.getByLabel("Bandcamp cookie").waitFor();
+    const bought = { id: "p1", artist: "Copper Kin", title: "Wire", album: album.id, state: "there", reason: null, next_try_at: null };
+    mine = { name: "somebody", automatic: false, looked_at: Date.now(), next_look_at: Date.now() + 1e7, failure: null, to_come: 0, purchases: [bought] };
     await page.reload();
-    await page.getByRole("link", { name: "Your purchases" }).waitFor();
-    await place.click();
-    await page.waitForURL("**/bandcamp");
+    await page.getByText("1 purchase in your library").waitFor();
+    await page.goto("/albums");
+    const card = page.getByRole("main").locator("article, li, div.card", { hasText: "Wire" }).filter({ hasText: "Copper Kin" }).last();
+    await card.getByText("Bandcamp", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("main").getByText("Bandcamp", { exact: true }).count(), 1);
   }));
 
 void test("a heart given on another device shows on the open list of loved songs, and goes again", () =>
@@ -897,7 +902,7 @@ void test("an album a guest loves is on their first page, and nothing calls thei
   assert.ok(album);
   const { id, name } = album;
   await flow("a guest loves an album", DESK, async (page) => {
-    const star = `/api/stars/release_group/${id}`;
+    const star = `/api/stars/release/${id}`;
     const loved = await page.context().request.put(star, { headers: { Origin: URL } });
     assert.ok(loved.ok(), String(loved.status()));
     await page.goto("/");
@@ -906,6 +911,33 @@ void test("an album a guest loves is on their first page, and nothing calls thei
     await page.context().request.delete(star, { headers: { Origin: URL } });
   }, "friend");
 });
+
+void test("a guest brings a playlist and what they heard out of Spotify's file", () =>
+  flow("a guest imports", PHONE, async (page) => {
+    const song = (trackName: string, artistName: string): object => ({ track: { trackName, artistName, albumName: "Fence", trackUri: null }, addedDate: "2021-03-04" });
+    const lists = { playlists: [
+      { name: "Out of Spotify", items: [song("Gate", "Birch Row"), song("Nowhere to be found", "Nobody")] },
+      { name: "Left behind", items: [song("Gate", "Birch Row")] },
+    ] };
+    const heard = [{ endTime: "2024-01-31 18:05", artistName: "Birch Row", trackName: "Gate", msPlayed: 48_000 }];
+    const file = (name: string, holds: object): { name: string; mimeType: string; buffer: Buffer } => ({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(holds)) });
+    await page.goto("/playlists");
+    await page.getByRole("button", { name: "New playlist or folder" }).click();
+    await page.getByRole("menuitem", { name: /^Import playlists/ }).click();
+    const box = page.getByRole("dialog", { name: "Import playlists" });
+    await box.locator("input[type=file]").setInputFiles([file("Playlist1.json", lists), file("StreamingHistory_music_0.json", heard)]);
+    await box.getByText("Your listening history in it too").waitFor();
+    await box.getByLabel(/^Left behind/).uncheck();
+    await page.screenshot({ path: `${SHOTS}/import-playlists.png` });
+    await box.getByRole("button", { name: "Import 1 playlist (2 songs)" }).click();
+    await page.getByRole("heading", { level: 1, name: "Out of Spotify" }).waitFor();
+    await page.goto("/playlists");
+    await page.getByRole("main").getByText("Out of Spotify").first().waitFor();
+    assert.equal(await page.getByText("Left behind").count(), 0);
+    const listens = async (): Promise<number> => (await ask<{ reports: { stored: number }[]; state: string }[]>(page, "/api/imports")).filter((i) => i.state === "done").flatMap((i) => i.reports).reduce((n, r) => n + r.stored, 0);
+    for (let i = 0; i < 40 && await listens() === 0; i++) await page.waitForTimeout(250);
+    assert.equal(await listens(), 1);
+  }, "friend"));
 
 void test("a guest's day: a shared playlist, their own, what they hear", async () => {
   // Shared by the owner: songs of files, which the guest is never told of.

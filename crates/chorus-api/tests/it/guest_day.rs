@@ -180,12 +180,20 @@ async fn a_guest_brings_playlists_from_an_export() {
             {"track":{"trackName":"Ghost Hardware","artistName":"Burial","albumName":"Untrue","trackUri":null},"addedDate":"2021-03-05"}]},
         {"name":"Not this one","items":[{"track":{"trackName":"Archangel","artistName":"Burial","albumName":"Untrue","trackUri":null},"addedDate":"2021-03-04"}]}]}"#;
     let videos = "Video ID,Added\n1lyu1KKwC74,2021-03-04T05:06:07+00:00\n";
-    let files = [("Playlist1.json", lists), ("Clips-videos.csv", videos), ("notes.txt", "nothing")];
+    let heard = r#"[{"endTime":"2026-01-31 18:05","artistName":"Burial","trackName":"Archangel","msPlayed":237000}]"#;
+    let files = [
+        ("Playlist1.json", lists),
+        ("Clips-videos.csv", videos),
+        ("notes.txt", "nothing"),
+        ("StreamingHistory_music_0.json", heard),
+    ];
     let found = w.upload(&w.guest, "/api/playlists/exports", &files).await;
     let names: Vec<_> =
         found["playlists"].as_array().unwrap().iter().map(|p| (id(&p["name"]), p["songs"].clone())).collect();
     assert_eq!(names, [("Night bus", json!(2)), ("Not this one", json!(1)), ("Clips", json!(1))]);
     assert_eq!(w.ok(&w.guest, "GET", "/api/playlists", None).await["playlists"], json!([]), "nothing came yet");
+
+    assert_eq!(found["history"], "spotify", "what they heard can come too: {found}");
 
     let bring = format!("/api/playlists/exports/{}", id(&found["id"]));
     let night = w.ok(&w.guest, "POST", &bring, Some(json!({"playlist": 0}))).await;
@@ -216,4 +224,46 @@ async fn a_guest_brings_playlists_from_an_export() {
     }
     let again = w.upload(&w.guest, "/api/playlists/exports", &files[..1]).await;
     assert_eq!((&again["playlists"][0]["there"], &again["playlists"][1]["there"]), (&json!(true), &json!(false)));
+    assert_eq!(again.get("history"), None, "no history in these");
+
+    // Google's: the playlist by its name, and the history beside it.
+    let row = r#"[{"header":"YouTube Music","title":"Watched Archangel","titleUrl":"https://music.youtube.com/watch?v=4IJI6soiQhI",
+        "subtitles":[{"name":"Burial - Topic"}],"time":"2026-01-31T18:05:00Z"}]"#;
+    let google = [("Watch later videos.csv", videos), ("watch-history.json", row)];
+    let found = w.upload(&w.guest, "/api/playlists/exports", &google).await;
+    assert_eq!(
+        (&found["playlists"][0]["name"], &found["history"]),
+        (&json!("Watch later"), &json!("youtube_music")),
+        "{found}"
+    );
+}
+
+/// One playlist at YouTube comes by its address alone, and every song of it streams at once: nothing is looked for.
+#[tokio::test]
+async fn a_guest_brings_a_playlist_of_youtube_by_its_link() {
+    let w = world().await;
+    let look =
+        async |link: &str| w.ask(&w.guest, "POST", "/api/playlists/exports/link", Some(json!({"link": link}))).await;
+    assert_eq!(look("https://music.youtube.com/playlist?list=LM").await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(look("https://www.youtube.com/playlist?list=PLnobodys").await.0, StatusCode::NOT_FOUND);
+    let (status, found) = look("https://www.youtube.com/watch?v=1lyu1KKwC74&list=PLsomebodys").await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(found["playlists"], json!([{"name": "Somebody's evening", "songs": 3, "there": false}]));
+
+    let bring = format!("/api/playlists/exports/{}", id(&found["id"]));
+    let made = w.ok(&w.guest, "POST", &bring, Some(json!({"playlist": 0}))).await;
+    assert_eq!(
+        (&made["name"], &made["entries"], &made["unresolved"]),
+        (&found["playlists"][0]["name"], &json!(3), &json!(0))
+    );
+    let list = w.ok(&w.guest, "GET", &format!("/api/playlists/{}", id(&made["id"])), None).await;
+    for (entry, title) in
+        list["entries"].as_array().unwrap().iter().zip(["Archangel", "Ghost Hardware", "Karma Police"])
+    {
+        assert_eq!(
+            (&entry["track"]["title"], &entry["track"]["streamed"]),
+            (&json!(title), &json!("ytmusic")),
+            "{entry}"
+        );
+    }
 }

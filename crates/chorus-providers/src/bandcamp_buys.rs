@@ -20,6 +20,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use chorus_domain::secret::Secret;
+use chorus_domain::stream::BandcampItemUrl;
 use chorus_domain::time::UnixMs;
 use reqwest::header::{CONTENT_TYPE, COOKIE};
 use reqwest::{RequestBuilder, Response, StatusCode, Url};
@@ -83,6 +84,8 @@ pub struct Bought {
     /// Empty when the list doesn't say.
     pub artist: String,
     pub title: String,
+    /// The page everybody sees it at; `None` when the list names none that can be read.
+    pub shown_at: Option<BandcampItemUrl>,
 }
 
 /// An album or song that can be downloaded.
@@ -151,7 +154,14 @@ impl BandcampBuys {
         }
         let told = |(key, page): (String, String)| {
             let item = named.remove(&key).unwrap_or_default();
-            Bought { key, page, artist: item.artist.unwrap_or_default(), title: item.title.unwrap_or_default() }
+            let shown_at = item.url.and_then(|u| BandcampItemUrl::parse(u.split(['?', '#']).next()?).ok());
+            Bought {
+                key,
+                page,
+                artist: item.artist.unwrap_or_default(),
+                title: item.title.unwrap_or_default(),
+                shown_at,
+            }
         };
         Ok(found.into_iter().map(told).collect())
     }
@@ -343,6 +353,8 @@ struct Item {
     artist: Option<String>,
     #[serde(rename = "item_title")]
     title: Option<String>,
+    #[serde(rename = "item_url")]
+    url: Option<String>,
 }
 
 impl Item {

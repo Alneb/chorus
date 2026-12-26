@@ -1,11 +1,11 @@
-# YouTube look-ups in the app
+# Look-ups in the app
 
 The native apps can ask YouTube for a stream's address themselves and fetch the sound directly. The server then
-neither resolves the song nor carries its bytes. This page is for developers of the apps and for administrators who
+neither resolves the song nor carries its bytes. Bandcamp's sound they fetch directly too. This page is for developers of the apps and for administrators who
 want to know which machine talks to YouTube.
 
-It applies to songs from YouTube Music and YouTube. Other services always go through the server, and so does every
-search.
+It applies to songs from YouTube Music, YouTube and [Bandcamp](#bandcamp). SoundCloud always goes through the server, and
+so does every search.
 
 ## How a song plays
 
@@ -39,7 +39,14 @@ own, and when the server can't get the song.
 yt-dlp, which its updater keeps current ([DISCOVERY](DISCOVERY.md) §5). Only clients that need no JavaScript, no account
 and no proof-of-origin token are sent. The apps follow a change without a new release.
 
-An app that does this sends the header `x-chorus-looks-up`. The server then doesn't resolve YouTube's songs ahead for
+### Bandcamp
+
+Bandcamp's addresses hold for whoever has them, so the server reads the song's page and answers with the address:
+`{"video": null, "clients": [], "sound": "https://….bcbits.com/…"}`. The app takes only HTTPS addresses at `*.bcbits.com`,
+asks for one byte to learn the length, and plays from there. If that fails, the server's stream plays, and nothing
+changes for YouTube's songs.
+
+An app that asks YouTube by itself sends the header `x-chorus-looks-up`. The server then doesn't resolve YouTube's songs ahead for
 it.
 
 ## Limits and safety

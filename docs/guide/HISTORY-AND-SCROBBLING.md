@@ -93,8 +93,8 @@ step how to get the files from it. Choose them and press **Import**. On Android:
 |---|---|
 | ListenBrainz | The `.zip` of your export |
 | Last.fm | The answers of Last.fm's `user.getRecentTracks` as JSON, which export tools save |
-| Spotify | The `.zip` of the **extended streaming history**, from Spotify's privacy page. It can take 30 days to come |
-| YouTube Music | The `.zip` from takeout.google.com with **YouTube and YouTube Music**, only the history, in JSON and not HTML |
+| Spotify | The `.zip` of the **extended streaming history**, from Spotify's privacy page. It can take 30 days to come. The **account data** comes within days, but holds only the last year |
+| YouTube Music | The `.zip` from takeout.google.com with **YouTube and YouTube Music**, only the **history** (and **playlists**, to [import those](LIBRARY.md#playlists-from-elsewhere) from the same file), best as JSON. Leave out **videos**, which can be many gigabytes |
 | Maloja | The `.json` export |
 
 - Importing the same file twice, or files that overlap, adds nothing twice.

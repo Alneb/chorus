@@ -220,6 +220,10 @@ fn the_same_play_from_two_sources_is_one_listen() {
     // The same source 200 s apart played it twice.
     let again = ListenFacts { origin: pano, ..second };
     assert!(!same_listen(&first, &again));
+    // Neither says how long the song is: as far apart as most songs are long, and no further.
+    let bare = |at| ListenFacts { at: UnixMs(at), duration: None, ..second };
+    assert!(same_listen(&ListenFacts { duration: None, ..first }, &bare(1_290_000)));
+    assert!(!same_listen(&ListenFacts { duration: None, ..first }, &bare(1_310_000)));
     // Within 30 s, whoever sent it.
     let soon = ListenFacts { at: UnixMs(1_020_000), ..again };
     assert!(same_listen(&first, &soon));

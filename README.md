@@ -15,9 +15,6 @@ chorus runs on your own machine. It puts your files and streams from YouTube Mus
 and Bandcamp into one library, keeps your listening history, and plays it all in its own apps or in any
 OpenSubsonic or Jellyfin player.
 
-> **Early days.** It runs every day on its author's home server, and small releases come often. Expect
-> rough edges, most of all on Android. What comes next is in the [roadmap](docs/ROADMAP.md).
-
 ## What it does
 
 - **One library.** An album, artist or song has one page, whether you have the file, stream it, or both.
@@ -26,7 +23,9 @@ OpenSubsonic or Jellyfin player.
   learned so that you can change it.
 - **Downloads.** Love a song to download it, or complete an album you half own with one button.
 - **History.** Scrobblers send to chorus, and chorus forwards to ListenBrainz and Last.fm. It imports years
-  of listening from both, and from Spotify, YouTube Music and Maloja.
+  of listening from both, and from Spotify, YouTube Music and Maloja, and counts what is in two of them once.
+- **Bring your playlists.** From Spotify's or YouTube's own download, other services' files, or a YouTube playlist's link.
+- **Your Bandcamp.** The albums you bought stand in your library, stream at once, and download in full quality.
 - **Clean metadata.** MusicBrainz, covers, genres and synced lyrics. It asks only when it is in real
   doubt, and every correction can be undone.
 - **Several devices, several people.** Move the music from the phone to the computer while it plays.

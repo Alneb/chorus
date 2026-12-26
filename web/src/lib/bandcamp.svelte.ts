@@ -1,12 +1,15 @@
-// One's own account at Bandcamp, for its page and for the places that lead there.
+// One's own account at Bandcamp: what was bought there stands in the library, marked as from there.
 import { api, type Schemas } from "./api/client";
 import { must, Refused } from "./data";
 
 export type Mine = Schemas["BandcampDto"];
+export type Purchase = Schemas["PurchaseDto"];
 
 class Bandcamp {
   /** `null`: none is connected; `undefined`: the server hasn't said. */
   mine: Mine | null | undefined = $state.raw();
+  /** The purchases by the album they are here. */
+  readonly albums: ReadonlyMap<string, Purchase> = $derived(new Map((this.mine?.purchases ?? []).flatMap((p) => (p.album === null || p.album === undefined ? [] : [[p.album, p]]))));
 
   async load(): Promise<Mine | null> {
     try {

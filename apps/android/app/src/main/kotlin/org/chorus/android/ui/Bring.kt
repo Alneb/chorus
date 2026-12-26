@@ -1,5 +1,6 @@
 package org.chorus.android.ui
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -33,11 +34,15 @@ import uniffi.chorus.playlistSources
 fun BringScreen() {
   val model = LocalModel.current
   val nav = LocalNav.current
+  val menus = LocalMenus.current
   val context = LocalContext.current.applicationContext
   val sources = remember { playlistSources() }
   var from by rememberSaveable { mutableIntStateOf(0) }
   var found by remember { mutableStateOf<Exported?>(null) }
   var ticked by remember { mutableStateOf(emptySet<Int>()) }
+  // What was chosen last, for the history in it.
+  var files by remember { mutableStateOf(emptyList<Uri>()) }
+  var heard by remember { mutableStateOf(false) }
   // What is being done now; nothing can be pressed meanwhile.
   var busy by remember { mutableStateOf<String?>(null) }
 
@@ -52,20 +57,21 @@ fun BringScreen() {
     }
   }
 
-  val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
-    if (files.isEmpty()) return@rememberLauncherForActivityResult
+  suspend fun show(all: Exported) = withContext(Dispatchers.Main) {
+    if (all.playlists.isEmpty() && all.history == null) {
+      model.said.value = "There is no playlist in that. Is it the right file?"
+    } else {
+      found = all
+      heard = all.history != null
+      ticked = all.playlists.indices.filterNot { all.playlists[it].there }.toSet()
+    }
+  }
+
+  val choose = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { some ->
+    if (some.isEmpty()) return@rememberLauncherForActivityResult
+    files = some
     doing("Reading it…") {
-      model.withFiles(context, files) { folder ->
-        val all = model.core.lookAtExport(folder)
-        withContext(Dispatchers.Main) {
-          if (all.playlists.isEmpty()) {
-            model.said.value = "There is no playlist in that. Is it the right file?"
-          } else {
-            found = all
-            ticked = all.playlists.indices.filterNot { all.playlists[it].there }.toSet()
-          }
-        }
-      }
+      model.withFiles(context, some) { folder -> show(model.core.lookAtExport(folder)) }
     }
   }
 
@@ -78,7 +84,8 @@ fun BringScreen() {
         busy = "Importing… ${made.size} done"
       }
     }
-    model.said.value = broughtSays(made)
+    all.history?.takeIf { heard }?.let { model.importListens(context, it.toInt(), files) }
+    if (made.isNotEmpty()) model.said.value = broughtSays(made)
     withContext(Dispatchers.Main) {
       found = null
       made.singleOrNull()?.let { nav.open(Place.Playlist(it.id)) }
@@ -95,14 +102,27 @@ fun BringScreen() {
             Pick("From", sources.map { it.name }, from) { from = it }
             Steps(sources[from].steps)
             Fill(busy ?: "Choose the file", enabled = busy == null) { choose.launch(arrayOf("*/*")) }
+            if (sources[from].linked) Quiet("Or paste a playlist’s link") {
+              if (busy == null) menus.ask(Question.Name("One playlist of YouTube", "Look", "", "Link of a public or unlisted playlist") { link ->
+                files = emptyList()
+                doing("Asking YouTube…") { show(model.core.lookAtPlaylistLink(link)) }
+              })
+            }
           }
         }
       } else {
         item("bring") {
           Column(Modifier.padding(horizontal = GUTTER), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Tick the playlists you want. Songs the library lacks are looked for, and stream.", color = LocalColours.current.soft)
+            if (all.history == null && sources[from].linked && files.isNotEmpty()) {
+              Text(
+                "There is no listening history in it. To bring that too, make the export again with history ticked and as JSON.",
+                color = LocalColours.current.soft,
+              )
+            }
+            if (all.history != null) Toggle("Your listening history in it too", "For your statistics and suggestions. Nothing is added twice.", heard) { heard = it }
             val some = if (ticked.size == 1) "1 playlist" else "${ticked.size} playlists"
-            Fill(busy ?: "Import $some", enabled = busy == null && ticked.isNotEmpty()) { bring(all) }
+            Fill(busy ?: if (ticked.isEmpty() && heard) "Import the history" else "Import $some", enabled = busy == null && (ticked.isNotEmpty() || heard)) { bring(all) }
             Quiet(if (ticked.size == all.playlists.size) "Tick none" else "Tick all") {
               if (busy == null) ticked = if (ticked.size == all.playlists.size) emptySet() else all.playlists.indices.toSet()
             }

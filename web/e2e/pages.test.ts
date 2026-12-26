@@ -16,7 +16,7 @@ const SCREENS = {
 };
 const PLAIN = [
   "/", "/search", "/albums", "/artists", "/songs", "/loved", "/history", "/playlists", "/now", "/now/more", "/settings", "/marks", "/links", "/stats",
-  "/map", "/learned", "/recap", "/genres", "/composers", "/server", "/tidy", "/downloads", "/device", "/wanted", "/bandcamp", "/pair", "/nowhere",
+  "/map", "/learned", "/recap", "/genres", "/composers", "/server", "/tidy", "/downloads", "/device", "/wanted", "/pair", "/nowhere",
 ];
 
 interface Song {

@@ -7,7 +7,7 @@ A guest uses the same pages, apps and operations as everybody. There are two dif
 
 1. **Their library starts empty and holds no files.** It fills with the songs and albums they love, save and put into
    playlists, which stream. This is a [separate library](LIBRARIES.md) without a folder.
-2. **They add no files to the server:** no downloads to it, uploads, CDs or Bandcamp purchases. They can keep songs on
+2. **They add no files to the server:** no downloads to it, uploads or CDs. They can keep songs on
    their own phone or computer.
 
 ## Making someone a guest
@@ -33,7 +33,7 @@ are in [Authentication](AUTH.md#groups).
 
 | Refused | Why |
 |---|---|
-| Downloads to the server, uploads, CDs, Bandcamp purchases | They have no folder to put files in |
+| Downloads to the server, uploads, CDs | They have no folder to put files in. What they bought on Bandcamp streams |
 | Correcting the library, administration | These are a curator's and an administrator's |
 | OpenSubsonic and Jellyfin apps | Those apps play files. A scrobbler (Pano Scrobbler, Web Scrobbler) works |
 

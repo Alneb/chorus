@@ -469,9 +469,37 @@ def resolve_item(r: ResolveItem) -> dict[str, Any]:
     }
 
 
+# The most songs read of a person's playlist: ten requests of a hundred, within what chorusd waits.
+MAX_PLAYLIST_TRACKS = 1000
+# How the ids of people's own playlists begin; an album's begins otherwise (`MPREb_`, `OLAK5uy_`).
+PLAYLIST = ("PL", "FL", "UU", "RDCLAK")
+
+
+def playlist(r: Album) -> dict[str, Any]:
+    """A public or unlisted playlist of YouTube's, in the form of an album."""
+    try:
+        p = _ytm().get_playlist(r.browse_id, limit=MAX_PLAYLIST_TRACKS)
+    except Exception as e:
+        # YouTube calls the id of a private or missing one a bad request; ytmusicapi finds no list in the page.
+        if isinstance(e, KeyError) or re.search(r"\bhttp (400|403|404)\b", _text(e)):
+            raise ProtocolError("not_found", "YouTube shows no such playlist") from e
+        raise
+    tracks = [items.song(t) for t in p.get("tracks") or []]
+    return {
+        "title": p.get("title") or "",
+        "artists": [],
+        "year": None,
+        "album_type": "Playlist",
+        "thumbnail": items.thumbnail(p),
+        "tracks": items.compact(tracks)[:MAX_PLAYLIST_TRACKS],
+    }
+
+
 def album(r: Album) -> dict[str, Any]:
     if r.provider == "soundcloud":
         return soundcloud_album(r)
+    if r.browse_id.startswith(PLAYLIST):
+        return playlist(r)
     a = _ytm().get_album(r.browse_id)
     fallback_album = {"name": a.get("title") or "", "id": r.browse_id}
     tracks = []

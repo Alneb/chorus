@@ -1,42 +1,46 @@
-//! What the person bought on Bandcamp [G-219]: the account there, its purchases, and bringing them into the library.
-//! It is connected on the web: the sign-in is copied from a browser on a computer.
+//! The person's account at Bandcamp [G-219]. What they bought there stands in the library and streams; it is downloaded to the
+//! server from the album's own menu, by those who may. They sign in on Bandcamp's own page, and the app hands on its cookie.
 
 use std::sync::Arc;
 
-use chorus_wire::bandcamp::{BandcampDto, PurchaseDto, PurchaseState};
+use chorus_wire::bandcamp::{BandcampDto, PurchaseState};
 
 use crate::app::Chorus;
 use crate::live::unix_now;
 use crate::views::Trouble;
 
-/// The account, and what was bought with it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Bandcamp {
     /// Its name there.
     pub name: String,
-    /// What is bought from now on comes by itself.
+    /// How far it is, in a line.
+    pub says: String,
+    /// What is bought from now on is downloaded to the server.
     pub automatic: bool,
-    pub looked_at: Option<i64>,
-    /// Why nothing comes from there now, and what happens next.
+    /// Why nothing new comes from there now, and what happens next.
     pub trouble: Option<String>,
-    /// How many can be brought here.
-    pub left: u32,
-    /// Something is on its way: worth asking again soon.
+    /// It has to be signed in again.
+    pub ended: bool,
+    /// Albums are on their way into the library: worth asking again soon.
     pub busy: bool,
-    /// The last found first.
-    pub purchases: Vec<Purchase>,
+    /// The albums in the library that stream from there: bought, and not downloaded.
+    pub albums: Vec<String>,
+    /// Those whose download failed.
+    pub failed: Vec<Purchase>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Purchase {
-    /// What `fetch_purchases` takes.
+    /// What `fetch_purchase` takes.
     pub id: String,
     pub title: String,
-    pub artist: String,
-    /// How far it is; empty for one that only could be brought.
-    pub says: String,
-    /// What a press on it is called; none while it is on its way.
-    pub act: Option<String>,
+    pub why: String,
+}
+
+/// Whether a page's cookies hold Bandcamp's sign-in.
+#[uniffi::export]
+pub fn signed_in_at_bandcamp(cookies: &str) -> bool {
+    cookies.split(';').any(|c| c.trim().strip_prefix("identity=").is_some_and(|v| v.len() >= 16))
 }
 
 #[uniffi::export]
@@ -54,7 +58,24 @@ impl Chorus {
         .await
     }
 
-    /// Whether what is bought from now on comes by itself.
+    /// Connect the account whose `cookies` Bandcamp's page left in the app's browser.
+    pub async fn connect_bandcamp(self: Arc<Self>, cookies: String) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            live.session.client.api().connect_bandcamp(cookies).await.map(|_| ()).map_err(|e| Trouble::asking(&e))
+        })
+        .await
+    }
+
+    pub async fn disconnect_bandcamp(self: Arc<Self>) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(
+            async move { live.session.client.api().disconnect_bandcamp().await.map_err(|e| Trouble::asking(&e)) },
+        )
+        .await
+    }
+
+    /// Whether what is bought from now on is downloaded to the server.
     pub async fn set_bandcamp(self: Arc<Self>, automatic: bool) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
@@ -63,54 +84,45 @@ impl Chorus {
         .await
     }
 
-    /// Bring these into the library, or (`None`) all that aren't there.
-    pub async fn fetch_purchases(self: Arc<Self>, purchases: Option<Vec<String>>) -> Result<(), Trouble> {
+    /// Try the download of a purchase again.
+    pub async fn fetch_purchase(self: Arc<Self>, id: String) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
-            live.session.client.api().fetch_purchases(purchases).await.map(|_| ()).map_err(|e| Trouble::asking(&e))
+            live.session.client.api().fetch_purchases(Some(vec![id])).await.map(|_| ()).map_err(|e| Trouble::asking(&e))
         })
         .await
     }
 }
 
-/// The words are the web's (`Bandcamp.svelte`).
+/// The words are the web's (`settings/Bandcamp.svelte`).
 fn shown(mine: BandcampDto, now: i64) -> Bandcamp {
-    let on_its_way = |p: &PurchaseDto| p.state == PurchaseState::Waiting && p.reason.is_none();
-    let open = |p: &&PurchaseDto| matches!(p.state, PurchaseState::There | PurchaseState::Failed);
+    let bought = mine.purchases.len();
+    let bought = if bought == 1 { "1 purchase".to_owned() } else { format!("{bought} purchases") };
+    let streams = mine.purchases.iter().filter(|p| p.state != PurchaseState::Done);
+    let albums = streams.filter_map(|p| p.album.clone()).collect();
+    let failed = mine.purchases.into_iter().filter(|p| p.state == PurchaseState::Failed);
     Bandcamp {
-        busy: mine.purchases.iter().any(on_its_way) || (mine.looked_at.is_none() && mine.failure.is_none()),
-        left: crate::shelf::count(mine.purchases.iter().filter(open).count()),
-        trouble: mine.failure.map(|why| match mine.next_look_at {
-            Some(at) => format!("Nothing comes from Bandcamp now: {why}.{}", again(at, now)),
-            None => format!("Nothing comes from Bandcamp now: {why}. Connect it again on the web."),
+        says: match (mine.looked_at, mine.to_come) {
+            (None, _) => "Reading what you bought…".to_owned(),
+            (_, 0) => format!("{bought} in your library"),
+            (_, n) => format!("{bought}; {n} still on the way into your library"),
+        },
+        busy: mine.failure.is_none() && (mine.looked_at.is_none() || mine.to_come > 0),
+        ended: mine.failure.is_some() && mine.next_look_at.is_none(),
+        trouble: mine.failure.map(|why| {
+            let next = mine.next_look_at.map(|at| again(at, now)).unwrap_or_default();
+            format!("Nothing new comes from Bandcamp now: {why}.{next}")
         }),
         name: mine.name,
         automatic: mine.automatic,
-        looked_at: mine.looked_at,
-        purchases: mine.purchases.into_iter().map(|p| purchase(p, now)).collect(),
-    }
-}
-
-fn purchase(p: PurchaseDto, now: i64) -> Purchase {
-    let (stands, act) = match p.state {
-        PurchaseState::There => ("", Some("Get")),
-        PurchaseState::Waiting => ("On its way", None),
-        PurchaseState::Done => ("In your library", Some("Get again")),
-        PurchaseState::Failed => ("It didn’t come", Some("Try again")),
-    };
-    Purchase {
-        says: match (p.reason, p.state) {
-            (None, _) => stands.to_owned(),
-            (Some(why), PurchaseState::Waiting) => {
-                format!("Not yet: {why}.{}", p.next_try_at.map(|at| again(at, now)).unwrap_or_default())
-            }
-            (Some(why), PurchaseState::There) => why,
-            (Some(why), _) => format!("{stands}: {why}"),
-        },
-        act: act.map(str::to_owned),
-        id: p.id,
-        title: if p.title.is_empty() { "A purchase without a name".to_owned() } else { p.title },
-        artist: p.artist,
+        albums,
+        failed: failed
+            .map(|p| Purchase {
+                id: p.id,
+                title: if p.title.is_empty() { "A purchase without a name".to_owned() } else { p.title },
+                why: p.reason.unwrap_or_default(),
+            })
+            .collect(),
     }
 }
 
@@ -124,16 +136,19 @@ fn again(at: i64, now: i64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use chorus_wire::bandcamp::PurchaseDto;
+
     use super::*;
 
-    fn bought(state: PurchaseState, reason: Option<&str>, next_try_at: Option<i64>) -> PurchaseDto {
+    fn bought(state: PurchaseState, reason: Option<&str>) -> PurchaseDto {
         PurchaseDto {
             id: "p1".into(),
             artist: "Somebody".into(),
             title: String::new(),
+            album: None,
             state,
             reason: reason.map(Into::into),
-            next_try_at,
+            next_try_at: None,
         }
     }
 
@@ -142,39 +157,45 @@ mod tests {
             name: "somebody".into(),
             automatic: false,
             looked_at: Some(1),
-            next_look_at: None,
+            next_look_at: Some(10 * 60_000),
             failure: None,
+            to_come: 0,
             purchases,
         }
     }
 
     #[test]
-    fn a_purchase_says_how_far_it_is_and_what_can_be_done() {
-        let said = |state, reason, next| {
-            let p = purchase(bought(state, reason, next), 0);
-            (p.says, p.act)
-        };
-        let is = |says: &str, act: Option<&str>| (says.to_owned(), act.map(str::to_owned));
-        assert_eq!(said(PurchaseState::There, None, None), is("", Some("Get")));
-        assert_eq!(said(PurchaseState::Waiting, None, None), is("On its way", None));
-        let later = said(PurchaseState::Waiting, Some("the disk is full"), Some(10 * 60_000));
-        assert_eq!(later, is("Not yet: the disk is full. chorus tries again in 10 min.", None));
-        assert_eq!(
-            said(PurchaseState::Failed, Some("it is gone"), None),
-            is("It didn’t come: it is gone", Some("Try again"))
-        );
-        assert_eq!(said(PurchaseState::Done, None, None), is("In your library", Some("Get again")));
+    fn the_account_says_how_far_it_is() {
+        let two = || vec![bought(PurchaseState::There, None), bought(PurchaseState::Failed, Some("it is gone"))];
+        let some = shown(mine(two()), 0);
+        assert_eq!((some.says.as_str(), some.busy, some.ended), ("2 purchases in your library", false, false));
+        assert_eq!(some.failed.iter().map(|p| p.why.as_str()).collect::<Vec<_>>(), ["it is gone"]);
+        let coming = shown(BandcampDto { to_come: 1, ..mine(two()) }, 0);
+        assert_eq!((coming.says.as_str(), coming.busy), ("2 purchases; 1 still on the way into your library", true));
+        let read = shown(BandcampDto { looked_at: None, ..mine(Vec::new()) }, 0);
+        assert_eq!((read.says.as_str(), read.busy), ("Reading what you bought…", true));
     }
 
     #[test]
-    fn the_account_says_what_is_left_and_why_nothing_comes() {
-        let all = [PurchaseState::There, PurchaseState::Failed, PurchaseState::Done];
-        let some = shown(mine(all.map(|s| bought(s, None, None)).to_vec()), 0);
-        assert_eq!((some.left, some.busy, some.trouble), (2, false, None));
-        assert!(shown(mine(vec![bought(PurchaseState::Waiting, None, None)]), 0).busy);
-        assert!(shown(BandcampDto { looked_at: None, ..mine(Vec::new()) }, 0).busy, "its list is being read");
-        let ended = shown(BandcampDto { failure: Some("you signed out there".into()), ..mine(Vec::new()) }, 0);
-        let says = "Nothing comes from Bandcamp now: you signed out there. Connect it again on the web.";
-        assert_eq!(ended.trouble.as_deref(), Some(says));
+    fn only_what_still_streams_is_marked_as_from_there() {
+        let at = |album: &str, state| PurchaseDto { album: Some(album.into()), ..bought(state, None) };
+        let all = vec![at("a", PurchaseState::There), at("b", PurchaseState::Done), bought(PurchaseState::There, None)];
+        assert_eq!(shown(mine(all), 0).albums, ["a"]);
+    }
+
+    #[test]
+    fn it_says_why_nothing_comes_and_what_happens_next() {
+        let failed = || BandcampDto { failure: Some("it doesn't answer".into()), ..mine(Vec::new()) };
+        let says = "Nothing new comes from Bandcamp now: it doesn't answer. chorus tries again in 10 min.";
+        assert_eq!(shown(failed(), 0).trouble.as_deref(), Some(says));
+        assert!(!shown(failed(), 0).ended);
+        assert!(shown(BandcampDto { next_look_at: None, ..failed() }, 0).ended);
+    }
+
+    #[test]
+    fn the_sign_in_is_known_among_the_cookies() {
+        assert!(signed_in_at_bandcamp("client_id=9; identity=7%09abc-of-a-browser; js_logged_in=1"));
+        assert!(!signed_in_at_bandcamp("client_id=9; js_logged_in=0"));
+        assert!(!signed_in_at_bandcamp(""));
     }
 }

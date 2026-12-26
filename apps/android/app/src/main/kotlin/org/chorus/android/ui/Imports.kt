@@ -109,7 +109,7 @@ fun Steps(of: ExportSteps) {
 private const val LOOK_MS = 2_000L
 
 /** The core reads files, and Android gives streams: they are written to a folder of this app for as long as it takes. */
-private suspend fun Model.importListens(context: Context, format: Int, files: List<Uri>) = withFiles(context, files) {
+internal suspend fun Model.importListens(context: Context, format: Int, files: List<Uri>) = withFiles(context, files) {
   core.importListens(format.toUInt(), it)
   said.value = "The server is reading them. You can go on."
 }

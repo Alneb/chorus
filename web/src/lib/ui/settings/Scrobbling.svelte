@@ -2,7 +2,6 @@
   // Where listens are sent, and bringing in a history from elsewhere.
   import { api, type Schemas } from "../../api/client";
   import { changes } from "../../changes.svelte";
-  import { curation } from "../../curation.svelte";
   import { must, mustBeDone } from "../../data";
   import { ago, count } from "../../format";
   import { notices } from "../../notices.svelte";
@@ -185,7 +184,7 @@
       <details><summary>Connect another account</summary>{@render byToken()}</details>
     {:else}{@render byToken()}{/if}
   </fieldset>
-  {#if curation.adds}<Bandcamp />{/if}
+  <Bandcamp />
   <fieldset>
     <legend>Bring in your history</legend>
     <p>What you heard before chorus counts here too: in your statistics, and in what is suggested to you. What is already here is not added twice.</p>

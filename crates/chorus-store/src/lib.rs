@@ -178,7 +178,9 @@ pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
 pub use background_run::BackgroundRun;
-pub use bandcamp::{BandcampAccount, Listed as BandcampListed, Sale as BandcampSale, SaleState};
+pub use bandcamp::{
+    BandcampAccount, Listed as BandcampListed, Sale as BandcampSale, SaleState, ToShow as BandcampToShow,
+};
 pub use bookmark::Bookmark;
 pub use browse::{
     AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, PlayedPart, RowSource, TrackRow,

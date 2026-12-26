@@ -1,7 +1,9 @@
 package org.chorus.android.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -100,13 +102,21 @@ fun tiles(width: Dp): Pair<Int, Dp> {
 @Composable
 fun AlbumTile(album: Album, size: Dp, modifier: Modifier = Modifier, under: String = album.artist) {
   val nav = LocalNav.current
+  val bought by LocalModel.current.bought.collectAsStateWithLifecycle()
   val place = Place.Album(album.id)
   Picked(place) { mark, tap, hold -> Column(
     // As wide as its cover: in a row that scrolls, a long title would widen it.
     modifier.width(size).faint(album.here).then(mark).clip(RoundedCornerShape(8.dp)).combinedClickable(onLongClick = hold, onClick = tap { nav.open(place) }),
     Arrangement.spacedBy(2.dp),
   ) {
-    Cover(album.cover, album.title, size)
+    Box {
+      Cover(album.cover, album.title, size)
+      if (album.id in bought) Text(
+        "Bandcamp",
+        Modifier.padding(8.dp).clip(RoundedCornerShape(50)).background(LocalColours.current.fill).padding(horizontal = 8.dp, vertical = 2.dp),
+        style = Type.small, color = LocalColours.current.onFill,
+      )
+    }
     Text(withLatin(album.title), Modifier.padding(top = 6.dp), style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
       if (album.here > 0u && album.here == album.songs) Drawn(Glyph.KEPT, "On this phone", size = 13.dp, tint = LocalColours.current.soft)

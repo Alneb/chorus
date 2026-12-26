@@ -15,7 +15,6 @@ const ONLY: Record<"member" | "guest", ReadonlyMap<string, string>> = {
   member: new Map([
     ["Downloads", "files on the server"],
     ["Upload", "files on the server"],
-    ["Bandcamp", "files on the server"],
     ["On the server", "always empty for a guest"],
     ["Make a password", "OpenSubsonic apps play files"],
   ]),
@@ -109,7 +108,7 @@ void test("a guest is shown what a member with an empty library is", { timeout: 
   const seen = new Map<string, Map<string, Set<string>>>();
   for (const who of ["mia", "gus"]) {
     await as(who, async (page) => {
-      await send(page, "put", `/api/stars/release_group/${album}`);
+      await send(page, "put", `/api/stars/release/${album}`);
       await send(page, "put", `/api/likes/${song}`, { feeling: "love" });
       const list = await send<{ id: string }>(page, "post", "/api/playlists", { name: "The same" });
       await send(page, "post", `/api/playlists/${list.id}/entries`, { recordings: [song] });

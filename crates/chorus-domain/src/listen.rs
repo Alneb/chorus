@@ -424,6 +424,9 @@ pub struct ListenText {
     pub release_artist: Option<String>,
     pub track_number: Option<u32>,
     pub duration: Option<DurationMs>,
+    /// How long it was heard, where an export says so and not how long the song is. It is only compared with
+    /// ([`same_listen`]), never stored.
+    pub heard: Option<DurationMs>,
     pub recording_mbid: Option<Mbid<Recording>>,
     pub release_mbid: Option<Mbid<Release>>,
     pub artist_mbids: Vec<Mbid<Artist>>,
@@ -447,6 +450,7 @@ impl ListenText {
             release_artist: None,
             track_number: None,
             duration: None,
+            heard: None,
             recording_mbid: None,
             release_mbid: None,
             artist_mbids: Vec::new(),
@@ -638,6 +642,9 @@ pub struct NewListen {
 /// Two listens closer than this are the same listen, if they are of the same thing. Below the
 /// shortest countable track (30 s), so two real plays of one track can never fall inside it.
 pub const SAME_LISTEN_WINDOW_MS: i64 = 30_000;
+/// How long a song is taken to be when nobody says. Services export histories without lengths, and ListenBrainz holds
+/// imported listens stamped at the end: without this, a history brought from two places counted twice.
+pub const UNKNOWN_LENGTH: DurationMs = DurationMs(300_000);
 
 /// What duplicate detection looks at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -660,7 +667,7 @@ pub struct ListenFacts<'a> {
 /// * from two *different* sources (multi-scrobbler's case: the phone app and Pano both saw the
 ///   play): also the same when one started while the other was playing, because clients stamp a
 ///   listen at different moments (start, threshold, end). The track length bounds that window;
-///   without a length, only the 30 s window applies.
+///   without one, [`UNKNOWN_LENGTH`] does.
 pub fn same_listen(a: &ListenFacts<'_>, b: &ListenFacts<'_>) -> bool {
     let same_thing =
         a.key == b.key || a.title_key == b.title_key || (a.recording.is_some() && a.recording == b.recording);
@@ -674,7 +681,7 @@ pub fn same_listen(a: &ListenFacts<'_>, b: &ListenFacts<'_>) -> bool {
     if a.origin == b.origin {
         return false; // one source reporting twice that far apart played it twice
     }
-    a.duration.or(b.duration).is_some_and(|len| gap < len.0)
+    gap < a.duration.or(b.duration).unwrap_or(UNKNOWN_LENGTH).0
 }
 
 /// A deleted listen's mark (SCROBBLES.md Q15): what a resubmission is compared with.

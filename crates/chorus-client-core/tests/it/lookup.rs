@@ -38,6 +38,8 @@ struct Fake {
     looks_up: bool,
     /// The listener's quality setting wants every song converted.
     converts: bool,
+    /// The song is Bandcamp's, and the server tells its address.
+    sound: Option<String>,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -47,6 +49,9 @@ async fn how(State(f): State<Shared>, Query(q): Query<HashMap<String, String>>, 
     f.looks_up = headers.contains_key(chorus_wire::library::LOOKS_UP_HEADER);
     if f.converts && q.get("as_it_is").is_none_or(|v| v != "true") {
         return Json(json!({"video": null, "clients": []}));
+    }
+    if let Some(sound) = &f.sound {
+        return Json(json!({"video": null, "clients": [], "sound": sound}));
     }
     let context = json!({"client": {"clientName": "VISIONOS", "clientVersion": "1.02", "userAgent": "a browser"}});
     let host = f.host.unwrap_or("www.youtube.com");
@@ -139,6 +144,29 @@ async fn finds(l: &LookUps, api: &Api) -> bool {
 
 fn asked(f: &Shared) -> Vec<String> {
     std::mem::take(&mut f.lock().unwrap().asked)
+}
+
+#[tokio::test]
+async fn bandcamps_sound_is_read_where_the_server_says_and_nowhere_else() {
+    let (fake, api, l) = start().await;
+    let at = format!("{}/sound", fake.lock().unwrap().url);
+    fake.lock().unwrap().sound = Some(at.clone());
+    let found = l.find(&api, song(), ProviderId::Bandcamp).await.unwrap();
+    assert_eq!((found.url.as_str(), found.bytes), (at.as_str(), 3_433_755));
+    assert!(asked(&fake).is_empty(), "YouTube isn't asked");
+
+    for _ in 0..4 {
+        fake.lock().unwrap().file = Some(StatusCode::FORBIDDEN);
+        assert!(l.find(&api, song(), ProviderId::Bandcamp).await.is_none(), "the server is asked instead");
+    }
+    {
+        let mut f = fake.lock().unwrap();
+        (f.file, f.sound) = (None, None);
+    }
+    assert!(finds(&l, &api).await, "Bandcamp's trouble isn't YouTube's");
+
+    fake.lock().unwrap().sound = Some("https://elsewhere.example/sound".into());
+    assert!(LookUps::new().find(&api, song(), ProviderId::Bandcamp).await.is_none(), "only Bandcamp's own servers");
 }
 
 #[tokio::test]

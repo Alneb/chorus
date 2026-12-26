@@ -57,7 +57,6 @@ fun OnServer() {
       item("holes") {
         Column(Modifier.padding(horizontal = GUTTER)) {
           Goes("Missing songs", "What the albums here lack") { nav.go(Screen.Aside(Side.HOLES)) }
-          ToBandcamp()
         }
       }
       if (f.readOnly) item("read only") {

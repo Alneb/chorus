@@ -1054,20 +1054,25 @@ Rules:
 
 ## Bandcamp purchases
 
-Each person connects their own account and gets what they bought into their own library [G-219].
+Each person connects their own account, and what they bought stands in their own library [G-219]. Guests can too.
 
 - Bandcamp has no interface for buyers. chorus reads the pages a signed-in browser reads, with the value of its cookie
-  `identity`, which the person pastes. It is sealed with the server's key, bound to the person, and sent only to
-  Bandcamp's own addresses over https; the place the files lie at gets it neither.
-- The first list only tells what there is. From then on new purchases come by themselves, unless the person turns that
-  off. The list is read twice a day, and one question follows the other after three seconds.
-- FLAC is taken where Bandcamp has it. The archive is unpacked in `bandcamp-spool/` beside the database, and nothing in it
-  decides where a file goes: its songs and cover are handed on as uploads of that person, so tags, folders, room, limits
-  and files that are here already are treated as there.
-- A purchase that fails for now is tried six times, from an hour apart to a day; then the page says why. When Bandcamp
+  `identity`: Android takes it from Bandcamp's own login page inside the app, and on the web the person pastes it. It is
+  sealed with the server's key, bound to the person, and sent only to Bandcamp's own addresses over https; the place the
+  files lie at gets it neither. The list is read twice a day, and one question follows the other after three seconds.
+- **In the library:** the public page of each purchase is read, a few at a time, and its songs become streams. An album is
+  saved for that person, a single gets a star, and a song bought alone a heart. That heart stays here: it isn't sent to
+  Last.fm or ListenBrainz. An album that is here already is only linked.
+- **Playing:** the songs stream like any other of Bandcamp's, in 128 kbps, and the apps fetch them there themselves
+  ([Look-ups in the app](CLIENT-LOOKUPS.md)).
+- **Downloading** is for whoever may add files. An album asked for whole comes from the purchase and not from another
+  service, in FLAC where Bandcamp has it. New purchases download by themselves only if the person says so. The archive is
+  unpacked in `bandcamp-spool/` beside the database, and nothing in it decides where a file goes: its songs and cover are
+  handed on as uploads of that person, so tags, folders, room, limits and files that are here already are treated as there.
+- A download that fails for now is tried six times, from an hour apart to a day; then the settings say why. When Bandcamp
   asks for patience, everything waits as long as it says.
-- A sign-in that ended stops all questions, and the page asks for a new one. Disconnecting forgets the cookie and the
-  list; the music stays.
+- A sign-in that ended stops all questions, and the settings ask for a new one. Disconnecting forgets the cookie and the
+  list; the albums stay.
 
 ## Limitations
 

@@ -7,16 +7,21 @@
 //! * **Converters** (TuneMyMusic, Soundiiz): a CSV with a title and an artist, and maybe the playlist of each song.
 //! * **Playlist files:** M3U8, XSPF, JSPF.
 
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek};
 use std::path::Path;
 
+use chorus_domain::listen::ImportFormat;
 use chorus_domain::playlist::EntryHints;
+use chorus_domain::stream::RemoteRef;
 use chorus_domain::time::UnixMs;
+use chorus_providers::import::{listenbrainz, spotify, youtube_music};
 use serde::Deserialize;
 
 use super::import::name_of;
 use super::{Doc, DocEntry, Format, csv, read};
+use crate::discover::RemoteAlbum;
 
 /// The most of one file inside an archive that is read: a playlist of 50,000 songs has about 10 MB.
 const MOST_BYTES: u64 = 64 << 20;
@@ -35,6 +40,36 @@ impl Found {
     pub fn nameless(&self) -> usize {
         self.doc.entries.iter().filter(|e| e.hints.title.is_none()).count()
     }
+}
+
+/// The listening history the file at `path` holds beside its playlists.
+pub fn history_in(name: &str, path: &Path) -> Option<ImportFormat> {
+    if spotify::holds_history(name, path) {
+        return Some(ImportFormat::Spotify);
+    }
+    if listenbrainz::holds_history(path) {
+        return Some(ImportFormat::ListenBrainz);
+    }
+    youtube_music::holds_history(path).then_some(ImportFormat::YouTubeMusic)
+}
+
+/// A playlist read at its address.
+pub fn from_page(page: &RemoteAlbum) -> Found {
+    let entries = page.tracks.iter().filter_map(|t| {
+        let RemoteRef::Track { stream, .. } = &t.target else { return None };
+        let hints = EntryHints {
+            title: Some(t.title.clone()),
+            artist: Some(t.artists.join(", ")).filter(|a| !a.is_empty()),
+            album: t.album.clone(),
+            duration_ms: t.duration_ms,
+            location: Some(stream.location()),
+            ..EntryHints::default()
+        };
+        Some(DocEntry { hints, remote: Some(stream.clone()), ..DocEntry::default() })
+    });
+    let doc = Doc { title: Some(page.title.clone()), entries: entries.collect(), ..Doc::default() };
+    let name = if page.title.trim().is_empty() { "From YouTube".to_owned() } else { page.title.trim().to_owned() };
+    Found { name, doc }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -56,12 +91,18 @@ pub fn found(name: &str, path: &Path) -> Result<Vec<Found>, ExportError> {
     let mut all = Vec::new();
     if zipped {
         let mut zip = zip::ZipArchive::new(file)?;
+        // A list that is there in two formats (chorus's own data has each so) is one list.
+        let mut told = HashSet::new();
         for i in 0..zip.len() {
             let entry = zip.by_index(i)?;
             // A name that is not valid text is not one of an export's files.
             let Ok(name) = entry.name().map(std::borrow::Cow::into_owned) else { continue };
-            if entry.is_file() && may_hold_one(&name) {
+            if entry.is_file() && may_hold_one(&name) && !told.contains(&Path::new(&name).with_extension("")) {
+                let before = all.len();
                 one_file(&name, entry, &mut all)?;
+                if all.len() > before {
+                    told.insert(Path::new(&name).with_extension(""));
+                }
             }
         }
     } else {
@@ -219,11 +260,12 @@ fn is_video(id: &str) -> bool {
     id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// The playlist's name from its file's: `Road trip-videos.csv`, with that word in the person's language.
+/// The playlist's name from its file's: `Road trip-videos.csv` or `Road trip videos.csv`, with that word in the person's language.
 fn of_takeout(file: &Path) -> String {
     let stem = file.file_stem().unwrap_or_default().to_string_lossy();
-    let ends = ["-videos", "-vídeos", "-vidéos", "-video"];
-    let name = ends.iter().find_map(|e| stem.strip_suffix(e)).unwrap_or(&stem);
+    let ends = ["videos", "vídeos", "vidéos", "video"];
+    let before = |end: &&str| stem.strip_suffix(*end)?.strip_suffix(['-', ' ']).filter(|n| !n.trim().is_empty());
+    let name = ends.iter().find_map(before).unwrap_or(&stem);
     name_of(Some(name), file)
 }
 

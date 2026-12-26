@@ -12,7 +12,8 @@
 //!
 //! [`parse_path`] tells them apart by content (zip magic, `[`, `{`), not by file name.
 
-use std::io::{BufRead, Read};
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 
 use chorus_domain::listen::ImportSource;
@@ -28,6 +29,16 @@ use super::{
 pub fn parse_path(path: &Path, emit: &mut dyn FnMut(ExternalListen)) -> Result<ImportReport, ImportError> {
     let (r, zipped) = json_stream::open(path)?;
     if zipped { parse_zip(r, emit) } else { parse_reader(r, emit) }
+}
+
+fn is_listens(name: &Path) -> bool {
+    name.starts_with("listens") && name.extension().is_some_and(|e| e.eq_ignore_ascii_case("jsonl"))
+}
+
+/// Whether an archive is such an export, or chorus's own data in its format.
+pub fn holds_history(path: &Path) -> bool {
+    let zip = || zip::ZipArchive::new(BufReader::new(File::open(path).ok()?)).ok();
+    zip().is_some_and(|z| z.file_names().flatten().any(|n| is_listens(Path::new(&*n))))
 }
 
 /// A JSON-lines or JSON-array stream.
@@ -57,9 +68,7 @@ pub fn parse_zip<R: Read + std::io::Seek>(
 ) -> Result<ImportReport, ImportError> {
     let mut report = ImportReport::default();
     let mut found = false;
-    let listens =
-        |name: &Path| name.starts_with("listens") && name.extension().is_some_and(|e| e.eq_ignore_ascii_case("jsonl"));
-    each_zipped(r, listens, &mut |name, file| {
+    each_zipped(r, is_listens, &mut |name, file| {
         found = true;
         each_line(file, &mut |line| {
             let res =
@@ -127,7 +136,6 @@ fn strings(v: &Value) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs::File;
     use std::io::Write;
 
     use chorus_domain::time::{DurationMs, UnixMs};

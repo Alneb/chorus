@@ -946,8 +946,8 @@ export interface paths {
         /** The caller's account at Bandcamp and what they bought there. */
         get: operations["bandcamp"];
         /**
-         * Connect the caller's account at Bandcamp, or connect it again. What they own there is listed soon after; it is only
-         *     fetched when they ask for it.
+         * Connect the caller's account at Bandcamp, or connect it again. What they own there stands in their
+         *     library soon after and streams from there; it is only saved here when they ask for it.
          */
         put: operations["connect_bandcamp"];
         post?: never;
@@ -1633,7 +1633,7 @@ export interface paths {
         put?: never;
         /**
          * Fetch these songs into the library as files, in the background. Asking again for a failed
-         *     or finished one tries it again.
+         *     or finished one tries it again. An album the caller bought at Bandcamp comes from there, whole.
          */
         post: operations["ask_downloads"];
         delete?: never;
@@ -2787,8 +2787,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * How an app gets a streamed track's audio from YouTube by itself, so the question and the bytes
-         *     come from the listener's address and not the server's [G-450]. `video` is `null` when it should ask this server
+         * How an app gets a streamed track's audio from YouTube or Bandcamp by itself, so the bytes (and at YouTube the
+         *     question too) come to the listener's address and not over the server [G-450]. `video` is `null` when it should ask this server
          *     as usual: a file or a kept stream plays, the quality setting wants a transcode, or no way in is light enough.
          *     It is answered as usual while YouTube refuses this server.
          */
@@ -3738,6 +3738,23 @@ export interface paths {
          *     CSV, or playlist files. Nothing is brought in yet.
          */
         post: operations["look_at_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/playlists/exports/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The same for one playlist at YouTube or YouTube Music, by its address: a public or an unlisted one. */
+        post: operations["look_at_playlist_link"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5475,6 +5492,11 @@ export interface components {
             next_look_at?: number | null;
             /** @description The last found first. */
             purchases: components["schemas"]["PurchaseDto"][];
+            /**
+             * Format: int32
+             * @description Purchases that will stand in the library soon.
+             */
+            to_come: number;
         };
         /**
          * @description Where an account's service answers: an `http(s)://` API root without a trailing slash
@@ -6776,6 +6798,7 @@ export interface components {
         ExclusionScope: "shuffle_radio" | "recommendations" | "release_radar";
         /** @description The playlists found in an export of another service, to choose from. */
         ExportFound: {
+            history?: components["schemas"]["ImportFormat"] | null;
             /** @description What to bring them in by. It is good for an hour, or until the next export is looked at. */
             id: string;
             playlists: components["schemas"]["ExportedPlaylist"][];
@@ -7726,11 +7749,13 @@ export interface components {
             /** @description The request's `params`, for a client that wants one. */
             params?: string | null;
         };
-        /** @description A track's YouTube video and how to ask for its audio without the server [G-450]. */
+        /** @description How an app gets a track's audio without the server [G-450]: a YouTube video and how to ask for it, or an address. */
         LookUpDto: {
             /** @description Who to say one is, best first. The running yt-dlp's own words, so they change with it. */
             clients: components["schemas"]["LookUpClientDto"][];
-            /** @description `null`: ask the server for the stream, as for any track. */
+            /** @description Where Bandcamp keeps the audio, good for a while and for whoever asks. */
+            sound?: string | null;
+            /** @description `null`, with no `sound` either: ask the server for the stream, as for any track. */
             video?: string | null;
         };
         /**
@@ -8825,6 +8850,10 @@ export interface components {
         };
         /** @enum {string} */
         PlaylistKind: "static" | "smart" | "external" | "generated";
+        /** @description A playlist at YouTube or YouTube Music that anybody with its address may see. */
+        PlaylistLink: {
+            link: string;
+        };
         /** @description `GET /api/playlists`: the caller's own and shared playlists, and their own folders. */
         PlaylistList: {
             folders: components["schemas"]["FolderDto"][];
@@ -8978,6 +9007,7 @@ export interface components {
             providers: components["schemas"]["ProviderStatusDto"][];
         };
         PurchaseDto: {
+            album?: components["schemas"]["ReleaseUid"] | null;
             artist: string;
             id: string;
             /**
@@ -11863,6 +11893,7 @@ export type SchemaPlaylistEntryUid = components['schemas']['PlaylistEntryUid'];
 export type SchemaPlaylistFolderUid = components['schemas']['PlaylistFolderUid'];
 export type SchemaPlaylistHistory = components['schemas']['PlaylistHistory'];
 export type SchemaPlaylistKind = components['schemas']['PlaylistKind'];
+export type SchemaPlaylistLink = components['schemas']['PlaylistLink'];
 export type SchemaPlaylistList = components['schemas']['PlaylistList'];
 export type SchemaPlaylistPatch = components['schemas']['PlaylistPatch'];
 export type SchemaPlaylistSyncReport = components['schemas']['PlaylistSyncReport'];
@@ -21953,6 +21984,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    look_at_playlist_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaylistLink"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportFound"];
+                };
+            };
+            /** @description no address of such a playlist */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description YouTube shows no such playlist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description YouTube doesn't answer now */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };

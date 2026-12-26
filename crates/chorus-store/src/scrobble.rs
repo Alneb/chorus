@@ -652,6 +652,15 @@ impl WriteTx {
         Ok(false)
     }
 
+    async fn length_of(&mut self, recording: RecordingId) -> Result<Option<DurationMs>> {
+        let r = recording.raw();
+        let d = sqlx::query_scalar!("SELECT duration_ms FROM recording WHERE id = ?", r)
+            .fetch_optional(self.conn())
+            .await?
+            .flatten();
+        Ok(duration(d))
+    }
+
     async fn find_duplicate(
         &mut self,
         l: &NewListen,
@@ -675,13 +684,22 @@ impl WriteTx {
         .fetch_all(self.conn())
         .await?;
         let title_key = l.text.title_key();
+        let length = match (l.text.duration, recording) {
+            (None, Some(r)) => self.length_of(r).await?,
+            (said, _) => said,
+        };
+        // Stamped at its end elsewhere, a listen lies as long after this one as it was heard, give or take the window.
+        let heard = l
+            .text
+            .heard
+            .map(|h| DurationMs(h.0.saturating_add(chorus_domain::listen::SAME_LISTEN_WINDOW_MS.unsigned_abs())));
         let new = ListenFacts {
             at: l.at,
             key,
             title_key: &title_key,
             recording,
             origin: l.origin,
-            duration: l.text.duration,
+            duration: length.max(heard),
         };
         for r in rows {
             let other_key =

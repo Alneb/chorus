@@ -506,6 +506,21 @@ impl<B: BandcampPage> PageRef<B> {
 /// An album (or EP, single) page at a provider.
 pub type AlbumRef = PageRef<BandcampItemUrl>;
 
+/// The playlist an address at YouTube or YouTube Music names, which is read there as an album is. What a person likes and
+/// watches later is nobody else's to read, and a mix is made anew for whoever opens it: neither is one.
+pub fn playlist_at(url: &str) -> Option<AlbumRef> {
+    let url = url.trim();
+    let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?;
+    let (at, query) = rest.split('#').next()?.split_once('?')?;
+    let host = at.split('/').next()?.to_ascii_lowercase();
+    if host != "youtu.be" && host != "youtube.com" && !host.ends_with(".youtube.com") {
+        return None;
+    }
+    let id = query.split('&').find_map(|p| p.strip_prefix("list="))?;
+    let kept = ["PL", "FL", "UU", "OLAK5uy_", "RDCLAK"].iter().any(|start| id.starts_with(start));
+    kept.then(|| AlbumRef::parse(ProviderId::YtMusic, id).ok()).flatten()
+}
+
 /// An artist page at a provider (a YouTube Music channel, a SoundCloud user, a Bandcamp band or label page).
 pub type ArtistRef = PageRef<BandcampBandUrl>;
 
@@ -772,6 +787,24 @@ mod tests {
         assert_eq!(r.to_string(), "ytmusic:4IJI6soiQhI");
         assert_eq!(r.web_url().unwrap(), "https://music.youtube.com/watch?v=4IJI6soiQhI");
         assert!(r.to_provider_ref().is_playable());
+    }
+
+    #[test]
+    fn a_playlist_is_known_by_its_address() {
+        for (url, id) in [
+            ("https://www.youtube.com/playlist?list=PLabc_1", Some("PLabc_1")),
+            (" https://music.youtube.com/playlist?list=PLabc_1&si=x9 ", Some("PLabc_1")),
+            ("https://youtube.com/watch?v=4IJI6soiQhI&list=PLabc_1#t=3", Some("PLabc_1")),
+            ("https://youtu.be/4IJI6soiQhI?list=PLabc_1", Some("PLabc_1")),
+            ("https://music.youtube.com/playlist?list=LM", None),
+            ("https://www.youtube.com/watch?v=4IJI6soiQhI&list=RD4IJI6soiQhI", None),
+            ("https://www.youtube.com/watch?v=4IJI6soiQhI", None),
+            ("https://youtube.com.example.org/playlist?list=PLabc_1", None),
+            ("https://open.spotify.com/playlist/37i9dQZF1DX", None),
+            ("PLabc_1", None),
+        ] {
+            assert_eq!(playlist_at(url).as_ref().map(AlbumRef::key), id, "{url}");
+        }
     }
 
     #[test]

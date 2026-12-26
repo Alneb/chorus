@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.chorus.android.ui.Searched
+import org.chorus.android.ui.signOutOfBandcamp
 import uniffi.chorus.Account
 import uniffi.chorus.Album
 import uniffi.chorus.Artist
@@ -159,6 +160,17 @@ class Model(private val context: Context) : Listener {
 
   /** The person may correct the library; not before the server said so. */
   val corrects = MutableStateFlow(false)
+
+  /** The albums that stream from the person's account at Bandcamp. */
+  val bought = MutableStateFlow<Set<String>>(emptySet())
+
+  private suspend fun readBought() {
+    try {
+      bought.value = core.bandcamp()?.albums.orEmpty().toSet()
+    } catch (e: Trouble) {
+      note("what was bought at Bandcamp: ${e.said()}")
+    }
+  }
 
   /** When the server said last who this is, by the phone's clock since it was started; 0: not yet. */
   @Volatile private var askedWho = 0L
@@ -312,6 +324,7 @@ class Model(private val context: Context) : Listener {
     scope.launch {
       core.account()?.let { _entry.value = Entry.In(it) }
       launch { readWho() }
+      launch { readBought() }
       read()
     }
   }
@@ -319,6 +332,7 @@ class Model(private val context: Context) : Listener {
   fun signOut() = attempt {
     // Whoever signs in next isn't let in at a login page as this person.
     if ("cookie" in core.gate()) CookieManager.getInstance().removeAllCookies(null)
+    signOutOfBandcamp()
     core.signOut()
     uploads.forget()
     readings.clear()
@@ -331,6 +345,7 @@ class Model(private val context: Context) : Listener {
     Searched.forget(context)
     updates.newer.value = null
     corrects.value = false
+    bought.value = emptySet()
     askedWho = 0
     _player.value = Heard(QUIET, 0)
     _entry.value = Entry.SignedOut

@@ -1,6 +1,6 @@
 //! People's accounts at Bandcamp and what they bought there [G-219]. The sign-in is sealed: chorus-auth opens it.
 
-use chorus_domain::id::{Id, UserId};
+use chorus_domain::id::{Id, RecordingId, ReleaseUid, UserId};
 use chorus_domain::secret::Sealed;
 use chorus_domain::time::UnixMs;
 
@@ -35,6 +35,17 @@ pub struct Listed {
     pub sale: String,
     pub artist: String,
     pub title: String,
+    /// The page everybody sees it at.
+    pub shown_at: Option<String>,
+}
+
+/// A purchase whose album isn't in its person's library yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToShow {
+    pub user: UserId,
+    pub sale: String,
+    pub shown_at: String,
+    pub tries: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,13 +57,20 @@ pub struct Sale {
     /// When one that waits is fetched.
     pub next_at: Option<UnixMs>,
     pub found_at: UnixMs,
+    /// The album here that it is.
+    pub album: Option<ReleaseUid>,
+    /// It will stand in the library soon.
+    pub to_come: bool,
 }
 
 type AccountRow = (i64, String, Vec<u8>, bool, Option<i64>, Option<i64>, Option<String>);
-type SaleRow = (String, String, String, String, i64, Option<String>, Option<i64>, i64);
+type SaleRow =
+    (String, String, String, Option<String>, String, i64, Option<String>, Option<i64>, i64, Option<String>, bool);
 
 const ACCOUNT: &str = "SELECT user_id, fan, sealed, automatic, looked_at, due_at, failure FROM bandcamp_account";
-const SALE: &str = "SELECT sale, artist, title, state, attempts, reason, next_at, found_at FROM bandcamp_sale";
+/// A guest's purchases stream; nothing of them is saved on the server.
+const NO_GUEST: &str = "NOT EXISTS (SELECT 1 FROM user u WHERE u.id = user_id AND u.guest = 1)";
+const SALE: &str = "SELECT sale, artist, title, shown_at, state, attempts, reason, next_at, found_at, album, show_at IS NOT NULL FROM bandcamp_sale";
 
 fn account((user, fan, sealed, automatic, looked_at, due_at, failure): AccountRow) -> BandcampAccount {
     BandcampAccount {
@@ -66,14 +84,18 @@ fn account((user, fan, sealed, automatic, looked_at, due_at, failure): AccountRo
     }
 }
 
-fn sale((sale, artist, title, state, attempts, reason, next_at, found_at): SaleRow) -> Result<Sale> {
+fn sale(
+    (sale, artist, title, shown_at, state, attempts, reason, next_at, found_at, album, to_come): SaleRow,
+) -> Result<Sale> {
     Ok(Sale {
-        listed: Listed { sale, artist, title },
+        listed: Listed { sale, artist, title, shown_at },
         state: crate::catalog::wire("bandcamp_sale", "state", state, SaleState::parse)?,
         attempts: u32::try_from(attempts).unwrap_or(u32::MAX),
         reason,
         next_at: next_at.map(UnixMs),
         found_at: UnixMs(found_at),
+        album: album.and_then(|a| a.parse().ok()),
+        to_come,
     })
 }
 
@@ -91,7 +113,7 @@ impl Store {
     pub async fn bandcamp_due(&self, now: UnixMs) -> Result<Vec<BandcampAccount>> {
         let rows: Vec<AccountRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "{ACCOUNT} a WHERE a.due_at IS NOT NULL AND (a.due_at <= ?1 OR a.failure IS NULL AND EXISTS (
-                SELECT 1 FROM bandcamp_sale s WHERE s.user_id = a.user_id AND s.state = 'waiting' AND s.next_at <= ?1))
+                SELECT 1 FROM bandcamp_sale s WHERE s.user_id = a.user_id AND s.state = 'waiting' AND s.next_at <= ?1 AND {NO_GUEST}))
              ORDER BY a.user_id"
         )))
         .bind(now.0)
@@ -110,14 +132,81 @@ impl Store {
 
     /// The purchases of `user` to fetch at `now`.
     pub async fn bandcamp_waiting(&self, user: UserId, now: UnixMs) -> Result<Vec<Sale>> {
-        let sql = format!("{SALE} WHERE user_id = ? AND state = 'waiting' AND next_at <= ? ORDER BY next_at, sale");
+        let sql = format!(
+            "{SALE} WHERE user_id = ? AND state = 'waiting' AND next_at <= ? AND {NO_GUEST} ORDER BY next_at, sale"
+        );
         let rows: Vec<SaleRow> =
             sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(user.raw()).bind(now.0).fetch_all(self.reader()).await?;
         rows.into_iter().map(sale).collect()
     }
 }
 
+impl Store {
+    /// The purchases of `user` that hold nothing but songs among `songs`, and those songs: they come whole from
+    /// Bandcamp.
+    pub async fn bandcamp_covers(
+        &self,
+        user: UserId,
+        songs: &[RecordingId],
+    ) -> Result<Vec<(String, Vec<RecordingId>)>> {
+        let ids: Vec<i64> = songs.iter().map(|s| s.raw()).collect();
+        let rows: Vec<(String, i64, bool)> = sqlx::query_as(
+            "SELECT s.sale, t.recording_id, t.recording_id IN (SELECT value FROM json_each(?2))
+             FROM bandcamp_sale s JOIN release r ON r.uuid = s.album JOIN track t ON t.release_id = r.id
+             WHERE s.user_id = ?1 AND s.state <> 'done' ORDER BY s.sale",
+        )
+        .bind(user.raw())
+        .bind(serde_json::json!(ids).to_string())
+        .fetch_all(self.reader())
+        .await?;
+        let mut sales: std::collections::BTreeMap<String, (bool, Vec<RecordingId>)> = std::collections::BTreeMap::new();
+        for (sale, song, asked) in rows {
+            let of = sales.entry(sale).or_insert((true, Vec::new()));
+            of.0 &= asked;
+            of.1.push(Id::from_raw(song));
+        }
+        Ok(sales.into_iter().filter(|(_, (all, _))| *all).map(|(sale, (_, songs))| (sale, songs)).collect())
+    }
+
+    /// The purchase whose album is to be put into its person's library next.
+    pub async fn bandcamp_to_show(&self, now: UnixMs) -> Result<Option<ToShow>> {
+        let row: Option<(i64, String, String, i64)> = sqlx::query_as(
+            "SELECT user_id, sale, shown_at, show_tries FROM bandcamp_sale
+             WHERE show_at <= ? AND shown_at IS NOT NULL ORDER BY show_at, user_id, sale LIMIT 1",
+        )
+        .bind(now.0)
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(row.map(|(user, sale, shown_at, tries)| ToShow {
+            user: Id::from_raw(user),
+            sale,
+            shown_at,
+            tries: u32::try_from(tries).unwrap_or(u32::MAX),
+        }))
+    }
+}
+
 impl WriteTx {
+    /// A purchase's page was read. `again`: it is read once more then; `None`: that was all.
+    pub async fn bandcamp_shown(
+        &mut self,
+        sale: &ToShow,
+        album: Option<ReleaseUid>,
+        again: Option<UnixMs>,
+    ) -> Result<()> {
+        sqlx::query(
+            "UPDATE bandcamp_sale SET show_at = ?, album = COALESCE(?, album), show_tries = show_tries + 1
+             WHERE user_id = ? AND sale = ?",
+        )
+        .bind(again.map(|t| t.0))
+        .bind(album.map(|a| a.to_string()))
+        .bind(sale.user.raw())
+        .bind(&sale.sale)
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
     /// Connect an account, or connect it again. Another one's purchases are forgotten; the files stay.
     pub async fn connect_bandcamp(&mut self, user: UserId, fan: &str, sealed: &Sealed) -> Result<()> {
         sqlx::query("DELETE FROM bandcamp_account WHERE user_id = ? AND fan <> ?")
@@ -127,7 +216,7 @@ impl WriteTx {
             .await?;
         let now = self.now().0;
         sqlx::query(
-            "INSERT INTO bandcamp_account (user_id, fan, sealed, due_at) VALUES (?, ?, ?, ?)
+            "INSERT INTO bandcamp_account (user_id, fan, sealed, due_at, automatic) VALUES (?, ?, ?, ?, 0)
              ON CONFLICT (user_id) DO UPDATE SET sealed = excluded.sealed, due_at = excluded.due_at, failure = NULL",
         )
         .bind(user.raw())
@@ -159,29 +248,38 @@ impl WriteTx {
     /// be fetched where the person wants that; the first list only says what there is. The number that wait.
     pub async fn put_bandcamp_sales(&mut self, user: UserId, listed: &[Listed], again: UnixMs) -> Result<u32> {
         let now = self.now().0;
-        let (automatic, looked): (bool, Option<i64>) =
-            sqlx::query_as("SELECT automatic, looked_at FROM bandcamp_account WHERE user_id = ?")
-                .bind(user.raw())
-                .fetch_optional(self.conn())
-                .await?
-                .ok_or(crate::StoreError::NotFound("Bandcamp account"))?;
+        let (automatic, looked): (bool, Option<i64>) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT automatic AND {NO_GUEST}, looked_at FROM bandcamp_account WHERE user_id = ?"
+        )))
+        .bind(user.raw())
+        .fetch_optional(self.conn())
+        .await?
+        .ok_or(crate::StoreError::NotFound("Bandcamp account"))?;
         let fetch = automatic && looked.is_some();
         let mut waiting = 0;
         for l in listed {
-            let known = sqlx::query("UPDATE bandcamp_sale SET artist = ?, title = ? WHERE user_id = ? AND sale = ?")
-                .bind(&l.artist)
-                .bind(&l.title)
-                .bind(user.raw())
-                .bind(&l.sale)
-                .execute(self.conn())
-                .await?;
+            // One that was listed before its page was known is shown now.
+            let known = sqlx::query(
+                "UPDATE bandcamp_sale SET artist = ?, title = ?, shown_at = COALESCE(?, shown_at),
+                        show_at = CASE WHEN shown_at IS NULL AND ? IS NOT NULL THEN ? ELSE show_at END
+                 WHERE user_id = ? AND sale = ?",
+            )
+            .bind(&l.artist)
+            .bind(&l.title)
+            .bind(&l.shown_at)
+            .bind(&l.shown_at)
+            .bind(now)
+            .bind(user.raw())
+            .bind(&l.sale)
+            .execute(self.conn())
+            .await?;
             if known.rows_affected() > 0 {
                 continue;
             }
             let state = if fetch { SaleState::Waiting } else { SaleState::There };
             sqlx::query(
-                "INSERT INTO bandcamp_sale (user_id, sale, artist, title, state, next_at, found_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO bandcamp_sale (user_id, sale, artist, title, state, next_at, found_at, shown_at, show_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(user.raw())
             .bind(&l.sale)
@@ -190,6 +288,8 @@ impl WriteTx {
             .bind(state.as_str())
             .bind(fetch.then_some(now))
             .bind(now)
+            .bind(&l.shown_at)
+            .bind(l.shown_at.as_ref().map(|_| now))
             .execute(self.conn())
             .await?;
             waiting += u32::from(fetch);

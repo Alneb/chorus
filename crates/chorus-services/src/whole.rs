@@ -14,6 +14,7 @@
 mod about;
 mod artist;
 mod best;
+mod bought;
 mod by_list;
 mod pictures;
 pub(crate) use pictures::Sight;

@@ -9,7 +9,7 @@
 {#if of === "spotify"}
   <ol>
     <li>Open {@render page("https://www.spotify.com/account/privacy/", "your privacy page at Spotify")} and go down to “Download your data”.</li>
-    <li>Tick only <b>Extended streaming history</b>. “Account data” holds a single year and can’t be read here.</li>
+    <li>Tick only <b>Extended streaming history</b>. “Account data” comes sooner, but holds a single year.</li>
     <li>Press “Request data”, and confirm it in the mail Spotify sends you.</li>
     <li>Wait: Spotify takes up to 30 days, often fewer. A second mail then has the download.</li>
     <li>Choose the zip below as it is. There is no need to unpack it.</li>
@@ -18,10 +18,10 @@
   <ol>
     <li>Open {@render page("https://takeout.google.com/", "Google Takeout")} with the account you listen with, and press “Deselect all”.</li>
     <li>Tick <b>YouTube and YouTube Music</b>, far down the list.</li>
-    <li>Under it press “Multiple formats” and change <b>History</b> from HTML to <b>JSON</b>. HTML can’t be read here.</li>
-    <li>Press “All YouTube data included”, deselect all and tick only <b>history</b>: the download is much smaller.</li>
+    <li>Press “All YouTube data included”, deselect all and tick only <b>history</b> and <b>playlists</b>. Leave <b>videos</b> off: your own videos can make it many gigabytes.</li>
+    <li>Press “Multiple formats” and change <b>History</b> from HTML to <b>JSON</b>. It is the surest to read.</li>
     <li>Press “Next step”, then “Create export”. Google sends a mail when it is ready, mostly within hours.</li>
-    <li>Choose the zip below as it is. There is no need to unpack it.</li>
+    <li>Choose the zip below as it is. There is no need to unpack it. For the playlists in it, choose the same zip under <b>Playlists → New playlist → Import playlists…</b></li>
   </ol>
 {:else if of === "listenbrainz"}
   <ol>

@@ -18,8 +18,8 @@ chorusd import lastfm alice history.json --forward       # also send them to the
 | `listenbrainz` | The export zip from listenbrainz.org, a `.jsonl` file, or the older single JSON array |
 | `lastfm` | Pages of `user.getRecentTracks` as JSON: one page, or an array of pages |
 | `maloja` | `maloja_export_<date>.json` |
-| `spotify` | The zip of the Extended Streaming History, or its `Streaming_History_Audio_*.json` |
-| `youtube_music` | Google Takeout's zip, or the history from it, exported as **JSON** |
+| `spotify` | The zip of the Extended Streaming History or of the Account data, or their `Streaming_History_Audio_*.json` and `StreamingHistory_music_*.json` |
+| `youtube_music` | Google Takeout's zip, or the history from it, as JSON or as a web page |
 
 - **Importing twice is harmless.** A listen that is there already is recognised, also when two exports overlap or a
   scrobbler sent it before. A listen that was deleted stays deleted.
@@ -49,12 +49,15 @@ Spotify exports when a song ended and how long it played, but not the song's len
   30 seconds long, and half of it heard, so less than 15 seconds can never count.
 - If the song is in the library, its length decides by the [usual rule](SCROBBLES.md#what-counts-as-a-listen). Otherwise it
   counts from 30 seconds, as at Spotify.
+- The Account data tells only the minute a song ended. The middle of it is taken, at most 30 seconds off, so the same
+  listen out of the extended history is not added again.
 - The IP address, the user agent and the user name in the file are not stored.
 
 ### YouTube Music
 
-There is no API for this history. Ask Google Takeout for the YouTube history and choose JSON as its format, because the
-default is HTML.
+There is no API for this history. Ask Google Takeout for the YouTube history, as JSON. The web page it writes otherwise
+is read too, when its dates name the month in one of seven languages or are written as in German, and a time zone that
+stands for one place only.
 
 - Only what was opened in YouTube Music is read. Other videos and searches are skipped.
 - The artist is the channel's name. For a channel that is not the artist's own, a title of the form "Artist - Song" is
@@ -66,6 +69,22 @@ default is HTML.
 
 Maloja does not say whether its time is the start or the end of a listen. Artists written as "Main • Feature" are split
 into two.
+
+## Playlists from other services
+
+Everybody, guests too, brings their playlists from another service's export (`crates/chorus-services/src/playlist_files/`):
+`POST /api/playlists/exports` takes the files and lists the playlists in them, and `POST /api/playlists/exports/{id}` makes
+one of them. The upload is kept for an hour and only for whoever sent it.
+
+- What a file is, its content says and not its name, because Google writes names and headings in the person's language.
+- Read are Exportify's CSV, Spotify's "Account data" (`Playlist1.json`…, and the liked songs in `YourLibrary.json`),
+  Google Takeout's CSV, the CSV of converters such as TuneMyMusic and Soundiiz, and `.m3u8`, `.xspf` and `.jspf`; each
+  alone or in a zip.
+- Google's files hold only the ids of videos. Their songs are asked for at YouTube Music one by one.
+- `POST /api/playlists/exports/link` reads one public or unlisted playlist at YouTube by its address, up to 1,000 songs.
+- Songs are matched as in any other import. Those the library lacks are looked for afterwards and stream.
+- One upload may hold 200,000 songs.
+- When the files hold a Spotify history too, `history` names its format, and the apps offer to import it as well.
 
 ## ListenBrainz
 

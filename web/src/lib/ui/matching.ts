@@ -21,6 +21,6 @@ export function begunWith<C extends { label: string }>(all: readonly C[], typed:
 export function placesFor<P extends { to?: Route }>(places: readonly P[], who: { curate: boolean; adds: boolean }): P[] {
   return places.filter(({ to }) => {
     if (to === undefined) return true;
-    return !(((to.page === "downloads" || to.page === "bandcamp") && !who.adds) || (to.page === "tidy" && !who.curate));
+    return !((to.page === "downloads" && !who.adds) || (to.page === "tidy" && !who.curate));
   });
 }

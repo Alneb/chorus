@@ -1,5 +1,6 @@
 //! What somebody bought on Bandcamp [G-219].
 
+use chorus_domain::id::ReleaseUid;
 use serde::{Deserialize, Serialize};
 
 /// `PUT /api/bandcamp`: connect the caller's account there.
@@ -46,6 +47,8 @@ pub struct BandcampDto {
     pub next_look_at: Option<i64>,
     /// Why the list couldn't be read.
     pub failure: Option<String>,
+    /// Purchases that will stand in the library soon.
+    pub to_come: u32,
     /// The last found first.
     pub purchases: Vec<PurchaseDto>,
 }
@@ -57,6 +60,8 @@ pub struct PurchaseDto {
     pub artist: String,
     /// Empty when Bandcamp's list doesn't say.
     pub title: String,
+    /// The album here that it is; `null` until it stands in the library, and for a single song.
+    pub album: Option<ReleaseUid>,
     pub state: PurchaseState,
     /// Why it didn't arrive, or not yet.
     pub reason: Option<String>,

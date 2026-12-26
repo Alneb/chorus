@@ -108,17 +108,8 @@ impl Archive {
 
     /// Its bytes, made as they are taken. Nobody taking them any more ends it.
     pub fn send(self) -> mpsc::Receiver<io::Result<Vec<u8>>> {
-        let (tx, rx) = mpsc::channel(WAITING);
-        tokio::task::spawn_blocking(move || {
-            info!(name = self.name, songs = self.songs.len(), "archive: sending");
-            if let Err(e) = self.write(Pieces { tx: tx.clone(), piece: Vec::with_capacity(PIECE) })
-                && !tx.is_closed()
-            {
-                warn!(name = self.name, error = %e, "archive: broke off");
-                let _ = tx.blocking_send(Err(e));
-            }
-        });
-        rx
+        info!(name = self.name, songs = self.songs.len(), "archive: sending");
+        sent(self.name.clone(), move |to| self.write(to))
     }
 
     fn write(&self, to: Pieces) -> io::Result<()> {
@@ -134,8 +125,25 @@ impl Archive {
     }
 }
 
+/// What `write` writes on a thread that may block, as it is taken.
+pub(crate) fn sent(
+    name: String,
+    write: impl FnOnce(Pieces) -> io::Result<()> + Send + 'static,
+) -> mpsc::Receiver<io::Result<Vec<u8>>> {
+    let (tx, rx) = mpsc::channel(WAITING);
+    tokio::task::spawn_blocking(move || {
+        if let Err(e) = write(Pieces { tx: tx.clone(), piece: Vec::with_capacity(PIECE) })
+            && !tx.is_closed()
+        {
+            warn!(name, error = %e, "archive: broke off");
+            let _ = tx.blocking_send(Err(e));
+        }
+    });
+    rx
+}
+
 /// `name` and `ending` as a file name nobody `taken` has. Case doesn't tell two names apart everywhere.
-fn free(taken: &mut HashSet<String>, name: &str, ending: &str) -> String {
+pub(crate) fn free(taken: &mut HashSet<String>, name: &str, ending: &str) -> String {
     let mut tries = 1;
     loop {
         let tail = if tries == 1 { ending.to_owned() } else { format!(" ({tries}){ending}") };
@@ -150,7 +158,7 @@ fn free(taken: &mut HashSet<String>, name: &str, ending: &str) -> String {
 }
 
 /// Collects what is written into pieces and hands them on, waiting while enough of them wait.
-struct Pieces {
+pub(crate) struct Pieces {
     tx: mpsc::Sender<io::Result<Vec<u8>>>,
     piece: Vec<u8>,
 }
@@ -175,10 +183,13 @@ impl Write for Pieces {
 
 /// An archive over HTTP.
 #[cfg(feature = "http")]
-mod http {
+pub(crate) mod http {
+    use std::io;
+
     use axum::body::Body;
     use axum::http::header;
     use axum::response::{IntoResponse, Response};
+    use tokio::sync::mpsc;
     use tokio_stream::wrappers::ReceiverStream;
 
     use super::Archive;
@@ -186,18 +197,22 @@ mod http {
     impl Archive {
         /// The archive as an answer a browser saves under its name.
         pub fn answer(self) -> Response {
-            let name = format!("{}.zip", self.name);
-            let plain: String =
-                name.chars().map(|c| if c.is_ascii_graphic() && c != '"' || c == ' ' { c } else { '_' }).collect();
-            let kept = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_');
-            let exact: String =
-                name.bytes().map(|b| if kept(b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect();
-            // RFC 6266: the second one for every name that isn't plain ASCII.
-            let saved_as = format!("attachment; filename=\"{plain}\"; filename*=UTF-8''{exact}");
-            let headers =
-                [(header::CONTENT_TYPE, "application/zip".to_owned()), (header::CONTENT_DISPOSITION, saved_as)];
-            (headers, Body::from_stream(ReceiverStream::new(self.send()))).into_response()
+            saved(&self.name.clone(), self.send())
         }
+    }
+
+    /// `pieces` as an answer a browser saves as `name.zip`.
+    pub(crate) fn saved(name: &str, pieces: mpsc::Receiver<io::Result<Vec<u8>>>) -> Response {
+        let name = format!("{name}.zip");
+        let plain: String =
+            name.chars().map(|c| if c.is_ascii_graphic() && c != '"' || c == ' ' { c } else { '_' }).collect();
+        let kept = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_');
+        let exact: String =
+            name.bytes().map(|b| if kept(b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect();
+        // RFC 6266: the second one for every name that isn't plain ASCII.
+        let saved_as = format!("attachment; filename=\"{plain}\"; filename*=UTF-8''{exact}");
+        let headers = [(header::CONTENT_TYPE, "application/zip".to_owned()), (header::CONTENT_DISPOSITION, saved_as)];
+        (headers, Body::from_stream(ReceiverStream::new(pieces))).into_response()
     }
 
     #[cfg(test)]

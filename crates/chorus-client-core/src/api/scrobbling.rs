@@ -6,7 +6,7 @@
 
 use chorus_domain::id::ScrobbleAccountUid;
 use chorus_domain::listen::ImportFormat;
-use chorus_wire::imports::{BringPlaylist, ExportFound, ImportId, ImportStatus};
+use chorus_wire::imports::{BringPlaylist, ExportFound, ImportId, ImportStatus, PlaylistLink};
 use chorus_wire::playlists::PlaylistDto;
 use chorus_wire::sinks::{AccountTarget, LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
 use reqwest::Method;
@@ -73,6 +73,12 @@ impl Api {
         let path = "api/playlists/exports";
         let req = self.line.client().post(self.at(path)?).bearer_auth(self.key.expose()).multipart(form_of(files));
         decode(path, &self.checked(req).await?)
+    }
+
+    /// The same for a playlist at YouTube, by its address.
+    pub async fn look_at_playlist_link(&self, link: &str) -> Result<ExportFound, Failure> {
+        let body = PlaylistLink { link: link.to_owned() };
+        self.send(Method::POST, "api/playlists/exports/link", Some(&body)).await
     }
 
     /// Make the playlist at this place of an export's the user's.

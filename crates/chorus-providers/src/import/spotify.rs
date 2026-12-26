@@ -21,16 +21,21 @@
 //! Koito, by contrast, keeps only `reason_end == "trackdone"`, which drops every listen ended by
 //! "next" after 3 minutes of a 4-minute song.
 //!
+//! **The "Account data"** has a history too, of the last year: `StreamingHistory_music_<n>.json`, whose rows hold `endTime`
+//! ("2026-01-31 18:05", UTC), `artistName`, `trackName` and `msPlayed`. The middle of that minute is taken: it is at most
+//! 30 seconds off, so the same listen out of the extended history is recognised and not added again.
+//!
 //! **Privacy:** `ip_addr`, `ip_addr_decrypted`, `user_agent_decrypted` and `username` are
 //! removed from the kept original row.
 
-use std::io::{Read, Seek};
+use std::fs::File;
+use std::io::{BufReader, Read, Seek};
 use std::path::Path;
 
 use chorus_domain::listen::ImportSource;
 use chorus_domain::time::{DurationMs, UnixMs};
-use chrono::DateTime;
-use serde_json::Value;
+use chrono::{DateTime, NaiveDateTime};
+use serde_json::{Value, json};
 
 use super::json_stream::{self, each_in_array, each_zipped};
 use super::{
@@ -52,7 +57,7 @@ pub struct Options {
 /// Whether a file of the download is an audio history this module reads.
 pub fn is_audio_history(path: &Path) -> bool {
     path.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-        n.starts_with("Streaming_History_Audio_")
+        ["Streaming_History_Audio_", "StreamingHistory_music_"].iter().any(|start| n.starts_with(start))
             && Path::new(n).extension().is_some_and(|e| e.eq_ignore_ascii_case("json"))
     })
 }
@@ -88,10 +93,8 @@ fn parse_zip<R: Read + Seek>(
         return Ok(report);
     }
     Err(ImportError::Format {
-        expected: "Spotify's extended streaming history",
-        why: "no Streaming_History_Audio_….json in the archive; Spotify has to be asked for the extended streaming \
-              history, which is not the account data"
-            .into(),
+        expected: "Spotify's streaming history",
+        why: "no Streaming_History_Audio_….json in the archive, nor a StreamingHistory_music_….json".to_owned().into(),
     })
 }
 
@@ -106,12 +109,37 @@ pub fn parse_reader<R: Read>(
     Ok(report)
 }
 
+/// Whether a download holds a history, or the file itself is one.
+pub fn holds_history(name: &str, path: &Path) -> bool {
+    let named = is_audio_history(Path::new(name));
+    named
+        || File::open(path)
+            .ok()
+            .and_then(|f| zip::ZipArchive::new(BufReader::new(f)).ok())
+            .is_some_and(|z| z.file_names().flatten().any(|n| is_audio_history(Path::new(&*n))))
+}
+
+/// A row of the account data, in the words of the extended history.
+fn of_account(row: &Value) -> Option<Value> {
+    let minute = NaiveDateTime::parse_from_str(row["endTime"].as_str()?.trim(), "%Y-%m-%d %H:%M").ok()?;
+    let middle = minute.and_utc() + chrono::TimeDelta::seconds(30);
+    Some(json!({
+        "ts": middle.to_rfc3339(),
+        "ms_played": row["msPlayed"],
+        "master_metadata_track_name": row["trackName"],
+        "master_metadata_album_artist_name": row["artistName"],
+    }))
+}
+
 fn flag(v: &Value) -> Option<bool> {
     v.as_bool()
 }
 
 fn row(json: &str, opts: Options) -> RowResult {
     let mut v: Value = serde_json::from_str(json).map_err(|e| (SkipReason::Unreadable, e.to_string()))?;
+    if let Some(same) = of_account(&v) {
+        v = same;
+    }
     let Some(obj) = v.as_object_mut() else {
         return Err((SkipReason::Unreadable, "a row that is not an object".into()));
     };
@@ -224,9 +252,26 @@ mod tests {
         let r = parse_path(&path, Options::default(), &mut |_| n += 1).unwrap();
         assert_eq!((r.rows, r.listens, n), (14, 4, 4), "both audio files, not the videos");
 
-        let (_dir, account) = zipped(&["Spotify Account Data/StreamingHistory_music_0.json"]);
-        let e = parse_path(&account, Options::default(), &mut |_| ()).unwrap_err();
-        assert!(e.to_string().contains("extended streaming history"), "{e}");
+        assert!(holds_history("a.zip", &path));
+
+        let (_dir, other) = zipped(&["Spotify Account Data/Playlist1.json"]);
+        let e = parse_path(&other, Options::default(), &mut |_| ()).unwrap_err();
+        assert!(e.to_string().contains("Streaming_History_Audio_"), "{e}");
+        assert!(!holds_history("a.zip", &other));
+    }
+
+    #[test]
+    fn the_account_datas_history_is_read_to_the_minute() {
+        let rows = r#"[{"endTime": "2026-01-31 18:05", "artistName": "Burial", "trackName": "Archangel", "msPlayed": 237000},
+            {"endTime": "2026-01-31 18:06", "artistName": "Burial", "trackName": "Untrue", "msPlayed": 4000}]"#;
+        let mut all = Vec::new();
+        let r = parse_reader(rows.as_bytes(), Options::default(), &mut |l| all.push(l)).unwrap();
+        assert_eq!((r.rows, r.listens), (2, 1), "one was too short");
+        let [l] = &all[..] else { panic!("{all:?}") };
+        assert_eq!((l.artist.as_str(), l.title.as_str(), l.played), ("Burial", "Archangel", Some(DurationMs(237_000))));
+        let ListenTime::Ended(at) = l.time else { panic!("{l:?}") };
+        let minute = DateTime::parse_from_rfc3339("2026-01-31T18:05:00Z").unwrap().timestamp_millis();
+        assert_eq!(at.0 - minute, 30_000, "no second of that minute is further off");
     }
 
     #[test]
@@ -234,7 +279,8 @@ mod tests {
         assert!(is_history(Path::new("my_spotify_data.zip")) && !is_history(Path::new("ReadMeFirst.pdf")));
         assert!(is_audio_history(Path::new("x/Streaming_History_Audio_2021-2023_3.json")));
         assert!(!is_audio_history(Path::new("Streaming_History_Video_2023.json")));
-        assert!(!is_audio_history(Path::new("StreamingHistory_music_0.json")));
+        assert!(is_audio_history(Path::new("StreamingHistory_music_0.json")));
+        assert!(!is_audio_history(Path::new("StreamingHistory_podcast_0.json")));
     }
 
     /// Writes `[row,row,…]` lazily and counts what was read, so the test can see rows arrive

@@ -51,18 +51,20 @@ fn song(h: &EntryHints, stream: StreamRef) -> Option<NewStream> {
 }
 
 /// Match the playlist's unmatched entries to their links' streams. Returns how many now play.
-/// Ambiguous entries are left for a person.
+/// Ambiguous entries are left for a person. A song only another library has a file of plays its link too.
 pub(super) async fn play_links(store: &Store, playlist: PlaylistId, links: &Links) -> Result<u32, SyncError> {
     let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
     let mut found = Vec::new();
     for e in store.playlist_entries(place.owner, playlist).await? {
-        if e.matched != EntryMatch::Unresolved {
-            continue;
-        }
+        let silent = match e.matched {
+            EntryMatch::Unresolved => None,
+            EntryMatch::Resolved(song) if store.is_silent_here(song).await? => Some(song),
+            _ => continue,
+        };
         let own = e.hints.location.as_deref().and_then(StreamRef::from_url);
         let stream = own.or_else(|| links.get(&e.hints.identity()?).cloned());
         if let Some(s) = stream.and_then(|s| song(&e.hints, s)) {
-            found.push((e.id, s));
+            found.push((e.id, s, silent));
         }
     }
     if found.is_empty() {
@@ -71,8 +73,11 @@ pub(super) async fn play_links(store: &Store, playlist: PlaylistId, links: &Link
     // One transaction: the library is settled once, with every stream already kept by its entry.
     let mut tx = store.write().await?;
     let mut playing = 0;
-    for (entry, s) in found {
-        let placed = tx.materialise_stream(&s).await?;
+    for (entry, s, silent) in found {
+        let placed = match silent {
+            Some(song) => tx.stream_known(&s, song).await?,
+            None => tx.materialise_stream(&s).await?,
+        };
         playing += u32::from(tx.set_entry_match(entry, EntryMatch::Resolved(placed.recording)).await?);
     }
     tx.commit().await?;

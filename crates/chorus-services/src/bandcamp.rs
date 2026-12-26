@@ -1,16 +1,19 @@
-//! What people bought on Bandcamp, brought into their own library [G-219] (docs/design/DISCOVERY.md "Bandcamp
-//! purchases"). Each person connects their own account. A pass reads the lists that are due and fetches what waits: the
-//! archive Bandcamp sends is unpacked beside the database, and its songs go the way of an upload ([`crate::uploads`]).
+//! What people bought on Bandcamp, in their own library [G-219] (docs/design/DISCOVERY.md "Bandcamp purchases"). Each
+//! person connects their own account. A pass reads the lists that are due; what is on them stands in the library and
+//! streams from Bandcamp ([`Purchases::show`]). Those who may add files can have it fetched: the archive Bandcamp sends is
+//! unpacked beside the database, and its songs go the way of an upload ([`crate::uploads`]).
 
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::{Read as _, copy};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use chorus_auth::seal::Sealer;
-use chorus_domain::id::UserId;
+use chorus_domain::id::{RecordingId, UserId};
 use chorus_domain::library_file::LibraryFile;
 use chorus_domain::retry::RetryClass;
+use chorus_domain::stream::BandcampItemUrl;
 use chorus_domain::time::UnixMs;
 pub use chorus_providers::bandcamp_buys::BandcampBuys;
 use chorus_providers::bandcamp_buys::{Bought, Offer, Session};
@@ -21,9 +24,11 @@ use tokio::io::AsyncReadExt as _;
 use tokio::sync::Notify;
 use tracing::{info, warn};
 
+use crate::error::ServiceError;
 use crate::scrobble::now;
 use crate::services::Services;
 use crate::uploads::{Sent, State, UploadError, Uploads};
+use crate::whole::Whole;
 
 const HOUR_MS: i64 = 3_600_000;
 /// How often a list is read again.
@@ -117,6 +122,8 @@ struct Inner {
     spool: PathBuf,
     /// Wakes the pass.
     wake: Arc<Notify>,
+    /// Wakes what puts purchases into libraries.
+    listed: Arc<Notify>,
 }
 
 fn sealed_as(user: UserId) -> String {
@@ -125,7 +132,7 @@ fn sealed_as(user: UserId) -> String {
 
 impl Purchases {
     pub fn new(store: Store, uploads: Uploads, shop: BandcampBuys, sealer: Sealer, spool: PathBuf) -> Self {
-        Self(Arc::new(Inner { store, uploads, shop, sealer, spool, wake: Arc::default() }))
+        Self(Arc::new(Inner { store, uploads, shop, sealer, spool, wake: Arc::default(), listed: Arc::default() }))
     }
 
     /// Connect somebody's account with the cookie they pasted; its name there.
@@ -174,6 +181,47 @@ impl Purchases {
         Ok(wanted)
     }
 
+    /// Have what `user` bought among `songs` fetched whole from Bandcamp; the songs left to download elsewhere.
+    pub async fn instead(&self, user: UserId, songs: &[RecordingId]) -> Result<Vec<RecordingId>, BandcampError> {
+        let covered = self.0.store.bandcamp_covers(user, songs).await?;
+        if covered.is_empty() {
+            return Ok(songs.to_vec());
+        }
+        let (sales, theirs): (Vec<_>, Vec<_>) = covered.into_iter().unzip();
+        self.want(user, Some(&sales)).await?;
+        let theirs: HashSet<_> = theirs.into_iter().flatten().collect();
+        Ok(songs.iter().copied().filter(|s| !theirs.contains(s)).collect())
+    }
+
+    /// Put the next purchase that isn't there into its person's library, to stream from Bandcamp; `false`: none waits.
+    pub async fn show(&self, whole: &Whole<'_>, now: UnixMs) -> Result<bool, StoreError> {
+        let Some(sale) = self.0.store.bandcamp_to_show(now).await? else { return Ok(false) };
+        let owned = match BandcampItemUrl::parse(&sale.shown_at) {
+            Ok(page) => {
+                let own = whole.own(&page, sale.user, now);
+                Services::new(&self.0.store).as_seen_by(sale.user, own).await.and_then(|r| r)
+            }
+            Err(_) => Err(ServiceError::NotFound("page")),
+        };
+        let (album, again) = match owned {
+            Ok(album) => (album, None),
+            Err(e) => {
+                warn!(stage = "bandcamp", user = sale.user.raw(), tries = sale.tries, "a purchase can't be shown: {e}");
+                let wait = HOUR_MS << sale.tries.min(5);
+                (None, (sale.tries + 1 < TRIES).then_some(UnixMs(now.0 + wait)))
+            }
+        };
+        let mut tx = self.0.store.write().await?;
+        tx.bandcamp_shown(&sale, album, again).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Notified when somebody's list was read.
+    pub fn listed(&self) -> Arc<Notify> {
+        self.0.listed.clone()
+    }
+
     /// Notified when somebody wants something.
     pub fn wake(&self) -> Arc<Notify> {
         self.0.wake.clone()
@@ -207,6 +255,7 @@ impl Purchases {
         let mut tx = self.0.store.write().await.map_err(ours)?;
         tx.put_bandcamp_sales(account.user, &listed, UnixMs(now().0 + LOOK_MS)).await.map_err(ours)?;
         tx.commit().await.map_err(ours)?;
+        self.0.listed.notify_one();
         for sale in self.0.store.bandcamp_waiting(account.user, now()).await.map_err(ours)? {
             let ended = match bought.iter().find(|b| b.key == sale.listed.sale) {
                 Some(bought) => self.bring(account.user, &session, bought).await,
@@ -289,7 +338,12 @@ fn unread(e: &std::io::Error) -> UploadError {
 }
 
 fn listed(b: &Bought) -> BandcampListed {
-    BandcampListed { sale: b.key.clone(), artist: b.artist.clone(), title: b.title.clone() }
+    BandcampListed {
+        sale: b.key.clone(),
+        artist: b.artist.clone(),
+        title: b.title.clone(),
+        shown_at: b.shown_at.as_ref().map(|u| u.as_str().to_owned()),
+    }
 }
 
 /// When a service that failed so is asked again.

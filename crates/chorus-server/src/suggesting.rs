@@ -48,6 +48,7 @@ pub fn for_people(api: &Arc<ApiState>, sealer: Sealer, outside: bool) -> Vec<Job
         weeklies::bringing(api.store.clone(), sealer.clone()),
         weeklies::keeping(api.clone(), sealer.clone()),
         crate::bandcamp::bringing(&api.bandcamp),
+        crate::bandcamp::showing(api.clone()),
         suggesting(api.clone(), sealer),
         picturing(api.clone()),
         mapping(api.clone()),

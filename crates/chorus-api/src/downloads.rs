@@ -146,7 +146,7 @@ pub async fn downloads(Adder(who): Adder, State(state): State<Arc<ApiState>>) ->
 }
 
 /// Fetch these songs into the library as files, in the background. Asking again for a failed
-/// or finished one tries it again.
+/// or finished one tries it again. An album the caller bought at Bandcamp comes from there, whole.
 #[utoipa::path(post, path = "/api/downloads", tag = "curation", operation_id = "ask_downloads",
     request_body = AskDownloads,
     security(("device_key" = ["curate"]), ("session" = [])),
@@ -177,11 +177,15 @@ pub async fn ask_downloads(
     }
     let user = who.user().id;
     let svc = state.svc().downloads();
-    let waiting = match into {
-        Some(library) => svc.ask_downloads_into(library, user, &songs, body.format).await,
-        None => svc.ask_downloads(user, &songs, body.format).await,
+    let waiting = if let Some(library) = into {
+        svc.ask_downloads_into(library, user, &songs, body.format).await.map_err(service_err)?
+    } else {
+        let left = state.bandcamp.instead(user, &songs).await.map_err(crate::bandcamp::bandcamp_err)?;
+        let bought = u32::try_from(songs.len() - left.len()).unwrap_or(u32::MAX);
+        let waiting =
+            if left.is_empty() { 0 } else { svc.ask_downloads(user, &left, body.format).await.map_err(service_err)? };
+        waiting + bought
     };
-    let waiting = waiting.map_err(service_err)?;
     state.discover.downloads_wake().notify_one();
     Ok(Json(DownloadsAsked { waiting }))
 }

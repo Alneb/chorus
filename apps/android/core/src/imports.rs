@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use chorus_client_core::imports::{PLAYLIST_SOURCES, export_steps, files_at, format_label, import_detail, import_line};
 use chorus_domain::listen::ImportFormat;
-use chorus_wire::imports::{ExportedPlaylist, ImportState, ImportStatus};
+use chorus_wire::imports::{ExportFound, ExportedPlaylist, ImportState, ImportStatus};
 
 use crate::app::Chorus;
 use crate::lists::changed;
@@ -88,6 +88,8 @@ fn shown(i: &ImportStatus) -> Import {
 pub struct PlaylistSource {
     pub name: String,
     pub steps: ExportSteps,
+    /// One that others may open can be brought in by its address alone.
+    pub linked: bool,
 }
 
 #[uniffi::export]
@@ -98,7 +100,11 @@ pub fn playlist_sources() -> Vec<PlaylistSource> {
     };
     PLAYLIST_SOURCES
         .iter()
-        .map(|(name, page, all)| PlaylistSource { name: (*name).to_owned(), steps: steps(*page, all) })
+        .map(|(name, page, all)| PlaylistSource {
+            name: (*name).to_owned(),
+            steps: steps(*page, all),
+            linked: name.starts_with("YouTube"),
+        })
         .collect()
 }
 
@@ -107,6 +113,8 @@ pub fn playlist_sources() -> Vec<PlaylistSource> {
 pub struct Exported {
     pub id: String,
     pub playlists: Vec<ExportedList>,
+    /// The files hold a listening history too: what `import_listens` takes for it.
+    pub history: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -115,6 +123,16 @@ pub struct ExportedList {
     pub songs: u32,
     /// They have a playlist of this name.
     pub there: bool,
+}
+
+fn exported(found: ExportFound) -> Exported {
+    let list = |p: ExportedPlaylist| ExportedList { name: p.name, songs: p.songs, there: p.there };
+    let history = found.history.and_then(|f| ImportFormat::ALL.iter().position(|x| *x == f));
+    Exported {
+        id: found.id,
+        playlists: found.playlists.into_iter().map(list).collect(),
+        history: history.and_then(|i| u32::try_from(i).ok()),
+    }
 }
 
 /// A playlist that was brought in.
@@ -134,9 +152,16 @@ impl Chorus {
         self.on_core(async move {
             let files = tokio::task::spawn_blocking(move || files_at(Path::new(&folder)));
             let files = files.await.map_err(Trouble::of)?.map_err(Trouble::of)?;
-            let found = live.session.client.api().look_at_export(files).await.map_err(Trouble::of)?;
-            let list = |p: ExportedPlaylist| ExportedList { name: p.name, songs: p.songs, there: p.there };
-            Ok(Exported { id: found.id, playlists: found.playlists.into_iter().map(list).collect() })
+            live.session.client.api().look_at_export(files).await.map(exported).map_err(Trouble::of)
+        })
+        .await
+    }
+
+    /// The same for the playlist at an address of YouTube's.
+    pub async fn look_at_playlist_link(self: Arc<Self>, link: String) -> Result<Exported, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            live.session.client.api().look_at_playlist_link(&link).await.map(exported).map_err(|e| Trouble::asking(&e))
         })
         .await
     }
