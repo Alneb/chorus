@@ -11,15 +11,25 @@ const PLACES = ["/", "/search", "/albums", "/artists", "/songs", "/loved", "/gen
   "/settings", "/settings/playing", "/settings/history", "/settings/apps", "/settings/account"];
 
 /** What only one of them is shown, and why. Anything else that differs is a fault. */
-const ONLY: Record<"member" | "guest", ReadonlyMap<string, string>> = {
-  member: new Map([
-    ["Downloads", "files on the server"],
-    ["Upload", "files on the server"],
-    ["On the server", "always empty for a guest"],
-    ["Make a password", "OpenSubsonic apps play files"],
-  ]),
-  guest: new Map(),
+const ONLY: Record<"member" | "guest", readonly (readonly [RegExp, string])[]> = {
+  member: [
+    [/^(Downloads|Upload)$/, "files on the server"],
+    [/^Download (to the server|a song to the server when I love it)$/, "files on the server"],
+    [/^(All|On the server|Only yours)$/, "a guest's music all streams: there are no parts to choose between"],
+    [/^When a song has several files/, "a guest's songs have none"],
+    [/^Albums you would like to have\. An album is ticked off by itself/, "it is once its files are here"],
+    [/^The albums you bought there .* You can download them from their menu\.$/, "files on the server"],
+    [/^(Make a password$|Other music apps )/, "OpenSubsonic apps play files"],
+    [/^More…$/, "with the lines about files, an album's menu is long enough to fold"],
+  ],
+  guest: [
+    [/^Albums you would like to have\. Take one off/, "nothing else can tell"],
+    [/^The albums you bought there .* stream right away\.$/, "they do, and that is all"],
+    [/^(Make a key$|An app that notes what you play elsewhere )/, "a scrobbler is the only app of others that works"],
+    [/^Copy link$/, "it is behind More… for a member"],
+  ],
 };
+const allowed = (who: "member" | "guest", said: string): boolean => ONLY[who].some(([what]) => what.test(said));
 
 let browser: Browser;
 before(async () => { browser = await chromium.launch(); });
@@ -120,8 +130,8 @@ void test("a guest is shown what a member with an empty library is", { timeout: 
   const faults: string[] = [];
   for (const [at, theirs] of member) {
     const its = guest.get(at) ?? new Set<string>();
-    for (const s of theirs) if (!its.has(s) && !ONLY.member.has(s)) faults.push(`${at}: only the member is shown “${s}”`);
-    for (const s of its) if (!theirs.has(s) && !ONLY.guest.has(s)) faults.push(`${at}: only the guest is shown “${s}”`);
+    for (const s of theirs) if (!its.has(s) && !allowed("member", s)) faults.push(`${at}: only the member is shown “${s}”`);
+    for (const s of its) if (!theirs.has(s) && !allowed("guest", s)) faults.push(`${at}: only the guest is shown “${s}”`);
   }
   assert.deepEqual(faults, []);
   // The same is not enough: what both loved is there.
