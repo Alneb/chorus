@@ -1,6 +1,7 @@
 <script lang="ts">
   // One's own Bandcamp: what was bought there, what is on the wishlist, and what those one follows put out.
-  import { bandcamp, boughtCards, lists, wishCards } from "../bandcamp.svelte";
+  import { bandcamp, lists } from "../bandcamp.svelte";
+  import { boughtCards, wishCards } from "../bandcampCards";
   import FoundCards from "./FoundCards.svelte";
   import Load from "./Load.svelte";
   const bought = $derived(boughtCards(bandcamp.mine?.purchases ?? []));
