@@ -184,6 +184,16 @@ fun Modifier.holds(open: Boolean, enters: Boolean = true): Modifier {
   return focusRequester(here).focusProperties { onExit = { if (open) cancelFocusChange() } }.focusGroup()
 }
 
+/** The remote begins here, or at the first thing in it, in a window that has just opened. What is below its edge comes
+ *  into sight. */
+@Composable
+fun Modifier.begins(): Modifier {
+  if (!LocalTv.current) return this
+  val here = remember { FocusRequester() }
+  LaunchedEffect(Unit) { here.enter() }
+  return focusRequester(here).focusGroup()
+}
+
 /** Go into it, as soon as there is something to stand on: a page may still be read. */
 suspend fun FocusRequester.enter() {
   repeat(30) {

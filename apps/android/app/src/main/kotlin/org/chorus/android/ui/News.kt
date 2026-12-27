@@ -2,6 +2,7 @@ package org.chorus.android.ui
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,6 +63,6 @@ fun NewsSheet(news: WhatsNew, close: () -> Unit) =
           Text(item.text, style = Type.small, color = LocalColours.current.soft)
         }
       }
-      Fill("Start listening", Modifier.fillMaxWidth(), onClick = close)
+      Box(Modifier.begins()) { Fill("Start listening", Modifier.fillMaxWidth(), onClick = close) }
     }
   }

@@ -18,7 +18,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from phone import Missing, Phone
-from walk import look, playing, sign_in
+from walk import look, playing
 
 UP, DOWN, LEFT, RIGHT, OK, BACK, PAUSE, NEXT = 19, 20, 21, 22, 23, 4, 85, 87
 
@@ -120,6 +120,32 @@ class Remote:
                 break
             self.press(LEFT)
         self.open(part)
+
+
+def sign_in(r: Remote, url: str) -> None:
+    """The server and the password are typed by taps here, as walk.py proves them; the rest is the remote's."""
+    p = r.phone
+    p.start()
+    p.type("Server address", url)
+    p.tap("Continue")
+    until = time.monotonic() + 60
+    while not p.find("Name and password") and time.monotonic() < until:
+        if p.find("Nothing answers"):
+            p.tap("Continue")
+        time.sleep(1)
+    p.tap("Name and password", 40)
+    p.type("User name", "owner")
+    p.type("Password", "demo-password", last=True)
+    look(p, "tv-sign-in")
+    p.tap("Sign in", last=True)
+    p.see("Welcome to chorus", 40)
+    p.see("Start listening")
+    if "Start listening" not in (said := r.framed()):
+        raise Missing(f"the welcome begins at “{said}”")
+    look(p, "tv-welcome")
+    r.press(OK, rest=1.5)
+    p.gone("Welcome to chorus")
+    p.see("Newly added", 40)
 
 
 def start_page(r: Remote) -> None:
@@ -228,7 +254,7 @@ def main() -> int:
     p.crash()
     p.log()
     failed = 0
-    steps = [("sign in", lambda r: sign_in(r.phone, url))]
+    steps = [("sign in", lambda r: sign_in(r, url))]
     steps += [(f.__name__, f) for f in (start_page, albums, plays, menu, player, search, others)]
     for name, f in steps:
         why = ""
