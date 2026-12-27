@@ -102,7 +102,7 @@
 <LibraryHead page={kind}>
   <Where />
   {#if kind === "albums"}
-    {#if where !== "device" && (bandcamp.mine ?? null) !== null}<button type="button" class="quiet small" aria-pressed={shop} title="What you bought at Bandcamp, and your wishlist there" onclick={() => { chosen.shop = !shop; }}>Bandcamp</button>{/if}
+    {#if where !== "device" && (bandcamp.mine ?? null) !== null}<button type="button" class="quiet small" aria-pressed={shop} title="What you bought at Bandcamp, your wishlist there, and what is new from artists you follow there" onclick={() => { chosen.shop = !shop; }}>Bandcamp</button>{/if}
     {#if where !== "device" && !shop}<button type="button" class="quiet small" aria-pressed={saved} aria-label="Only saved albums" title="Albums you saved that aren’t here as files" onclick={() => { chosen.saved = !saved; again(); }}><Icon name="heart" fill={saved} size={18} /><span class="word">Saved</span></button>{/if}
     {#if where === "device" || !saved && !shop && span === null}<Sort {order} change={sortBy} />{/if}
   {/if}

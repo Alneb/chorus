@@ -946,10 +946,12 @@ void test("what was bought at Bandcamp is marked in the library, and the account
     await card.getByText("Bandcamp", { exact: true }).waitFor();
     assert.equal(await card.getByText("Bandcamp", { exact: true }).count(), 1);
     const wish = { url: "https://other.bandcamp.com/album/later", at: "bandcamp:https://other.bandcamp.com/album/later", artist: "Another", title: "Later", cover_url: null, ours: null };
-    await page.route(/\/api\/bandcamp\/wishlist$/, (route) => route.fulfill({ json: [{ ...wish, title: "Wire", artist: "Copper Kin", ours: album.id }, wish] }));
+    const news = [{ ...wish, title: "Newest", url: "https://other.bandcamp.com/album/newest", at: "bandcamp:https://other.bandcamp.com/album/newest" }];
+    await page.route(/\/api\/bandcamp\/lists$/, (route) => route.fulfill({ json: { wishes: [{ ...wish, title: "Wire", artist: "Copper Kin", ours: album.id }, wish], news } }));
     const filter = page.getByRole("button", { name: "Bandcamp", exact: true });
     await filter.click();
     await page.getByRole("link", { name: "Later" }).waitFor();
+    await page.getByRole("link", { name: "Newest" }).waitFor();
     assert.equal(await page.getByRole("link", { name: "Wire" }).count(), 1, "what was bought isn't wished for as well");
     await filter.click();
     await page.getByRole("link", { name: "Later" }).waitFor({ state: "detached" });

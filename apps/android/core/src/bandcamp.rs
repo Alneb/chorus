@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use chorus_domain::id::ReleaseUid;
-use chorus_wire::bandcamp::{BandcampDto, PurchaseState, WishDto};
+use chorus_wire::bandcamp::{BandcampDto, BandcampListsDto, PurchaseState, WishDto};
 
 use crate::app::Chorus;
 use crate::beyond::{To, here};
@@ -40,11 +40,12 @@ pub struct Purchase {
     pub why: String,
 }
 
-/// What is bought there and stands in the library, and what is wished for and isn't bought.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+/// What is bought there and stands in the library, what is wished for and isn't bought, and what those one follows put out.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct ShopAlbums {
     pub bought: Vec<ShopAlbum>,
     pub wished: Vec<ShopAlbum>,
+    pub news: Vec<ShopAlbum>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -86,11 +87,11 @@ impl Chorus {
             let api = live.session.client.api();
             let mine = match api.bandcamp().await {
                 Ok(mine) => mine,
-                Err(e) if e.is_not_found() => return Ok(ShopAlbums { bought: Vec::new(), wished: Vec::new() }),
+                Err(e) if e.is_not_found() => return Ok(ShopAlbums::default()),
                 Err(e) => return Err(Trouble::asking(&e)),
             };
-            let wishes = api.bandcamp_wishlist().await.map_err(|e| Trouble::asking(&e))?;
-            Ok(albums(&live.shelf(), mine, wishes))
+            let lists = api.bandcamp_lists().await.map_err(|e| Trouble::asking(&e))?;
+            Ok(albums(&live.shelf(), mine, lists))
         })
         .await
     }
@@ -131,7 +132,7 @@ impl Chorus {
     }
 }
 
-fn albums(shelf: &Shelf, mine: BandcampDto, wishes: Vec<WishDto>) -> ShopAlbums {
+fn albums(shelf: &Shelf, mine: BandcampDto, lists: BandcampListsDto) -> ShopAlbums {
     let place = |edition: ReleaseUid| here(shelf, edition).map(|place: Place| To::Here { place });
     let has: Vec<ReleaseUid> = mine.purchases.iter().filter_map(|p| p.album).collect();
     let bought = mine.purchases.into_iter().filter_map(|p| {
@@ -139,15 +140,19 @@ fn albums(shelf: &Shelf, mine: BandcampDto, wishes: Vec<WishDto>) -> ShopAlbums 
         let to = Some(place(edition)?);
         Some(ShopAlbum { title: p.title, by: p.artist, cover: Some(edition.to_string()), to, page: String::new() })
     });
-    let wished = wishes.into_iter().filter(|w| w.ours.is_none_or(|edition| !has.contains(&edition)));
-    let wished = wished.map(|w| ShopAlbum {
+    let shown = |w: WishDto| ShopAlbum {
         to: w.ours.and_then(place).or(w.at.map(|at| To::Album { at })),
         cover: w.ours.map(|edition| edition.to_string()).or(w.cover_url),
         title: w.title,
         by: w.artist,
         page: w.url,
-    });
-    ShopAlbums { bought: bought.collect(), wished: wished.collect() }
+    };
+    let wished = lists.wishes.into_iter().filter(|w| w.ours.is_none_or(|edition| !has.contains(&edition)));
+    ShopAlbums {
+        bought: bought.collect(),
+        wished: wished.map(shown).collect(),
+        news: lists.news.into_iter().map(shown).collect(),
+    }
 }
 
 /// The words are the web's (`settings/Bandcamp.svelte`).

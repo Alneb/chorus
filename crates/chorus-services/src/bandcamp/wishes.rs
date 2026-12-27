@@ -1,4 +1,4 @@
-//! What somebody wishes for at Bandcamp, read there when it is looked at. It is kept for a while: a long list takes many
+//! What somebody wishes for at Bandcamp, and what those they follow there put out, read when it is looked at. It is kept for a while: a long list takes many
 //! questions.
 
 use std::collections::HashMap;
@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use chorus_domain::id::{ReleaseUid, UserId};
 use chorus_domain::stream::ProviderId;
 use chorus_providers::bandcamp_buys::Wished;
+use tracing::warn;
 
 use super::{BandcampError, Purchases};
 use crate::discover::cover::Picture;
@@ -16,7 +17,22 @@ use crate::services::Services;
 /// So long a list is taken as it was.
 const FRESH: Duration = Duration::from_secs(30 * 60);
 
-pub(super) type Lists = Mutex<HashMap<UserId, (Instant, Arc<Vec<Wished>>)>>;
+pub(super) type Kept = Mutex<HashMap<UserId, (Instant, Arc<Read>)>>;
+
+#[derive(Debug, Default)]
+pub(super) struct Read {
+    wished: Vec<Wished>,
+    news: Vec<Wished>,
+}
+
+/// Both lists.
+#[derive(Debug, Clone, Default)]
+pub struct Lists {
+    /// The last wish first.
+    pub wishes: Vec<Wish>,
+    /// Releases of the artists and labels they follow there, the last first, without what is here.
+    pub news: Vec<Wish>,
+}
 
 /// Something on the wishlist, and the album here that it is.
 #[derive(Debug, Clone)]
@@ -31,10 +47,17 @@ pub struct Wish {
 }
 
 impl Purchases {
-    /// The wishlist of `user`, the last wish first; empty without an account.
-    pub async fn wishlist(&self, user: UserId) -> Result<Vec<Wish>, BandcampError> {
-        let mut out = Vec::new();
-        for w in self.wished(user).await?.iter() {
+    /// The lists of `user`; empty without an account.
+    pub async fn lists(&self, user: UserId) -> Result<Lists, BandcampError> {
+        let read = self.read_lists(user).await?;
+        let mut news = self.told(&read.news).await?;
+        news.retain(|n| n.ours.is_none());
+        Ok(Lists { wishes: self.told(&read.wished).await?, news })
+    }
+
+    async fn told(&self, all: &[Wished]) -> Result<Vec<Wish>, BandcampError> {
+        let mut out = Vec::with_capacity(all.len());
+        for w in all {
             let url = w.at.as_str().to_owned();
             let song = url.contains("/track/");
             let ours =
@@ -45,20 +68,32 @@ impl Purchases {
         Ok(out)
     }
 
-    async fn wished(&self, user: UserId) -> Result<Arc<Vec<Wished>>, BandcampError> {
+    async fn read_lists(&self, user: UserId) -> Result<Arc<Read>, BandcampError> {
         let Some(account) = self.0.store.bandcamp_account(user).await? else {
-            self.0.wishes.lock().unwrap_or_else(PoisonError::into_inner).remove(&user);
+            self.forget_lists(user);
             return Ok(Arc::default());
         };
-        if let Some((at, list)) = self.0.wishes.lock().unwrap_or_else(PoisonError::into_inner).get(&user)
+        if let Some((at, lists)) = self.0.lists.lock().unwrap_or_else(PoisonError::into_inner).get(&user)
             && at.elapsed() < FRESH
         {
-            return Ok(list.clone());
+            return Ok(lists.clone());
         }
         let session = self.session(&account)?;
-        let list = Arc::new(self.0.shop.wished(&session, &self.0.shop.who(&session).await?).await?);
-        let mut kept = self.0.wishes.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.insert(user, (Instant::now(), list.clone()));
-        Ok(list)
+        let fan = self.0.shop.who(&session).await?;
+        let wished = self.0.shop.wished(&session, &fan).await?;
+        // The wishlist is worth showing without the news.
+        let news = self.0.shop.news(&session, &fan).await.unwrap_or_else(|e| {
+            warn!(stage = "bandcamp", user = user.raw(), "the new releases can't be read: {}", e.message);
+            Vec::new()
+        });
+        let lists = Arc::new(Read { wished, news });
+        let mut kept = self.0.lists.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.insert(user, (Instant::now(), lists.clone()));
+        Ok(lists)
+    }
+
+    /// The next look reads them anew.
+    pub(super) fn forget_lists(&self, user: UserId) {
+        self.0.lists.lock().unwrap_or_else(PoisonError::into_inner).remove(&user);
     }
 }

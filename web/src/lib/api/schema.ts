@@ -1010,15 +1010,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/bandcamp/wishlist": {
+    "/api/bandcamp/lists": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** What the caller wishes for at Bandcamp, the last wish first; nothing when no account is connected. */
-        get: operations["bandcamp_wishlist"];
+        /** What the caller wishes for at Bandcamp, and the new releases of those they follow there. */
+        get: operations["bandcamp_lists"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5654,6 +5654,13 @@ export interface components {
              * @description Purchases that will stand in the library soon. A server before 1.0.0 doesn't say.
              */
             to_come: number;
+        };
+        /** @description `GET /api/bandcamp/lists`. Both are empty when no account is connected. */
+        BandcampListsDto: {
+            /** @description What the artists and labels they follow there put out lately and isn't here, the last first. */
+            news: components["schemas"]["WishDto"][];
+            /** @description The caller's wishlist, the last wish first. */
+            wishes: components["schemas"]["WishDto"][];
         };
         /**
          * @description Where an account's service answers: an `http(s)://` API root without a trailing slash
@@ -11796,7 +11803,7 @@ export interface components {
         };
         /** @enum {string} */
         WhoseSongs: "both" | "familiar" | "new";
-        /** @description Something on the caller's wishlist there. */
+        /** @description An album or song at Bandcamp. */
         WishDto: {
             artist: string;
             /** @description The same for `/api/discover/album`; `null` for a song alone. */
@@ -11893,6 +11900,7 @@ export type SchemaAuthMethods = components['schemas']['AuthMethods'];
 export type SchemaAuthMode = components['schemas']['AuthMode'];
 export type SchemaBackgroundJob = components['schemas']['BackgroundJob'];
 export type SchemaBandcampDto = components['schemas']['BandcampDto'];
+export type SchemaBandcampListsDto = components['schemas']['BandcampListsDto'];
 export type SchemaBaseUrl = components['schemas']['BaseUrl'];
 export type SchemaBatch = components['schemas']['Batch'];
 export type SchemaBatchAnswerValue = components['schemas']['BatchAnswer_Value'];
@@ -15528,7 +15536,7 @@ export interface operations {
             };
         };
     };
-    bandcamp_wishlist: {
+    bandcamp_lists: {
         parameters: {
             query?: never;
             header?: never;
@@ -15542,7 +15550,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WishDto"][];
+                    "application/json": components["schemas"]["BandcampListsDto"];
                 };
             };
             401: {

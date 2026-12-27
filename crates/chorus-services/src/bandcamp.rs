@@ -127,7 +127,7 @@ struct Inner {
     wake: Arc<Notify>,
     /// Wakes what puts purchases into libraries.
     listed: Arc<Notify>,
-    wishes: wishes::Lists,
+    lists: wishes::Kept,
 }
 
 fn sealed_as(user: UserId) -> String {
@@ -136,8 +136,8 @@ fn sealed_as(user: UserId) -> String {
 
 impl Purchases {
     pub fn new(store: Store, uploads: Uploads, shop: BandcampBuys, sealer: Sealer, spool: PathBuf) -> Self {
-        let (wake, listed, wishes) = (Arc::default(), Arc::default(), wishes::Lists::default());
-        Self(Arc::new(Inner { store, uploads, shop, sealer, spool, wake, listed, wishes }))
+        let (wake, listed, lists) = (Arc::default(), Arc::default(), wishes::Kept::default());
+        Self(Arc::new(Inner { store, uploads, shop, sealer, spool, wake, listed, lists }))
     }
 
     /// Connect somebody's account with the cookie they pasted; its name there.
@@ -149,7 +149,7 @@ impl Purchases {
         let mut tx = self.0.store.write().await?;
         tx.connect_bandcamp(user, &fan.name, &sealed).await?;
         tx.commit().await?;
-        self.0.wishes.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&user);
+        self.forget_lists(user);
         self.0.wake.notify_one();
         Ok(fan.name)
     }

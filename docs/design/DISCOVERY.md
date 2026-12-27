@@ -1082,8 +1082,9 @@ Each person connects their own account, and what they bought stands in their own
   one that streams: it isn't in the downloads, and the format shown is the stream's. All of them take 20 GB at most, and
   the songs played longest ago make room. A play that began with the plain stream ends with it: players ask for a song in
   parts. An album that couldn't be had is tried again after six hours at the earliest, when it plays.
-- **The wishlist** is read from Bandcamp when somebody looks at it (`bandcamp/wishes.rs`), and kept in memory for half an
-  hour. The Bandcamp filter of the album list shows it beside what was bought. chorus changes nothing on it.
+- **The wishlist, and the new releases** of the artists and labels they follow there (its feed, `fan_dash_feed_updates`),
+  are read from Bandcamp when somebody looks at them (`bandcamp/wishes.rs`), and kept in memory for half an
+  hour. The Bandcamp filter of the album list shows them beside what was bought. chorus changes nothing there.
 - **Downloading** for good is for whoever may add files. An album asked for whole comes from the purchase and not from another
   service, in FLAC where Bandcamp has it. New purchases download by themselves only if the person says so. The archive is
   unpacked in `bandcamp-spool/` beside the database, and nothing in it decides where a file goes: its songs and cover are

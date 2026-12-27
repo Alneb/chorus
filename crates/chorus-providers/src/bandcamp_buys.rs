@@ -44,6 +44,9 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 const SILENCE: Duration = Duration::from_secs(60);
 /// Pages of older purchases asked for at most: no answer keeps the server asking for ever.
 const PAGES: usize = 1_000;
+/// New releases told at most, and pages of the feed read for them.
+const NEWS: usize = 40;
+const FEED_PAGES: usize = 4;
 /// Formats in the order they are wanted. Bandcamp makes every one of anything it sells.
 const FORMATS: [&str; 3] = ["flac", "alac", "mp3-320"];
 
@@ -207,6 +210,30 @@ impl BandcampBuys {
             })
         };
         Ok(items.into_iter().filter_map(told).collect())
+    }
+
+    /// What the artists and labels the account follows put out lately, the last first: at most [`NEWS`].
+    pub async fn news(&self, session: &Session, fan: &Fan) -> Result<Vec<Wished>, ProviderError> {
+        let first: FanPage = blob(&self.page(session, &format!("{}/{}", self.base, fan.name)).await?, "pagedata")?;
+        if !first.fan.own {
+            return Err(signed_out());
+        }
+        let (mut found, mut seen) = (Vec::new(), HashSet::new());
+        let mut before = now().0 / 1000;
+        let fan_id = first.fan.id.as_str().map_or_else(|| first.fan.id.to_string(), str::to_owned);
+        // Between the releases stands what other people bought.
+        for _ in 0..FEED_PAGES {
+            let form = [("fan_id", fan_id.clone()), ("older_than", before.to_string())];
+            let url = format!("{}/fan_dash_feed_updates", self.base);
+            let text = self.text(self.pages.post(url).form(&form), session).await?;
+            let feed: Feed = serde_json::from_str(&text).map_err(|e| unreadable(NAME, &e))?;
+            let releases = feed.stories.entries.into_iter().filter_map(Story::release);
+            found.extend(releases.filter(|r| seen.insert(r.at.as_str().to_owned())));
+            let Some(oldest) = feed.stories.oldest.filter(|o| *o < before && found.len() < NEWS) else { break };
+            before = oldest;
+        }
+        found.truncate(NEWS);
+        Ok(found)
     }
 
     /// What a purchase can be downloaded as. Empty: nothing yet (it isn't out), or it is no music.
@@ -394,6 +421,44 @@ struct ItemCache {
     collection: BTreeMap<String, Item>,
     #[serde(default)]
     wishlist: BTreeMap<String, Item>,
+}
+
+/// The account's feed.
+#[derive(Deserialize)]
+struct Feed {
+    stories: Stories,
+}
+
+#[derive(Deserialize)]
+struct Stories {
+    entries: Vec<Story>,
+    /// Seconds, sometimes with a fraction.
+    #[serde(rename = "oldest_story_date", default, deserialize_with = "seconds")]
+    oldest: Option<i64>,
+}
+
+fn seconds<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<i64>, D::Error> {
+    let said = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(said.and_then(|v| v.to_string().trim_matches('"').split('.').next()?.parse().ok()))
+}
+
+#[derive(Deserialize)]
+struct Story {
+    #[serde(rename = "story_type")]
+    kind: Option<String>,
+    /// A song's album; a release that is an album has `item_title`.
+    album_title: Option<String>,
+    #[serde(flatten)]
+    item: Item,
+}
+
+impl Story {
+    /// `None`: no new release.
+    fn release(self) -> Option<Wished> {
+        let at = self.item.page().filter(|_| self.kind.as_deref() == Some("nr"))?;
+        let title = self.item.title.or(self.album_title)?;
+        Some(Wished { at, artist: self.item.artist.unwrap_or_default(), title, cover: self.item.cover })
+    }
 }
 
 /// What the list says of a purchase.

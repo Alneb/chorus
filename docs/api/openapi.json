@@ -4241,22 +4241,19 @@
         ]
       }
     },
-    "/api/bandcamp/wishlist": {
+    "/api/bandcamp/lists": {
       "get": {
         "tags": [
           "library"
         ],
-        "summary": "What the caller wishes for at Bandcamp, the last wish first; nothing when no account is connected.",
-        "operationId": "bandcamp_wishlist",
+        "summary": "What the caller wishes for at Bandcamp, and the new releases of those they follow there.",
+        "operationId": "bandcamp_lists",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/WishDto"
-                  }
+                  "$ref": "#/components/schemas/BandcampListsDto"
                 }
               }
             }
@@ -23259,6 +23256,30 @@
             "format": "int32",
             "description": "Purchases that will stand in the library soon. A server before 1.0.0 doesn't say.",
             "minimum": 0
+          }
+        }
+      },
+      "BandcampListsDto": {
+        "type": "object",
+        "description": "`GET /api/bandcamp/lists`. Both are empty when no account is connected.",
+        "required": [
+          "wishes",
+          "news"
+        ],
+        "properties": {
+          "news": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WishDto"
+            },
+            "description": "What the artists and labels they follow there put out lately and isn't here, the last first."
+          },
+          "wishes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WishDto"
+            },
+            "description": "The caller's wishlist, the last wish first."
           }
         }
       },
@@ -42808,7 +42829,7 @@
       },
       "WishDto": {
         "type": "object",
-        "description": "Something on the caller's wishlist there.",
+        "description": "An album or song at Bandcamp.",
         "required": [
           "url",
           "artist",

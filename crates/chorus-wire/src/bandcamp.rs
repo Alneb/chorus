@@ -74,7 +74,17 @@ pub struct PurchaseDto {
     pub next_try_at: Option<i64>,
 }
 
-/// Something on the caller's wishlist there.
+/// `GET /api/bandcamp/lists`. Both are empty when no account is connected.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct BandcampListsDto {
+    /// The caller's wishlist, the last wish first.
+    pub wishes: Vec<WishDto>,
+    /// What the artists and labels they follow there put out lately and isn't here, the last first.
+    pub news: Vec<WishDto>,
+}
+
+/// An album or song at Bandcamp.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct WishDto {

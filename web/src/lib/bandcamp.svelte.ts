@@ -14,7 +14,7 @@ export const wishCards = (of: readonly Schemas["WishDto"][], bought: ReadonlyMap
     to: w.ours !== null && w.ours !== undefined ? { page: "album", id: w.ours } : w.at !== null && w.at !== undefined ? { page: "found", what: "album", at: w.at } : { page: "search", q: w.url },
     title: w.title, note: w.artist, cover: w.cover_url,
   }));
-export const wishlist = async (): Promise<Schemas["WishDto"][]> => must(await api.GET("/api/bandcamp/wishlist"));
+export const lists = async (): Promise<Schemas["BandcampListsDto"]> => must(await api.GET("/api/bandcamp/lists"));
 
 class Bandcamp {
   /** `null`: none is connected; `undefined`: the server hasn't said. */
