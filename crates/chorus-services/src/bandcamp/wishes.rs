@@ -1,12 +1,12 @@
-//! What somebody wishes for at Bandcamp, and what those they follow there put out, read when it is looked at. It is kept for a while: a long list takes many
-//! questions.
+//! What somebody wishes for at Bandcamp, and what those they follow there put out, read when it is looked at. It is
+//! kept for a while: a long list takes many questions.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use chorus_domain::id::{ReleaseUid, UserId};
-use chorus_domain::stream::ProviderId;
+use chorus_domain::stream::{BandcampItemUrl, ProviderId};
 use chorus_providers::bandcamp_buys::Wished;
 use tracing::warn;
 
@@ -47,6 +47,11 @@ pub struct Wish {
 }
 
 impl Purchases {
+    /// The page there of an album here, if it has one.
+    pub async fn page_of(&self, album: ReleaseUid) -> Result<Option<BandcampItemUrl>, BandcampError> {
+        Ok(self.0.store.bandcamp_page_of_album(album).await?)
+    }
+
     /// The lists of `user`; empty without an account.
     pub async fn lists(&self, user: UserId) -> Result<Lists, BandcampError> {
         let read = self.read_lists(user).await?;

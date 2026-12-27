@@ -330,6 +330,8 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `send_upload` | `POST /api/uploads/{id}` | online | `send_upload` |
 | `give_up_upload` | `DELETE /api/uploads/{id}` | online | `give_up_upload` |
 | `bandcamp` | `GET /api/bandcamp` | online | `bandcamp` |
+| `bandcamp_lists` | `GET /api/bandcamp/lists` | online | `bandcamp_lists` |
+| `bandcamp_notes` | `GET /api/bandcamp/notes` | online | `bandcamp_notes` |
 | `connect_bandcamp` | `PUT /api/bandcamp` | online | `connect_bandcamp` |
 | `set_bandcamp` | `PATCH /api/bandcamp` | online | `set_bandcamp` |
 | `disconnect_bandcamp` | `DELETE /api/bandcamp` | online | `disconnect_bandcamp` |

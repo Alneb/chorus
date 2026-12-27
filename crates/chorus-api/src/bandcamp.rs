@@ -126,7 +126,7 @@ pub async fn notes(
     Query(p): Query<PageAt>,
 ) -> Result<Json<BandcampNotesDto>, ApiError> {
     let at = match page(&p.at)? {
-        AlbumAt::Ours(album) => state.store.bandcamp_page_of_album(album).await.map_err(|e| service_err(e.into()))?,
+        AlbumAt::Ours(album) => state.bandcamp.page_of(album).await.map_err(bandcamp_err)?,
         AlbumAt::Provider(AlbumRef::Bandcamp(url)) => Some(url),
         AlbumAt::Provider(_) | AlbumAt::Record(_) => None,
     };
