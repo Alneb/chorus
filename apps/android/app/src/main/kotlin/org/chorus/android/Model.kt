@@ -586,9 +586,9 @@ internal const val SEVERAL = ""
 
 /** What is said once the songs of `what` are here; `failed`: how many couldn't be. */
 fun arrivedSays(what: String, failed: Int): String = when (failed) {
-  0 -> if (what == SEVERAL) "What you downloaded is on this phone now." else "On this phone now: $what"
-  1 -> "1 song couldn’t be downloaded. The others are on this phone."
-  else -> "$failed songs couldn’t be downloaded. The others are on this phone."
+  0 -> if (what == SEVERAL) "What you downloaded is on this $DEVICE now." else "On this $DEVICE now: $what"
+  1 -> "1 song couldn’t be downloaded. The others are on this $DEVICE."
+  else -> "$failed songs couldn’t be downloaded. The others are on this $DEVICE."
 }
 
 /** What a person reads. */

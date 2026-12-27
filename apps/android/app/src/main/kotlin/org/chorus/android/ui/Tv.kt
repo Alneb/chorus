@@ -18,9 +18,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -105,11 +108,11 @@ fun ForRemote(tv: Boolean, content: @Composable () -> Unit) {
 }
 
 /** A frame around what has the focus, inside its edge, so that nothing cuts it. */
-private data class FocusFrame(private val ink: Color, private val pill: Boolean = false) : IndicationNodeFactory {
-  override fun create(interactionSource: InteractionSource): DelegatableNode = FrameNode(interactionSource, ink, pill)
+private data class FocusFrame(private val ink: Color, private val pill: Boolean = false, private val out: Dp = 0.dp) : IndicationNodeFactory {
+  override fun create(interactionSource: InteractionSource): DelegatableNode = FrameNode(interactionSource, ink, pill, out)
 }
 
-private class FrameNode(private val from: InteractionSource, private val ink: Color, private val pill: Boolean) : Modifier.Node(), DrawModifierNode {
+private class FrameNode(private val from: InteractionSource, private val ink: Color, private val pill: Boolean, private val out: Dp) : Modifier.Node(), DrawModifierNode {
   private var focused = false
   private var pressed = false
 
@@ -133,9 +136,10 @@ private class FrameNode(private val from: InteractionSource, private val ink: Co
     // What is small and square here is a round button.
     val whole = pill || size.width == size.height && size.width <= 80.dp.toPx()
     val round = CornerRadius(if (whole) size.minDimension / 2 else minOf(size.minDimension / 2, 10.dp.toPx()))
-    if (pressed) drawRoundRect(ink.copy(alpha = 0.14f), cornerRadius = round)
+    val wide = out.toPx()
+    if (pressed) drawRoundRect(ink.copy(alpha = 0.14f), Offset(-wide, 0f), Size(size.width + wide * 2, size.height), round)
     val thick = 3.dp.toPx()
-    drawRoundRect(ink, Offset(thick / 2, thick / 2), Size(size.width - thick, size.height - thick), round, Stroke(thick))
+    drawRoundRect(ink, Offset(thick / 2 - wide, thick / 2), Size(size.width - thick + wide * 2, size.height - thick), round, Stroke(thick))
   }
 }
 
@@ -146,6 +150,41 @@ fun around(): Dp = if (LocalTv.current) 7.dp else 0.dp
 /** The look of a press on a button with round ends. */
 @Composable
 fun pillLook(): Indication = if (LocalTv.current) FocusFrame(LocalColours.current.ink, pill = true) else LocalIndication.current
+
+/** The look of a press on words without a ground of their own: the frame stands clear of them. */
+@Composable
+fun wordsLook(): Indication = if (LocalTv.current) FocusFrame(LocalColours.current.ink, out = 8.dp) else LocalIndication.current
+
+/** The top of a page: its cover, and beside it what it is and what can be done with it. The remote begins at `play`. */
+@Composable
+fun TvHead(cover: @Composable () -> Unit, words: @Composable () -> Unit, play: @Composable () -> Unit, acts: @Composable RowScope.() -> Unit) {
+  val first = remember { FocusRequester() }
+  Row(
+    Modifier
+      .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Enter) first.requestFocus() } }
+      .focusGroup()
+      .fillMaxWidth()
+      .padding(start = GUTTER, end = GUTTER, bottom = 16.dp),
+    Arrangement.spacedBy(24.dp),
+    Alignment.Bottom,
+  ) {
+    cover()
+    Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+      words()
+      Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Box(Modifier.focusRequester(first)) { play() }
+        acts()
+      }
+    }
+  }
+}
+
+/** The way back at the top of a page. A remote has a button for it. */
+@Composable
+fun BackRow(back: () -> Unit) {
+  val top = Modifier.fillMaxWidth().ground(LocalTop.current)
+  if (LocalTv.current) Spacer(top.height(18.dp)) else Row(top.padding(start = 4.dp)) { Press(Glyph.BACK, "Back", back) }
+}
 
 /** Up and down move `text`, which has nothing to stand on, while the remote is on what this is of. */
 @Composable
@@ -175,11 +214,12 @@ fun TvFrame(nav: Nav, covered: Boolean, content: @Composable ColumnScope.() -> U
   LaunchedEffect(Unit) { rail.enter() }
   Row(Modifier.focusProperties { onEnter = { if (covered) cancelFocusChange() } }.focusGroup().padding(vertical = 20.dp)) {
     Column(
-      Modifier.width(132.dp).fillMaxHeight().padding(start = 28.dp, end = 8.dp).focusRequester(rail).focusGroup().selectableGroup(),
+      Modifier.width(146.dp).fillMaxHeight().padding(start = 28.dp, end = 8.dp).focusRequester(rail).focusGroup().selectableGroup(),
       Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
-      for ((tab, glyph, says) in TABS) Part(glyph, says, nav.tab == tab) { nav.tab(tab) }
-      Part(Glyph.SETTINGS, "Settings", nav.here == Screen.Settings) { nav.go(Screen.Settings) }
+      val settings = Screen.Settings in nav.stack
+      for ((tab, glyph, says) in TABS) Part(glyph, says, nav.tab == tab && !settings) { nav.tab(tab) }
+      Part(Glyph.SETTINGS, "Settings", settings) { nav.go(Screen.Settings) }
     }
     Column(Modifier.weight(1f).padding(end = 28.dp).focusGroup()) { content() }
   }

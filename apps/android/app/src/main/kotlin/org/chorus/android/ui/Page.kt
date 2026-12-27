@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.Normalizer
+import org.chorus.android.DEVICE
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.chorus.android.Model
@@ -82,7 +83,7 @@ fun PageScreen(place: Place) {
   val cover = page?.covers?.singleOrNull()
   PageColours(if (atTop) cover else null)
   Column(Modifier.fillMaxSize()) {
-    if (!arranging) Row(Modifier.fillMaxWidth().ground(LocalTop.current).padding(start = 4.dp)) { Press(Glyph.BACK, "Back", LocalNav.current::back) }
+    if (!arranging) BackRow(LocalNav.current::back)
     when (val p = page) {
       null -> {
         val nav = LocalNav.current
@@ -296,7 +297,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   if ((record || place is Place.Edition) && model.core.adds()) add(Choice(Glyph.DISC, "Which files play", group = Group.MORE) { menus.files(model, place, page.title) })
   // On its own page there is a button for both.
   if (arrange == null) ownChoice(page.songs) { model.own(place) }?.let(::add)
-  if (arrange == null && keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.MAIN) { menus.keeping(place, page, model) })
+  if (arrange == null && keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this $DEVICE" else "Download to this $DEVICE", fill = page.kept, group = Group.MAIN) { menus.keeping(place, page, model) })
   if (record) {
     add(Choice(Glyph.HEART, if (page.starred) "Loved" else "Love", fill = page.starred, group = Group.QUICK) { model.star(place, !page.starred) })
     if (page.songs.isEmpty()) add(starsChoice(page.stars.toInt()) { model.rate(place, it) })
@@ -340,7 +341,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
 /** Keep it on this phone, or no longer: what is here already goes only when that is meant, for getting it back takes the server and time. */
 private fun MenuHost.keeping(place: Place, page: Page, model: Model) {
   if (!page.kept || page.here == 0u) model.keep(place, !page.kept, page.title, here = page.here.toInt() >= page.songs.size)
-  else ask(Question.Sure("Remove ${page.title} from this phone?", "It stays in your library, and streams from the server.", "Remove") { model.keep(place, false, page.title) })
+  else ask(Question.Sure("Remove ${page.title} from this $DEVICE?", "It stays in your library, and streams from the server.", "Remove") { model.keep(place, false, page.title) })
 }
 
 /** This phone or the server: two different things, so each says what it is for. */
@@ -359,8 +360,8 @@ private fun MenuHost.downloads(place: Place, page: Page, full: WholeAlbum?, mode
     listOfNotNull(
       when {
         !keepable(place) -> null
-        page.kept -> Choice(Glyph.CLOSE, "Remove from this phone") { keeping(place, page, model) }
-        else -> Choice(Glyph.PHONE, "To this phone: ${songs(all)}") {
+        page.kept -> Choice(Glyph.CLOSE, "Remove from this $DEVICE") { keeping(place, page, model) }
+        else -> Choice(Glyph.PHONE, "To this $DEVICE: ${songs(all)}") {
           keeping(place, page, model)
           // Songs of it nobody played yet have no place on the server, so the phone couldn’t ask for them.
           if (album != null && all > page.songs.size) model.completeAlbum(album.id)
@@ -391,9 +392,13 @@ internal fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Un
   val picking = LocalPicking.current
   Tinted(page.covers.singleOrNull(), Modifier.fillMaxWidth()) {
     val colours = LocalColours.current
-    Column(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
+    val tv = LocalTv.current
+    val all = songsOf(page, full)
+    val cover = @Composable {
       if (place is Place.Artist) Cover(page.covers.firstOrNull(), page.title, 170.dp, round = true)
-      else BoxWithConstraints { Covers(page.covers, page.title, headCover(maxWidth)) }
+      else BoxWithConstraints { Covers(page.covers, page.title, if (tv) 190.dp else headCover(maxWidth)) }
+    }
+    val words = @Composable {
       Text(withLatin(page.title), Modifier.padding(top = 10.dp), style = Type.title)
       // A long name has a line of its own, the facts then come under it.
       FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -407,29 +412,40 @@ internal fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Un
       }
       if (place is Place.Artist) PlayedOften(place)
       full?.takeIf { (it.canOwn || it.here > 0u) && it.here < it.all }?.let { Text("${it.here} of ${songs(it.all.toInt())} on the server" + if (it.looking) ", looking for the rest" else "", style = Type.number, color = colours.soft) }
-      val all = songsOf(page, full)
       if (page.kept && page.here.toInt() < all) {
         val missed = page.songs.count { it.missed }
         Text(arrivingSays(page.here.toInt(), all, missed, LocalAway.current), style = Type.number, color = colours.soft)
         if (missed > 0 && !LocalAway.current) Quiet("Try again", onClick = model::retryDownloads)
       }
-      // Close together: all of them fit beside the play button, on a narrow phone too.
-      Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
-        if (place is Place.Album || place is Place.Artist) Press(
-          Glyph.HEART,
-          if (place is Place.Album) "Love this album" else "Love this artist",
-          { model.star(place, !page.starred) },
-          fill = page.starred,
-          tint = if (page.starred) colours.accent else colours.ink,
-          state = if (page.starred) "On" else "Off",
-        )
-        if (keepable(place) || page.songs.any { it.own != Own.NO }) DownloadButton(page, all) { menus.downloads(place, page, full, model) }
-        Press(Glyph.MORE, "More about ${page.title}", { menus.open(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, menus, picking, arrange)) })
-      }
     }
-    Row(Modifier.align(Alignment.BottomEnd).padding(end = GUTTER, bottom = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-      Press(Glyph.SHUFFLE, "Shuffle", { play(true) }, enabled = plays)
-      RoundPlay(54.dp, false, { play(false) }, enabled = plays)
+    val buttons = @Composable {
+      if (place is Place.Album || place is Place.Artist) Press(
+        Glyph.HEART,
+        if (place is Place.Album) "Love this album" else "Love this artist",
+        { model.star(place, !page.starred) },
+        fill = page.starred,
+        tint = if (page.starred) colours.accent else colours.ink,
+        state = if (page.starred) "On" else "Off",
+      )
+      if (keepable(place) || page.songs.any { it.own != Own.NO }) DownloadButton(page, all) { menus.downloads(place, page, full, model) }
+      Press(Glyph.MORE, "More about ${page.title}", { menus.open(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, menus, picking, arrange)) })
+    }
+    val shuffle = @Composable { Press(Glyph.SHUFFLE, "Shuffle", { play(true) }, enabled = plays) }
+    val start = @Composable { RoundPlay(54.dp, false, { play(false) }, enabled = plays) }
+    if (tv) TvHead(cover, words, start) {
+      shuffle()
+      buttons()
+    } else {
+      Column(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
+        cover()
+        words()
+        // Close together: all of them fit beside the play button, on a narrow phone too.
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
+      }
+      Row(Modifier.align(Alignment.BottomEnd).padding(end = GUTTER, bottom = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        shuffle()
+        start()
+      }
     }
   }
 }

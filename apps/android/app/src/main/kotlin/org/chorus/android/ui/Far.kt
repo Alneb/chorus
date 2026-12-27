@@ -62,7 +62,7 @@ fun FarScreen(screen: Screen.Far) {
   val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
   PageColours(if (atTop) far?.cover else null)
   Column(Modifier.fillMaxSize()) {
-    Row(Modifier.fillMaxWidth().ground(LocalTop.current).padding(start = 4.dp)) { Press(Glyph.BACK, "Back", nav::back) }
+    BackRow(nav::back)
     val shown = far
     val why = problem
     when {
@@ -132,20 +132,36 @@ private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
   )
   Tinted(far.cover, Modifier.fillMaxWidth()) {
     val colours = LocalColours.current
-    Column(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
-      BoxWithConstraints { Cover(far.cover, far.title, if (screen.album) headCover(maxWidth) else 170.dp, round = !screen.album) }
+    val tv = LocalTv.current
+    val cover = @Composable {
+      BoxWithConstraints { Cover(far.cover, far.title, if (!screen.album) 170.dp else if (tv) 190.dp else headCover(maxWidth), round = !screen.album) }
+    }
+    val words = @Composable {
       Text(far.title, Modifier.padding(top = 10.dp), style = Type.title)
-      FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(if (tv) 24.dp else 12.dp)) {
         for (who in far.by) Text(who.name, Modifier.presses { nav.follow(who.to) }, style = Type.strong)
       }
       Text(far.facts, color = colours.soft)
       far.saved?.let { Text(it, style = Type.small, color = colours.soft) }
+    }
+    val aside = if (tv) Modifier else Modifier.offset(x = (-12).dp)
+    val buttons = @Composable {
+      if (screen.album && far.saved == null) Press(Glyph.HEART, "Save to your library", { model.save(far, changed) }, aside)
+      Press(Glyph.MORE, "More about ${far.title}", ::more, aside)
+    }
+    val shuffle = @Composable { Press(Glyph.SHUFFLE, "Shuffle", { model.playListed(far.songs, null, true) }, enabled = far.songs.isNotEmpty()) }
+    val start = @Composable { RoundPlay(54.dp, false, { model.playListed(far.songs, null, false) }, enabled = far.songs.isNotEmpty()) }
+    if (tv) TvHead(cover, words, start) {
+      shuffle()
+      buttons()
+    } else Column(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
+      cover()
+      words()
       if (far.songs.isNotEmpty() || !screen.album) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        if (screen.album && far.saved == null) Press(Glyph.HEART, "Save to your library", { model.save(far, changed) }, Modifier.offset(x = (-12).dp))
-        Press(Glyph.MORE, "More about ${far.title}", ::more, Modifier.offset(x = (-12).dp))
+        buttons()
         Spacer(Modifier.weight(1f))
-        Press(Glyph.SHUFFLE, "Shuffle", { model.playListed(far.songs, null, true) }, enabled = far.songs.isNotEmpty())
-        RoundPlay(54.dp, false, { model.playListed(far.songs, null, false) }, enabled = far.songs.isNotEmpty())
+        shuffle()
+        start()
       }
     }
   }

@@ -1,5 +1,6 @@
 package org.chorus.android.ui
 
+import org.chorus.android.DEVICE
 import org.chorus.android.Model
 import org.chorus.android.SEVERAL
 import uniffi.chorus.KeepChoice
@@ -22,16 +23,16 @@ fun Model.keep(place: Place, on: Boolean, what: String, here: Boolean = false) {
 /** `n`: how many of their songs have to come. */
 fun Model.keepAll(places: List<Place>, n: Int) {
   awaited = SEVERAL
-  said.value = if (n == 0) "They stay on this phone." else keepSays(songs(n), true, here = false, away = status.value.reached != Reached.HERE)
+  said.value = if (n == 0) "They stay on this $DEVICE." else keepSays(songs(n), true, here = false, away = status.value.reached != Reached.HERE)
   attempt { core.keepAll(places) }
 }
 
 /** The answer to a press on "Download to this phone", or on what takes that back. */
 fun keepSays(what: String, on: Boolean, here: Boolean, away: Boolean): String = when {
-  !on -> "No longer kept on this phone: $what"
-  here -> "Stays on this phone: $what"
-  away -> "Comes to this phone once your server answers: $what"
-  else -> "Downloading to this phone: $what"
+  !on -> "No longer kept on this $DEVICE: $what"
+  here -> "Stays on this $DEVICE: $what"
+  away -> "Comes to this $DEVICE once your server answers: $what"
+  else -> "Downloading to this $DEVICE: $what"
 }
 
 /** Albums in full, also the songs of them nobody played yet; of the rest what is known. */

@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import org.chorus.android.DEVICE
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.chorus.android.MainActivity
@@ -198,7 +199,7 @@ fun SignIn() {
   // Signed in at the login page here, and not in the phone's own browser: the server's page opens here too.
   if (waits != null && pass != null && kind == Kind.BROWSER) {
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-      WebPage("Let this phone in", "Sign in if it asks, then press Approve. The page shows ${waits.code}.", waits.complete ?: waits.page, { model.core.logInCancel() })
+      WebPage("Let this $DEVICE in", "Sign in if it asks, then press Approve. The page shows ${waits.code}.", waits.complete ?: waits.page, { model.core.logInCancel() })
     }
     return
   }
@@ -257,7 +258,7 @@ fun SignIn() {
               if (k == Kind.BROWSER || k == Kind.CODE) enter(k) else kind = k
             }
           }
-          Field("This phone’s name in your devices", device, { device = it }, "", KeyboardType.Text, ImeAction.Done, {})
+          Field("This $DEVICE’s name in your devices", device, { device = it }, "", KeyboardType.Text, ImeAction.Done, {})
         }
       }
     }

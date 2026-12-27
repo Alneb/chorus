@@ -44,8 +44,9 @@ import uniffi.chorus.Trouble
 /** A page's name, and the way back. `back`: what it does first. */
 @Composable
 fun Top(title: String, back: () -> Unit = LocalNav.current::back) {
-  Row(Modifier.padding(start = 4.dp, end = GUTTER, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Press(Glyph.BACK, "Back", back)
+  val tv = LocalTv.current
+  Row(Modifier.padding(start = if (tv) GUTTER else 4.dp, end = GUTTER, top = if (tv) 18.dp else 0.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (!tv) Press(Glyph.BACK, "Back", back)
     Text(title, Modifier.semantics { heading() }, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
   }
 }
@@ -147,7 +148,7 @@ fun Does(title: String, act: () -> Unit) = Entry(title, "", "", act)
 @Composable
 private fun Entry(title: String, note: String, now: String, act: () -> Unit, end: @Composable () -> Unit = {}) {
   Row(
-    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = act).heightIn(min = 56.dp).padding(vertical = 10.dp),
+    Modifier.fillMaxWidth().clickable(null, wordsLook(), role = Role.Button, onClick = act).heightIn(min = 56.dp).padding(vertical = 10.dp),
     Arrangement.spacedBy(12.dp),
     Alignment.CenterVertically,
   ) {
@@ -175,7 +176,7 @@ fun Pick(title: String, all: List<String>, now: Int, choose: (Int) -> Unit) {
 @Composable
 fun Toggle(title: String, note: String, on: Boolean, flip: (Boolean) -> Unit) {
   Row(
-    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = flip).heightIn(min = 56.dp).padding(vertical = 10.dp),
+    Modifier.fillMaxWidth().toggleable(on, null, wordsLook(), role = Role.Switch, onValueChange = flip).heightIn(min = 56.dp).padding(vertical = 10.dp),
     Arrangement.spacedBy(12.dp),
     Alignment.CenterVertically,
   ) {

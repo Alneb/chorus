@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.chorus.android.DEVICE
 import org.chorus.android.Model
 import uniffi.chorus.Listed
 import uniffi.chorus.Ranked
@@ -60,7 +61,7 @@ internal fun LazyListScope.artistSongs(name: String, of: ArtistSongs, playing: S
   val now = of.now
   if (now == null) return item("songs") {
     Section("Songs")
-    Soft("Nothing of theirs is on this phone. Their songs are looked up once your server is reached.")
+    Soft("Nothing of theirs is on this $DEVICE. Their songs are looked up once your server is reached.")
   }
   item("songs") {
     Section("Songs")

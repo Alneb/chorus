@@ -13,11 +13,13 @@ import org.chorus.android.ui.CoverKeyer
 import org.chorus.android.ui.Looks
 import org.chorus.android.ui.Searched
 import org.chorus.android.ui.Shelves
+import org.chorus.android.ui.onTv
 
 /** The process: the core and what the screens follow live as long as it does. */
 class ChorusApp : Application(), SingletonImageLoader.Factory {
   override fun onCreate() {
     super.onCreate()
+    if (onTv(this)) DEVICE = "TV"
     Vm.ready(this)
     Looks.read(this)
     Shelves.read(this)

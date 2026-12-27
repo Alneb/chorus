@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.chorus.android.DEVICE
 import uniffi.chorus.Arrival
 import uniffi.chorus.Own
 import uniffi.chorus.Page
@@ -57,8 +58,9 @@ fun Press(glyph: Glyph, says: String, onClick: () -> Unit, modifier: Modifier = 
 }
 
 /** Words that are pressed: as tall as a finger needs, whatever they say. */
+@Composable
 fun Modifier.presses(says: String? = null, act: () -> Unit): Modifier =
-  clickable(onClickLabel = says, role = Role.Button, onClick = act).heightIn(min = 48.dp).wrapContentHeight()
+  clickable(null, wordsLook(), onClickLabel = says, role = Role.Button, onClick = act).heightIn(min = 48.dp).wrapContentHeight()
 
 /** Play, wherever it is what a screen is for. */
 @Composable
@@ -177,9 +179,9 @@ fun Arriving(far: Float?, says: String, size: Dp = 28.dp) {
 /** What a page's one download button says: where its `all` songs are, or are on their way to. `coming`: some are, to
  *  the server, and `step` is what goes on there. */
 fun downloadSays(kept: Boolean, here: Int, all: Int, coming: Boolean, away: Boolean, step: String? = null): String = when {
-  kept && here >= all -> "Kept on this phone"
-  kept && away -> "Waiting for your server: $here of $all are on this phone"
-  kept -> "Downloading to this phone: $here of $all"
+  kept && here >= all -> "Kept on this $DEVICE"
+  kept && away -> "Waiting for your server: $here of $all are on this $DEVICE"
+  kept -> "Downloading to this $DEVICE: $here of $all"
   coming -> if (step == null) "Downloading to the server" else "Downloading to the server. $step"
   else -> "Download"
 }

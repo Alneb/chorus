@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.sign
+import org.chorus.android.DEVICE
 import kotlinx.coroutines.launch
 import uniffi.chorus.Own
 import uniffi.chorus.Place
@@ -133,6 +134,7 @@ fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifi
   val away = LocalAway.current
   val picking = LocalPicking.current
   val picked = picking.has(Place.Song(song.id))
+  val tv = LocalTv.current
   val model = LocalModel.current
   fun put(next: Boolean) = model.enqueue(Place.Song(song.id), next, song.title)
   Swiped(!picking.on, { put(true) }, { put(false) }) { Line(
@@ -142,7 +144,7 @@ fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifi
       .semantics { if (picking.on) selected = picked }
       .alpha(if (away && !song.here) 0.45f else 1f),
     strong = if (playing) colours.accent else null,
-    onHold = { picking.toggle(song) },
+    onHold = { if (tv) menus.song(song, more) else picking.toggle(song) },
     lead = {
       if (picked) Box(Modifier.size(if (number) 28.dp else 46.dp), Alignment.Center) { Drawn(Glyph.GOT, "Picked", size = 26.dp, tint = colours.accent) }
       else if (number) Box(Modifier.size(28.dp), Alignment.Center) {
@@ -186,11 +188,11 @@ val Song.downloaded: Boolean get() = here && (pinned || keptWith != null)
 @Composable
 fun From(song: Song) {
   val soft = LocalColours.current.soft
-  if (song.downloaded) Drawn(Glyph.KEPT, "Downloaded to this phone", size = 15.dp, tint = soft)
-  else if (song.missed) Drawn(Glyph.CLOSE, "Couldn’t be downloaded to this phone", size = 15.dp, tint = soft)
+  if (song.downloaded) Drawn(Glyph.KEPT, "Downloaded to this $DEVICE", size = 15.dp, tint = soft)
+  else if (song.missed) Drawn(Glyph.CLOSE, "Couldn’t be downloaded to this $DEVICE", size = 15.dp, tint = soft)
   else if (song.pinned || song.keptWith != null) {
     val away = LocalAway.current
-    Drawn(Glyph.KEEP, if (away) "Comes to this phone later" else "Downloading to this phone", size = 15.dp, tint = if (away) soft else LocalColours.current.accent)
+    Drawn(Glyph.KEEP, if (away) "Comes to this $DEVICE later" else "Downloading to this $DEVICE", size = 15.dp, tint = if (away) soft else LocalColours.current.accent)
   }
   if (song.streams == null) {
     val also = song.alsoStreams

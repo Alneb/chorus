@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
+import org.chorus.android.DEVICE
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.chorus.OwnMusic
@@ -55,7 +56,7 @@ private fun OwnMusicFolder() {
     val path = tree?.let(::pathOf)
     when {
       tree == null -> Unit
-      path == null -> model.said.value = "chorus can’t read that folder. Pick one of this phone or its SD card."
+      path == null -> model.said.value = "chorus can’t read that folder. Pick one of this $DEVICE or its SD card."
       else -> model.attempt { model.core.pickOwnMusic(path) }
     }
   }
@@ -68,7 +69,7 @@ private fun OwnMusicFolder() {
   Column(Modifier.padding(horizontal = GUTTER), Arrangement.spacedBy(10.dp)) {
     val folder = own.folder
     if (folder == null) {
-      Text("Pick a folder with your own music. Its songs show up under your music on this phone and play from there, also those your library doesn’t have. No file is changed or sent anywhere.", color = soft)
+      Text("Pick a folder with your own music. Its songs show up under your music on this $DEVICE and play from there, also those your library doesn’t have. No file is changed or sent anywhere.", color = soft)
       Quiet("Pick a folder…", onClick = pick)
     } else {
       Text(shortOf(folder), style = Type.strong)
@@ -90,7 +91,7 @@ private fun saysOf(own: OwnMusic, mayRead: Boolean): String = when {
   else -> listOfNotNull(
     "${own.files} ${if (own.files == 1u) "file" else "files"}.",
     own.known.takeIf { it > 0u }?.let { "$it ${if (it == 1u) "song" else "songs"} of your library ${if (it == 1u) "plays" else "play"} from here." },
-    own.others.takeIf { it > 0u }?.let { "$it more only this phone plays." },
+    own.others.takeIf { it > 0u }?.let { "$it more only this $DEVICE plays." },
     own.nameless.takeIf { it > 0u }?.let { "$it can’t be played: nothing says who ${if (it == 1u) "it is" else "they are"} by." },
   ).joinToString(" ")
 }

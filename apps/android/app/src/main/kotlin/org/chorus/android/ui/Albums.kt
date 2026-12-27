@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.chorus.android.DEVICE
 import uniffi.chorus.Album
 import uniffi.chorus.Browsed
 import uniffi.chorus.Place
@@ -120,7 +121,7 @@ fun AlbumTile(album: Album, size: Dp, modifier: Modifier = Modifier, under: Stri
     }
     Text(withLatin(album.title), Modifier.padding(top = 6.dp), style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-      if (album.here > 0u && album.here == album.songs) Drawn(Glyph.KEPT, "On this phone", size = 13.dp, tint = LocalColours.current.soft)
+      if (album.here > 0u && album.here == album.songs) Drawn(Glyph.KEPT, "On this $DEVICE", size = 13.dp, tint = LocalColours.current.soft)
       Text(withLatin(under), style = Type.small, color = LocalColours.current.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   } }

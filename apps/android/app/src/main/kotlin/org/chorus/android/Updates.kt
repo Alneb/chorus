@@ -66,7 +66,7 @@ class Updates(private val context: Context) {
     } catch (e: IOException) {
       "The update couldn’t be downloaded: ${e.message ?: "the connection broke"}"
     } catch (_: SecurityException) {
-      "This phone doesn’t let chorus install its update."
+      "This $DEVICE doesn’t let chorus install its update."
     } finally {
       here.value = null
     }

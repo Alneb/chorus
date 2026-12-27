@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import org.chorus.android.DEVICE
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import org.chorus.android.Heard
@@ -190,7 +191,7 @@ private fun FullFoot(p: Player, song: Song, sheets: PlayerSheets) {
     ) {
       val tint = if (p.on != null) colours.accent else colours.soft
       Drawn(if (p.on != null) Glyph.DEVICE else Glyph.PHONE, null, size = 20.dp, tint = tint)
-      Text(p.movingTo?.let { "Moving to $it…" } ?: p.on ?: if (LocalTv.current) "This TV" else "This phone", style = Type.small, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(p.movingTo?.let { "Moving to $it…" } ?: p.on ?: "This $DEVICE", style = Type.small, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     // The core doesn't tell of the timer: it is asked while the player is in sight.
     val rest by produceState(core.resting()) {
@@ -217,7 +218,7 @@ private fun FullFoot(p: Player, song: Song, sheets: PlayerSheets) {
 }
 
 private fun MenuHost.sleepTimer(core: Chorus) = open(
-  "Sleep timer", "Pauses what this phone plays", null,
+  "Sleep timer", "Pauses what this $DEVICE plays", null,
   core.restChoices().mapIndexed { i, c -> Choice(if (c.chosen) Glyph.CHECK else Glyph.MOON, c.name, chosen = c.chosen) { core.restAfter(i.toUInt()) } },
 )
 

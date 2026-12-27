@@ -183,7 +183,8 @@ def albums(r: Remote) -> None:
     look(r.phone, "tv-albums")
     r.open("Long Road")
     r.phone.see("More about Long Road")
-    r.framed()
+    if "Play" not in (said := r.framed()):
+        raise Missing(f"an album begins at “{said}”, not at Play")
     look(r.phone, "tv-album")
     r.press(BACK, rest=1.5)
     if "Long Road" not in (said := r.framed()):

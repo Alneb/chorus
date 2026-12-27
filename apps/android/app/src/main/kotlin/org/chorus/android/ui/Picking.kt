@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import org.chorus.android.DEVICE
 import org.chorus.android.Model
 import uniffi.chorus.Place
 import uniffi.chorus.Song
@@ -120,9 +121,9 @@ private fun MenuHost.downloads(model: Model, picking: Picking) {
       else if (server > 0 || albums > 0) Choice(Glyph.GET, if (server == 0) "To the server: the songs still missing" else "To the server: ${songs(server)}") {
         go(server, "the server", if (albums > 0) "Also the songs of these albums that nobody has played yet. This can take a while." else "This can take a while.") { model.ownAll(places) }
       } else Choice(Glyph.DISC, "All of them are on the server", on = false) {},
-      if (phone > 0) Choice(Glyph.KEEP, "To this phone: ${songs(phone)}") {
-        go(phone, "this phone", "They are downloaded on any network, also mobile data.") { model.keepAll(places, phone) }
-      } else Choice(Glyph.KEEP, "All of them are on this phone: keep them here") { model.keepAll(places, 0); picking.clear() },
+      if (phone > 0) Choice(Glyph.KEEP, "To this $DEVICE: ${songs(phone)}") {
+        go(phone, "this $DEVICE", "They are downloaded on any network, also mobile data.") { model.keepAll(places, phone) }
+      } else Choice(Glyph.KEEP, "All of them are on this $DEVICE: keep them here") { model.keepAll(places, 0); picking.clear() },
     ),
   )
 }

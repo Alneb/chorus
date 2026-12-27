@@ -38,6 +38,7 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import io.github.alneb.authelia.Authelia
 import io.github.alneb.authelia.AutheliaTrouble
+import org.chorus.android.DEVICE
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import org.chorus.android.said
@@ -242,7 +243,7 @@ fun GateScreen() {
       }
       if ("cookie" in now && status.reached != Reached.LOGIN_PAGE) {
         Quiet("Sign out") {
-          menus.ask(Question.Sure("Sign out at the login page?", "Your server can’t be reached until you sign in there again. Songs on this phone still play.", "Sign out") { drop("Signed out at the login page.") })
+          menus.ask(Question.Sure("Sign out at the login page?", "Your server can’t be reached until you sign in there again. Songs on this $DEVICE still play.", "Sign out") { drop("Signed out at the login page.") })
         }
       }
       if (headers.isEmpty()) Problem(problem)

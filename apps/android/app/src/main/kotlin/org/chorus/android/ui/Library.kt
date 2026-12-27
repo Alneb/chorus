@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.chorus.android.DEVICE
 import org.chorus.android.Lists
 import uniffi.chorus.Artist
 import uniffi.chorus.At
@@ -66,7 +67,7 @@ val GUTTER = 16.dp
 private val WHERES = linkedMapOf(
   Where.ALL to (Glyph.SONGS to "Everything"),
   Where.SERVER to (Glyph.SERVER to "On the server"),
-  Where.PHONE to (Glyph.PHONE to "On this phone"),
+  Where.PHONE to (Glyph.PHONE to "On this $DEVICE"),
 )
 
 /** The way to the downloads; while songs come to this phone it is a ring that fills. */
@@ -75,7 +76,7 @@ private fun ToDownloads(go: () -> Unit) {
   val status by LocalModel.current.status.collectAsStateWithLifecycle()
   val got = (status.wanted - status.left).toInt()
   if (status.left == 0u) return Press(Glyph.KEEP, "Downloads", go)
-  Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = go).semantics { stateDescription = "$got of ${status.wanted} songs are on this phone" }, Alignment.Center) {
+  Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = go).semantics { stateDescription = "$got of ${status.wanted} songs are on this $DEVICE" }, Alignment.Center) {
     Arriving(if (got > 0) got.toFloat() / status.wanted.toInt() else null, "Downloads")
   }
 }
@@ -131,7 +132,7 @@ fun LibraryScreen() {
     if (whole.empty && kind != PLAYLISTS) return@Column Empty()
     val loved by model.onlyLoved.collectAsStateWithLifecycle()
     val shown = remember(part, loved) { part.lists.run { if (loved) loved() else this } }
-    if (parted && part.at == Where.PHONE && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("Nothing is on this phone yet", "Tap the arrow of an album, an artist or a playlist.", null) {}
+    if (parted && part.at == Where.PHONE && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("Nothing is on this $DEVICE yet", "Tap the arrow of an album, an artist or a playlist.", null) {}
     if (parted && part.at == Where.SERVER && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("The server has no files yet", "Add a music folder there, or choose “Download to the server” in a menu.", null) {}
     places.SaveableStateProvider("$kind ${part.at}") { Kind(kind, shown, part.at) }
   }
@@ -143,7 +144,7 @@ fun Lists.loved() = copy(albums = albums.filter { it.loved }, artists = artists.
 /** What plays without the server, said of an album, an artist or a playlist; nothing where nothing does. */
 fun hereOf(here: UInt, all: UInt): String = when (here) {
   0u -> ""
-  all -> " · on this phone"
+  all -> " · on this $DEVICE"
   else -> " · $here of $all here"
 }
 
@@ -158,10 +159,10 @@ fun partOf(part: Where, files: UInt, here: UInt, all: UInt): String = when {
 data class NoMusic(val title: String, val text: String, val does: String?)
 
 fun noMusic(copying: Copying, reached: Reached, adds: Boolean = true): NoMusic = when {
-  copying == Copying.REFUSED -> NoMusic("The server no longer knows this phone", "Sign out, then sign in again to get your music.", "Sign out")
+  copying == Copying.REFUSED -> NoMusic("The server no longer knows this $DEVICE", "Sign out, then sign in again to get your music.", "Sign out")
   copying == Copying.DONE && reached == Reached.HERE -> NoMusic("Your library is empty", "Look for any song, album or artist: a heart keeps it here." + if (adds) " Your own files go up under Downloads." else "", "Search for music")
-  reached == Reached.CHOSEN -> NoMusic("Offline mode is on", "Your library comes to this phone once you turn it off.", "Go online")
-  reached == Reached.NO_NETWORK -> NoMusic("No network", "Your library comes to this phone once there is a connection.", "Try again")
+  reached == Reached.CHOSEN -> NoMusic("Offline mode is on", "Your library comes to this $DEVICE once you turn it off.", "Go online")
+  reached == Reached.NO_NETWORK -> NoMusic("No network", "Your library comes to this $DEVICE once there is a connection.", "Try again")
   reached == Reached.LOGIN_PAGE -> NoMusic("A login page is in the way", "Your server or this Wi-Fi wants you to sign in first.", "Sign in")
   copying == Copying.OFFLINE || reached == Reached.NO_ANSWER -> NoMusic("Your server doesn’t answer", "Is it on? You may need your home Wi-Fi or VPN.", "Try again")
   else -> NoMusic("Getting your library", "Only this once. Then it opens without a connection too.", null)
@@ -280,7 +281,7 @@ fun Modifier.faint(here: UInt): Modifier = if (LocalAway.current && here == 0u) 
 
 @Composable
 fun ArtistLine(artist: Artist, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
-  Line(artist.name, (if (artist.albums == 1u) "1 album" else "${artist.albums} albums") + if (artist.here > 0u) " · ${songs(artist.here.toInt())} on this phone" else "", onClick, modifier.faint(artist.here), onHold = onHold, lead = { Cover(artist.cover, artist.name, 52.dp, round = true) }) { if (onHold != null) MoreOf(Place.Artist(artist.id), artist.name) }
+  Line(artist.name, (if (artist.albums == 1u) "1 album" else "${artist.albums} albums") + if (artist.here > 0u) " · ${songs(artist.here.toInt())} on this $DEVICE" else "", onClick, modifier.faint(artist.here), onHold = onHold, lead = { Cover(artist.cover, artist.name, 52.dp, round = true) }) { if (onHold != null) MoreOf(Place.Artist(artist.id), artist.name) }
 }
 
 /** The songs, a tap playing the list as it is shown from there on. */
@@ -345,7 +346,14 @@ fun Picked(place: Place, row: @Composable (mark: Modifier, tap: (() -> Unit) -> 
   val mark = if (!picking.on) Modifier else Modifier
     .semantics { selected = on }
     .then(if (on) Modifier.background(LocalColours.current.hover, RoundedCornerShape(8.dp)).border(2.dp, accent, RoundedCornerShape(8.dp)) else Modifier)
-  row(mark, { act -> { if (picking.on) picking.toggle(place) else act() } }, { picking.toggle(place) })
+  // With a remote, what is held shows its menu; picking several is one of its choices.
+  val hold = if (LocalTv.current) {
+    val menus = LocalMenus.current
+    val model = LocalModel.current
+    val nav = LocalNav.current
+    ({ menus.place(place, model, nav, picking) })
+  } else ({ picking.toggle(place) })
+  row(mark, { act -> { if (picking.on) picking.toggle(place) else act() } }, hold)
 }
 
 /** The menu of a song, an album, an artist or a playlist, at the end of its row. */

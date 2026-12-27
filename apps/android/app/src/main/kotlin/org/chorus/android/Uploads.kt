@@ -163,7 +163,7 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
       } catch (e: RuntimeException) {
         // A provider of files is another app, which throws what it likes.
         note("a folder can't be read: $e")
-        return@launch say("This phone can’t read that folder.")
+        return@launch say("This $DEVICE can’t read that folder.")
       }
       val (archives, files) = folders.flatten().partition { endingOf(it.name) == "zip" }
       if (files.isNotEmpty() || archives.isEmpty()) put(now, folders.flatMap { albumOf(it) })
@@ -190,17 +190,17 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
     synchronized(opening) { opening += folder }
     say("Opening ${archive.name}…")
     try {
-      val from = context.contentResolver.openInputStream(archive.uri) ?: return say("This phone can’t read ${archive.name}.")
+      val from = context.contentResolver.openInputStream(archive.uri) ?: return say("This $DEVICE can’t read ${archive.name}.")
       val albums = unzipped(from, folder).filter { it.file.length() > 0 }.groupBy { it.folder }.values
       put(now, albums.flatMap { files -> albumOf(files.map { Handed(Uri.fromFile(it.file), it.name, it.file.length()) }) })
     } catch (_: NoRoom) {
-      say("There is no room on this phone to unpack ${archive.name}.")
+      say("There is no room on this $DEVICE to unpack ${archive.name}.")
     } catch (e: IOException) {
       note("an archive can't be read: $e")
       say("${archive.name} is damaged or can’t be read.")
     } catch (e: RuntimeException) {
       note("an archive isn't lent: $e")
-      say("This phone can’t read ${archive.name}.")
+      say("This $DEVICE can’t read ${archive.name}.")
     } finally {
       synchronized(opening) { opening -= folder }
       tidy()
@@ -352,7 +352,7 @@ class Uploads(private val context: Context, private val scope: CoroutineScope, p
   private companion object {
     val WAITS = listOf(1, 2, 5, 10, 20, 30)
     const val BEGINS = 3
-    val LOST = Uploaded.No("This phone can’t read the file any more.")
+    val LOST = Uploaded.No("This $DEVICE can’t read the file any more.")
   }
 }
 

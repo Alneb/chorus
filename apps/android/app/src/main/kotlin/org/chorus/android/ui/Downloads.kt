@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.chorus.android.DEVICE
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.chorus.android.waits
@@ -47,7 +48,7 @@ import uniffi.chorus.Place
 import uniffi.chorus.Status
 
 /** What was asked for here, and what the server downloads. The music itself is in the Library, which can show either part. */
-private val PARTS = listOf("This phone", "The server")
+private val PARTS = listOf("This $DEVICE", "The server")
 
 /** The music on this phone, and what the server downloads into the library. */
 @Composable
@@ -80,7 +81,7 @@ private fun Keeping() {
   var read by remember { mutableStateOf(model.core.downloads()) }
   LaunchedEffect(status, turn) { read = withContext(Dispatchers.Default) { model.core.downloads() } }
   val playing = playingSong()
-  val d = read ?: return Soft("Looking at what is on this phone…")
+  val d = read ?: return Soft("Looking at what is on this $DEVICE…")
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
     item("room") { Room(d, status) }
     if (d.failed.isNotEmpty()) item("failed") { FailedSongs(d, model::retryDownloads) }
@@ -126,7 +127,7 @@ private fun Room(d: Downloads, status: Status) {
   Column(Modifier.padding(start = GUTTER, end = GUTTER, bottom = 12.dp), Arrangement.spacedBy(10.dp)) {
     // With nothing kept the line below says so, and what to do.
     val none = d.kept.isEmpty() && d.songs == 0u && d.problem == null
-    Text(if (none) "$free free on this phone." else "${d.line.replaceFirstChar { it.uppercase() }}. $free free.", color = colours.soft)
+    Text(if (none) "$free free on this $DEVICE." else "${d.line.replaceFirstChar { it.uppercase() }}. $free free.", color = colours.soft)
     if (status.left > 0u) {
       val (got, all) = (status.wanted - status.left).toInt() to status.wanted.toInt()
       Text(status.waits()?.let { "$it: $got of $all songs are here" } ?: "Downloading: $got of $all songs", style = Type.strong)

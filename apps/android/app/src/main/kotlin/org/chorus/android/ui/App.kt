@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.chorus.android.DEVICE
 import kotlinx.coroutines.delay
 import org.chorus.android.Entry
 import org.chorus.android.Heard
@@ -198,10 +199,10 @@ private fun Parts(cover: String?, heard: Heard, sheets: PlayerSheets, status: St
 private fun Word(status: Status, atGate: Boolean, gate: () -> Unit) {
   val colours = LocalColours.current
   val text = when {
-    status.copying == Copying.REFUSED -> "The server no longer knows this phone. Sign out and in again under Settings."
-    status.reached == Reached.CHOSEN -> "Offline mode. Songs on this phone play; changes are sent later. Tap to go online."
-    status.reached == Reached.NO_NETWORK -> "No network. Songs on this phone play; changes are sent later."
-    status.reached == Reached.NO_ANSWER -> "Your server doesn’t answer. Songs on this phone play; changes are sent later."
+    status.copying == Copying.REFUSED -> "The server no longer knows this $DEVICE. Sign out and in again under Settings."
+    status.reached == Reached.CHOSEN -> "Offline mode. Songs on this $DEVICE play; changes are sent later. Tap to go online."
+    status.reached == Reached.NO_NETWORK -> "No network. Songs on this $DEVICE play; changes are sent later."
+    status.reached == Reached.NO_ANSWER -> "Your server doesn’t answer. Songs on this $DEVICE play; changes are sent later."
     // The page it leads to says it itself.
     status.reached == Reached.LOGIN_PAGE && atGate -> null
     status.reached == Reached.LOGIN_PAGE -> "A login page is in the way. Tap to sign in."

@@ -40,6 +40,7 @@ import io.github.alneb.authelia.AutheliaTrouble
 import io.github.alneb.authelia.Next
 import io.github.alneb.authelia.SecurityKeys
 import io.github.alneb.authelia.Ways
+import org.chorus.android.DEVICE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -49,7 +50,7 @@ internal fun AutheliaTrouble.said(host: String, refused: String): String = when 
   is AutheliaTrouble.TooMany -> "Too many tries. Wait ${seconds?.let { "${(it + 59) / 60} min" } ?: "a little"}."
   is AutheliaTrouble.Unreachable -> "$host doesn’t answer."
   is AutheliaTrouble.NeedsPage -> "Your password must be changed first, on the web page."
-  is AutheliaTrouble.NoKeys -> "No app on this phone could ask for your key. Try the web page."
+  is AutheliaTrouble.NoKeys -> "No app on this $DEVICE could ask for your key. Try the web page."
   is AutheliaTrouble.Unexpected -> "This app doesn’t understand $host. Try the web page."
 }
 

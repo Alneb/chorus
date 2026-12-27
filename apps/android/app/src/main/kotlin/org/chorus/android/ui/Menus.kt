@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.chorus.android.DEVICE
 import kotlinx.coroutines.launch
 import org.chorus.android.Model
 import uniffi.chorus.Own
@@ -178,9 +179,9 @@ fun keepChoice(song: Song, model: Model): Choice {
   val with = song.keptWith
   return when {
     song.missed && (song.pinned || with != null) -> Choice(Glyph.KEEP, "Try the download again", group = Group.MAIN) { model.retryDownloads() }
-    song.pinned -> Choice(Glyph.KEEP, if (song.here) "Remove from this phone" else "Downloading to this phone: stop", fill = true, group = Group.MAIN) { model.keep(place, false, song.title) }
-    with != null -> Choice(Glyph.KEPT, if (song.here) "On this phone with “$with”" else "Comes to this phone with “$with”", on = false, group = Group.MAIN) {}
-    else -> Choice(Glyph.KEEP, "Download to this phone", group = Group.MAIN) { model.keep(place, true, song.title, here = song.here) }
+    song.pinned -> Choice(Glyph.KEEP, if (song.here) "Remove from this $DEVICE" else "Downloading to this $DEVICE: stop", fill = true, group = Group.MAIN) { model.keep(place, false, song.title) }
+    with != null -> Choice(Glyph.KEPT, if (song.here) "On this $DEVICE with “$with”" else "Comes to this $DEVICE with “$with”", on = false, group = Group.MAIN) {}
+    else -> Choice(Glyph.KEEP, "Download to this $DEVICE", group = Group.MAIN) { model.keep(place, true, song.title, here = song.here) }
   }
 }
 

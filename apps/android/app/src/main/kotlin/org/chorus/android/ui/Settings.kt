@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.chorus.android.DEVICE
 import org.chorus.android.BuildConfig
 import org.chorus.android.Model
 import org.chorus.android.PlaybackService
@@ -46,10 +47,10 @@ fun SettingsScreen() {
   // Never for a guest.
   val corrects by model.corrects.collectAsStateWithLifecycle()
   SettingsPage("Settings") {
-    Subject("This phone") {
+    Subject("This $DEVICE") {
       newer?.version?.let { v -> Goes("Update chorus", getting?.let { "Getting $v… $it %" } ?: "$v is out. This is ${BuildConfig.VERSION_NAME}.") { model.update() } }
       Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
-      Goes("Local files", "Play the music in a folder of this phone") { nav.go(Screen.Aside(Side.OWN_MUSIC)) }
+      Goes("Local files", "Play the music in a folder of this $DEVICE") { nav.go(Screen.Aside(Side.OWN_MUSIC)) }
       if (account != null) Toggle("Offline mode", "Uses no network. Downloaded and cached songs play", status.reached == Reached.CHOSEN) { model.offlineMode(it) }
       Goes("Sound", "Loudness, equalizer, speed") { nav.go(Screen.Aside(Side.SOUND)) }
     }
@@ -82,7 +83,7 @@ fun SettingsScreen() {
         Goes("Your devices", "This one is ${account.device}. Opens in the browser.") { model.webPage(pages, "settings/apps") }
         Goes("Server access", "Login page and custom headers") { nav.go(Screen.Aside(Side.GATE)) }
         Does("Sign out") {
-          menus.ask(Question.Sure("Sign out?", "The server forgets this phone. ${if (downloadsFolder() == null) "Music you downloaded stays in the app" else "Music you downloaded stays in the phone’s music folder"}, and is here again when you sign in as ${account.user}.", "Sign out") { model.signOut() })
+          menus.ask(Question.Sure("Sign out?", "The server forgets this $DEVICE. ${if (downloadsFolder() == null) "Music you downloaded stays in the app" else "Music you downloaded stays in the phone’s music folder"}, and is here again when you sign in as ${account.user}.", "Sign out") { model.signOut() })
         }
       }
     }
@@ -158,7 +159,7 @@ fun SoundScreen() = SettingsPage("Sound") {
   var now by remember { mutableStateOf(model.core.sound()) }
   fun choose(to: SoundChoice) = model.slowly { now = model.core.changeSound(to) }
   now?.let { s ->
-    Subject("What plays on this phone") {
+    Subject("What plays on this $DEVICE") {
       Choose("Loudness", s.levels, s.level.toInt()) { choose(SoundChoice.Level(it.toUInt())) }
       Choose("Equalizer", s.equalisers, s.equaliser.toInt()) { choose(SoundChoice.Equaliser(it.toUInt())) }
       Choose("Songs run into each other", s.crossfades, s.crossfade.toInt()) { choose(SoundChoice.Crossfade(it.toUInt())) }
@@ -181,7 +182,7 @@ fun MoreSettingsScreen() = SettingsPage("More settings") {
       s.magazines.forEachIndexed { i, m -> Toggle(m.name, m.about, m.on) { set(Setting.Magazine(i.toUInt(), it)) } }
     }
     Subject("Streaming quality") {
-      Choose("On this phone only", listOf("Like your other devices") + s.qualities, s.here?.let { it.toInt() + 1 } ?: 0) { set(Setting.Here(if (it == 0) null else (it - 1).toUInt())) }
+      Choose("On this $DEVICE only", listOf("Like your other devices") + s.qualities, s.here?.let { it.toInt() + 1 } ?: 0) { set(Setting.Here(if (it == 0) null else (it - 1).toUInt())) }
     }
     if (model.core.adds()) Files()
   }

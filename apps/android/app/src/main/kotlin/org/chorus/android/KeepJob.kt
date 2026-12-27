@@ -78,7 +78,7 @@ class KeepJob : JobService() {
   private fun show(params: JobParameters, status: Status) {
     val (left, wanted) = status.left.toInt() to status.wanted.toInt()
     val how = status.waits() ?: if (wanted == 0) null else "${wanted - left} of $wanted songs"
-    showWork(params, NOTIFICATION, "Keeping music on this phone", how, wanted - left, wanted)
+    showWork(params, NOTIFICATION, "Keeping music on this $DEVICE", how, wanted - left, wanted)
   }
 
   companion object {
@@ -112,7 +112,7 @@ class KeepJob : JobService() {
 
 /** What downloads wait for; `null`: nothing. */
 fun Status.waits(): String? = when (reached) {
-  Reached.HERE -> if (full) "Waiting for room on this phone" else null
+  Reached.HERE -> if (full) "Waiting for room on this $DEVICE" else null
   Reached.CHOSEN -> "Waiting: offline mode is on"
   Reached.NO_NETWORK -> "Waiting for a network"
   Reached.NO_ANSWER -> "Waiting for your server"

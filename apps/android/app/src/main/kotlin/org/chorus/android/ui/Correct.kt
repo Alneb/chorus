@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import java.io.IOException
+import org.chorus.android.DEVICE
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.chorus.android.Model
@@ -133,7 +134,7 @@ private fun OwnPicture(place: Place, c: Correcting, own: Boolean, again: () -> U
     if (picked != null) model.slowly("Sending the picture…") {
       val bytes = bytesOf(context, picked)
       if (bytes == null) {
-        model.said.value = "This phone can’t read that picture."
+        model.said.value = "This $DEVICE can’t read that picture."
         return@slowly
       }
       model.core.choosePicture(place, bytes)

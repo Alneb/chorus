@@ -48,6 +48,7 @@ import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.random.Random
+import org.chorus.android.DEVICE
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -174,7 +175,7 @@ private fun Page(home: Home, albums: List<Album>, alerts: List<Alert>, read: Boo
         Alerts(alerts)
       }
       if (away) item("here") {
-        Section("On this phone")
+        Section("On this $DEVICE")
         if (here.isEmpty()) Text("No album yet. Open one while you are connected and tap its arrow.", Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft)
         else Covers(here, tile)
       }
