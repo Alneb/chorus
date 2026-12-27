@@ -448,13 +448,14 @@ void test("the files to write tags into are picked by folder, artist or all of t
 void test("everything is shuffled of the part of the library that is listed", () =>
   flow("shuffle a part", DESK, async (page) => {
     await page.goto("/songs");
-    await page.getByRole("radio", { name: "On the server" }).check({ force: true });
+    // By its label, as people do: a click on the hidden button itself misses while the page still moves.
+    await page.locator("label", { hasText: "On the server" }).click();
     await page.goto("/");
     const files = page.waitForResponse((r) => r.url().includes("/api/library/track-ids"));
     await page.getByRole("button", { name: "Shuffle what is on the server" }).click();
     assert.ok((await files).ok());
     await page.goto("/songs");
-    await page.getByRole("radio", { name: "All", exact: true }).check({ force: true });
+    await page.locator("label", { hasText: /^All$/ }).click();
     await page.goto("/");
     await page.getByRole("button", { name: "Shuffle everything" }).waitFor();
   }));
