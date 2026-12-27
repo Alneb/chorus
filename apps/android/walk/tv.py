@@ -137,7 +137,9 @@ def sign_in(r: Remote, url: str) -> None:
     p.type("User name", "owner")
     p.type("Password", "demo-password", last=True)
     look(p, "tv-sign-in")
-    p.tap("Sign in", last=True)
+    # After a finger, Android frames nothing until a button is pressed; a television has no fingers.
+    r.press(DOWN)
+    r.open("Sign in")
     p.see("Welcome to chorus", 40)
     p.see("Start listening")
     if "Start listening" not in (said := r.framed()):
