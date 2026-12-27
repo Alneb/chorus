@@ -397,8 +397,7 @@ async fn serve(
     discover.know_names(Arc::new(metadata.clone()));
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_groups)?;
     let sign_in_again = idp::follow_groups(store, &deployment, idp_device.as_ref()).await?;
-    let (uploads, bandcamp) = chorus_server::bandcamp::taking_in(store, &scans, sealer(&key_file)?, db)?;
-    discover.play_full(chorus_server::bandcamp::in_full(store, &bandcamp, db)?);
+    let (uploads, bandcamp) = chorus_server::bandcamp::taking_in(store, &discover, &scans, sealer(&key_file)?, db)?;
     let api = Arc::new(ApiState {
         ahead: chorus_api::ahead::Ahead::default(),
         bandcamp,

@@ -29,7 +29,7 @@ fn bandcamp(s: &Seen) -> Reply {
                 r#"{{"fan_data":{{"fan_id":77,"is_own_page":true}},
                     "collection_data":{{"redownload_urls":{{"p1":"{base}/download?id=1&sig=a"}},"last_token":"9:a"}},
                     "wishlist_data":{{"sequence":["a5","a4"],"last_token":"5:a"}},
-                    "item_cache":{{"wishlist":{{"a4":{{"band_name":"D","item_title":"Four","item_url":"https://d.example/album/four"}},
+                    "item_cache":{{"wishlist":{{"a4":{{"band_name":"D","item_title":"Four","item_url":"https://d.example/merch/four"}},
                     "a5":{{"band_name":"C","item_title":"Five","item_url":"https://c.bandcamp.com/album/five?from=w","item_art_url":"https://f4.bcbits.com/img/a5_9.jpg"}}}},"collection":{{"77-1":{{"sale_item_type":"p","sale_item_id":1,"band_name":"A Band","item_title":"Ødes","item_url":"https://aband.bandcamp.com/album/odes?from=x"}}}}}},
                     "hidden_data":{{"redownload_urls":{{"p9":"{base}/download?id=9"}}}}}}"#
             ),
