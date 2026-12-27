@@ -97,9 +97,9 @@ fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
   }
 }
 
-/** What plays, where it is, and the buttons that steer it. */
+/** What plays, where it is, and the buttons that steer it: `modifier` is theirs. */
 @Composable
-private fun Says(heard: Heard, song: Song, leave: (Place) -> Unit, buttons: Modifier = Modifier) {
+private fun Says(heard: Heard, song: Song, leave: (Place) -> Unit, modifier: Modifier = Modifier) {
   val model = LocalModel.current
   val p = heard.player
   Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -113,7 +113,7 @@ private fun Says(heard: Heard, song: Song, leave: (Place) -> Unit, buttons: Modi
   }
   Spacer(Modifier.height(6.dp))
   PositionBar(heard, song)
-  Box(buttons) { Steering(p, model.core) }
+  Box(modifier) { Steering(p, model.core) }
 }
 
 /** The way out, what the queue came from, and the song's menu. */
