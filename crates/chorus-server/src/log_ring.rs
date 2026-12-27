@@ -74,7 +74,9 @@ const LOOKED: Duration = Duration::from_secs(120);
 pub fn log_panics() {
     std::panic::set_hook(Box::new(|info| {
         let at = info.location().map(ToString::to_string).unwrap_or_default();
-        tracing::error!(at, "crashed: {}", info.payload_as_str().unwrap_or("no reason given"));
+        let said = info.payload();
+        let why = said.downcast_ref::<&str>().copied().or_else(|| said.downcast_ref::<String>().map(String::as_str));
+        tracing::error!(at, "crashed: {}", why.unwrap_or("no reason given"));
     }));
 }
 
