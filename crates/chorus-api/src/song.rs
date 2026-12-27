@@ -39,6 +39,17 @@ pub(crate) async fn tracks_for(
     Ok(rows.into_iter().map(|(r, t)| (r, track_dto(state, urls, &t))).collect())
 }
 
+/// The same for songs this person loves or lists: one that only another library has a file of plays too. Not for a song
+/// chorus matched to a text by itself, as a listen's: that would tell of the other library's album.
+pub(crate) async fn kept_tracks_for(
+    state: &ApiState,
+    urls: &Urls,
+    recordings: &[Id<Recording>],
+) -> Result<HashMap<Id<Recording>, TrackDto>, ApiError> {
+    let rows = state.svc().playlists().kept_tracks(recordings).await.map_err(service_err)?;
+    Ok(rows.into_iter().map(|(r, t)| (r, track_dto(state, urls, &t))).collect())
+}
+
 impl<'a> Songs<'a> {
     /// Read the tracks of every recording these rows name, in two requests.
     pub(crate) async fn of(
@@ -50,6 +61,30 @@ impl<'a> Songs<'a> {
         named.sort_unstable();
         named.dedup();
         let tracks = tracks_for(state, urls, &named).await?;
+        Self::with(state, named, tracks).await
+    }
+
+    /// [`Self::of`] for rows of `kept` songs ([`kept_tracks_for`]), with the `guessed` ones beside them.
+    pub(crate) async fn of_kept(
+        state: &'a ApiState,
+        urls: &Urls,
+        kept: &[Id<Recording>],
+        guessed: impl IntoIterator<Item = Id<Recording>>,
+    ) -> Result<Self, ApiError> {
+        let mut named: Vec<Id<Recording>> = guessed.into_iter().collect();
+        let mut tracks = tracks_for(state, urls, &named).await?;
+        tracks.extend(kept_tracks_for(state, urls, kept).await?);
+        named.extend(kept);
+        named.sort_unstable();
+        named.dedup();
+        Self::with(state, named, tracks).await
+    }
+
+    async fn with(
+        state: &'a ApiState,
+        named: Vec<Id<Recording>>,
+        tracks: HashMap<Id<Recording>, TrackDto>,
+    ) -> Result<Self, ApiError> {
         let silent: Vec<_> = named.iter().copied().filter(|r| !tracks.contains_key(r)).collect();
         let uids = uid_map(state, &silent).await?;
         Ok(Self { state, tracks, uids, now: UnixMs(crate::now_ms()) })

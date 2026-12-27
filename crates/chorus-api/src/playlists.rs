@@ -41,8 +41,7 @@ use crate::library::track_dto;
 use crate::listenbrainz::on_dto;
 use crate::media::{SignedKind, Urls};
 use crate::service_call::service_err;
-use crate::song::Songs;
-use crate::song::tracks_for;
+use crate::song::{Songs, kept_tracks_for, tracks_for};
 use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
 
 fn me(principal: &Principal) -> UserId {
@@ -123,14 +122,14 @@ async fn members(state: &ApiState, user: UserId, id: Id<Playlist>) -> Result<Vec
 async fn entry_dtos(state: &ApiState, urls: &Urls, rows: Vec<EntryRow>) -> Result<Vec<EntryDto>, ApiError> {
     let recordings: Vec<_> = rows.iter().filter_map(|e| e.matched.recording()).collect();
     let rec_uids = uid_map(state, &recordings).await?;
-    let tracks = tracks_for(state, urls, &recordings).await?;
-    // A song only another library has a file of is, to whoever is reading, one not matched yet.
+    let tracks = kept_tracks_for(state, urls, &recordings).await?;
+    // A song no file or stream plays is, to whoever has a library of their own, one not matched yet.
     let apart = state.svc().keeps_apart();
     let matched = |e: &EntryRow| e.matched.recording().filter(|r| !apart || tracks.contains_key(r));
     let open: Vec<_> = rows.iter().filter(|e| matched(e).is_none()).map(|e| e.id).collect();
     let lookups = state.svc().playlists().entry_lookups(&open).await.map_err(service_err)?;
     let guesses = state.svc().playlists().entry_guesses(&open).await.map_err(service_err)?;
-    let songs = Songs::of(state, urls, recordings.iter().copied().chain(guesses.values().map(|g| g.recording))).await?;
+    let songs = Songs::of_kept(state, urls, &recordings, guesses.values().map(|g| g.recording)).await?;
     let mut names: HashMap<UserId, String> = HashMap::new();
     for u in rows.iter().filter_map(|e| e.added_by).collect::<HashSet<_>>() {
         if let Some(user) = state.svc().accounts().user_by_id(u).await.map_err(service_err)? {

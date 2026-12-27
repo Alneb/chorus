@@ -1,11 +1,14 @@
 //! The file of another library that plays in the place of a stream (design/GUESTS.md, design/LIBRARIES.md), and who is a
 //! guest.
 
-use chorus_domain::entity::{Copy, Track};
+use std::collections::HashMap;
+
+use chorus_domain::entity::{Copy, Recording, Track};
 use chorus_domain::id::Id;
 use chorus_domain::identity::SAME_LENGTH_MS;
+use chorus_domain::stream::ProviderId;
 
-use crate::browse::{PlaySource, PlayableFile};
+use crate::browse::{PlaySource, PlayableFile, RowSource, TrackRow};
 use crate::{Result, Store};
 
 /// A longer song comes from its provider: a file is made ready whole before it plays, and they would wait.
@@ -47,6 +50,19 @@ impl Store {
         .await
     }
 
+    /// [`Self::playable_tracks`] of songs that somebody loves, lists or downloads: one that only another library's file plays
+    /// for them ([`Self::only_others_file`]) is there too, as the stream it is to them.
+    pub async fn kept_tracks(&self, songs: &[Id<Recording>]) -> Result<HashMap<Id<Recording>, TrackRow>> {
+        let mut tracks = self.playable_tracks(songs).await?;
+        let silent: Vec<_> = songs.iter().copied().filter(|s| !tracks.contains_key(s)).collect();
+        if silent.is_empty() || crate::current_library().is_none() {
+            return Ok(tracks);
+        }
+        let there = crate::own_library::over_all(self.playable_tracks(&silent)).await?;
+        tracks.extend(there.into_iter().map(|(song, track)| (song, as_a_stream(track))));
+        Ok(tracks)
+    }
+
     /// The file of another library that plays `track` for somebody who keeps the song while nothing else plays it for them:
     /// no stream of it is known yet, or none was found [G-041].
     pub async fn only_others_file(&self, track: Id<Track>) -> Result<Option<PlayableFile>> {
@@ -81,6 +97,19 @@ impl Store {
             Some(PlaySource::File(file)) => Some(file),
             Some(PlaySource::Stream(_)) | None => None,
         })
+    }
+}
+
+/// `track` with nothing that tells of a file: as a song at the service most streams come from, before it was ever played.
+fn as_a_stream(track: TrackRow) -> TrackRow {
+    let from = ProviderId::YtMusic;
+    TrackRow {
+        codec: from.usual_codec(),
+        codec_known: false,
+        bitrate_kbps: None,
+        loudness: None,
+        source: RowSource::Stream(from),
+        ..track
     }
 }
 

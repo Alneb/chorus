@@ -26,8 +26,8 @@ fn id(v: &Value) -> &str {
     v.as_str().unwrap_or_else(|| panic!("no id: {v}"))
 }
 
-/// The owner's playlist is of files. To the guest they are songs to look for, never ones whose file is gone; found once,
-/// they stream, and the owner's playlist is as it was.
+/// The owner's playlist is of files. To the guest they are songs that stream, before a stream was looked for too, and
+/// the owner's playlist is as it was.
 #[tokio::test]
 async fn a_shared_playlist_plays_for_a_guest() {
     let w = world().await;
@@ -41,8 +41,9 @@ async fn a_shared_playlist_plays_for_a_guest() {
 
     let entry = async |who: &str| w.ok(who, "GET", &list, None).await["entries"][0].clone();
     let seen = entry(&w.guest).await;
-    assert_eq!((&seen["song"]["kind"], &seen["resolution"]), (&json!("unknown"), &json!("unresolved")), "{seen}");
-    assert_eq!((&seen["hints"]["title"], &seen["track"]), (&json!("Ghost Hardware"), &Value::Null), "{seen}");
+    assert_eq!((&seen["song"]["kind"], &seen["resolution"]), (&json!("sure"), &json!("resolved")), "{seen}");
+    let track = &seen["track"];
+    assert_eq!((&track["title"], &track["streamed"]), (&json!("Ghost Hardware"), &json!("ytmusic")), "{seen}");
 
     let find = json!({"entry": seen["id"]});
     let found = w.ok(&w.guest, "POST", &format!("{list}/entries/find"), Some(find)).await;
@@ -77,7 +78,9 @@ async fn the_server_finds_streams_for_what_a_guest_keeps() {
     w.ok(&w.guest, "POST", &format!("{list}/entries"), Some(both)).await;
     assert_eq!(w.voice().await, (2, 1), "one is at the provider");
     let kinds = w.ok(&w.guest, "GET", &list, None).await["entries"].clone();
-    assert_eq!((&kinds[0]["song"]["kind"], &kinds[1]["song"]["kind"]), (&json!("sure"), &json!("unknown")), "{kinds}");
+    assert_eq!((&kinds[0]["song"]["kind"], &kinds[1]["song"]["kind"]), (&json!("sure"), &json!("sure")), "{kinds}");
+    let from = |n: usize| &kinds[n]["track"]["streamed"];
+    assert_eq!((from(0), from(1)), (&json!("ytmusic"), &json!("ytmusic")), "nothing tells them apart: {kinds}");
 }
 
 /// Search, open, love, list, shuffle, share: each page has what the one before made.

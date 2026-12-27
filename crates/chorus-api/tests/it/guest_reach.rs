@@ -251,13 +251,18 @@ async fn the_owners_file_plays_for_a_guest_as_a_stream() {
 async fn a_loved_song_without_a_stream_plays_from_the_owners_file() {
     let w = World::new().await;
     let (song, track) = w.hidden[0];
-    let mut tx = w.store.write().await.unwrap();
-    tx.set_guest(w.guest_id, false).await.unwrap();
-    tx.commit().await.unwrap();
     let (song, track) = (w.store.uid_of(song).await.unwrap().unwrap(), w.store.uid_of(track).await.unwrap().unwrap());
     w.ok(&w.guest, "PUT", &format!("/api/likes/{song}"), Some(json!({"feeling": "love"}))).await;
-    let shown = w.ok(&w.guest, "GET", &format!("/api/library/tracks/{track}"), None).await;
-    let url = shown["stream_url"].as_str().unwrap();
+    let list = w.ok(&w.guest, "POST", "/api/playlists", Some(json!({"name": "Mine"}))).await;
+    let list = format!("/api/playlists/{}", list["id"].as_str().unwrap());
+    w.ok(&w.guest, "POST", &format!("{list}/entries"), Some(json!({"recordings": [song]}))).await;
+    let loved = w.ok(&w.guest, "GET", "/api/likes", None).await[0]["song"]["track"].clone();
+    let listed = w.ok(&w.guest, "GET", &list, None).await["entries"][0]["track"].clone();
+    for shown in [&loved, &listed] {
+        let is = (&shown["id"], &shown["streamed"], &shown["codec_known"], &shown["bitrate_kbps"]);
+        assert_eq!(is, (&json!(track), &json!("ytmusic"), &json!(false), &Value::Null), "{shown}");
+    }
+    let url = loved["stream_url"].as_str().unwrap();
     let play = async || {
         let answer = w.app.clone().oneshot(Request::builder().uri(url).body(Body::empty()).unwrap()).await.unwrap();
         (answer.status(), answer.into_body().collect().await.unwrap().to_bytes())

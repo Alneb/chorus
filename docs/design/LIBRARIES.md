@@ -19,7 +19,8 @@ library holds only what they love, save and list.
 - A member sees the files of their library, and the songs they love, save, queue or put into playlists.
 - A song that only another library has plays for them as a stream: the file, converted, until a stream of a service is found
   ([DISCOVERY](DISCOVERY.md#playlist-songs-not-in-the-library)), and by the rules of
-  [Guests](GUESTS.md#the-librarys-files) from then on. The app never says that somebody has it.
+  [Guests](GUESTS.md#the-librarys-files) from then on. The app never says that somebody has it: until then the song is
+  shown as one of YouTube Music (`Store::kept_tracks`).
 - **An administrator sees every folder**, its size and who uses it, and can read the files on the disk.
 - Sharing a playlist shows all its songs to whom it is shared with.
 
@@ -70,7 +71,8 @@ Asking for a song that another library has as a file copies that file instead of
 share space between files, such as btrfs or XFS, the two take the space of one. They are still two files: moving, tagging or
 deleting one leaves the other as it was, and new tags give that file space of its own.
 
-- A file that names its buyer is never copied. The song is downloaded instead.
+- A file that names its buyer is never copied. The song is downloaded instead, from a service that is looked for when no
+  stream of it is known.
 - An upload that another library has to the last byte shares its space too.
 - The download ends at once, which hints that somebody has the file.
 
@@ -99,6 +101,7 @@ into the library of who copies it.
 ## Limitations
 
 - Songs are moved out of the library of the administrator who asks, not out of a third one [G-041].
+- In an OpenSubsonic or Jellyfin app, a playlist lacks the songs that only another library has until a stream of them is found.
 - Who loved a moved song and has chorus keep every loved song gets it downloaded again.
 - A space limit counts files as last scanned, so uploads of the last minute can go past it.
 - Files that share their space on the disk each count in full.

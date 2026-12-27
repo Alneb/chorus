@@ -468,7 +468,7 @@ impl Fetcher {
         let track = self.store.playable_tracks(&[song]).await.map_err(later)?.remove(&song);
         let theirs = shared::elsewhere(&self.store, song, track.as_ref().and_then(|t| t.duration_ms)).await?;
         let track = match track {
-            None if theirs.is_some() => self.store.track_anywhere(song).await.map_err(later)?,
+            None => self.store.track_anywhere(song).await.map_err(later)?,
             here => here,
         };
         let track = self.numbered(track.ok_or(Trouble::Final("nothing plays this song any more"))?).await;
@@ -480,7 +480,11 @@ impl Fetcher {
         let first = match source.map_err(later)? {
             Some(PlaySource::Stream(s)) => s.stream,
             Some(PlaySource::File(_)) => return Err(Trouble::Final("it is here already")),
-            None => return Err(Trouble::Final("nothing plays this song any more")),
+            // Only another library has it, in a file that isn't copied: it says who bought it, or can't be read.
+            None => {
+                let found = self.found_elsewhere(&track, &[]).await;
+                found.ok_or(Trouble::Final("no service was found that has this song"))?
+            }
         };
         self.get_somewhere(first, song, &track, &folder, settings, next.format.unwrap_or(settings.download_format))
             .await
