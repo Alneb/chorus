@@ -348,7 +348,7 @@ internal fun Field(
   var shown by remember { mutableStateOf(false) }
   OutlinedTextField(
     value, change,
-    modifier.fillMaxWidth(),
+    modifier.fillMaxWidth().leaves(),
     label = { Text(label, maxLines = 1) },
     placeholder = { Text(hint, color = LocalColours.current.soft) },
     trailingIcon = if (!peek) null else ({

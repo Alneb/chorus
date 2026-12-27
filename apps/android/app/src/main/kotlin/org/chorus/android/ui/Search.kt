@@ -262,7 +262,7 @@ fun Find(words: String, what: String, modifier: Modifier = Modifier, go: () -> U
   val focus = LocalFocusManager.current
   OutlinedTextField(
     words, type,
-    modifier.fillMaxWidth().padding(horizontal = GUTTER),
+    modifier.fillMaxWidth().padding(horizontal = GUTTER).leaves(),
     placeholder = { Text(what, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     leadingIcon = { Drawn(Glyph.SEARCH, null, size = 20.dp) },
     trailingIcon = if (words == "") null else ({ Press(Glyph.CLOSE, "Clear", { type("") }, size = 18.dp) }),

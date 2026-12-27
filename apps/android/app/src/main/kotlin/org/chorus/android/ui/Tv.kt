@@ -29,7 +29,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -39,16 +42,24 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -192,6 +203,28 @@ fun Modifier.begins(): Modifier {
   val here = remember { FocusRequester() }
   LaunchedEffect(Unit) { here.enter() }
   return focusRequester(here).focusGroup()
+}
+
+/** Of a field to write in: up and down leave it, and OK opens the keyboard. Android does this for some remotes only. */
+@Composable
+fun Modifier.leaves(): Modifier {
+  if (!LocalTv.current) return this
+  val focus = LocalFocusManager.current
+  val keyboard = LocalSoftwareKeyboardController.current
+  // Not on a button that stands in the field.
+  var writes by remember { mutableStateOf(false) }
+  return onFocusChanged { writes = it.isFocused }.onPreviewKeyEvent { press ->
+    when {
+      press.type != KeyEventType.KeyDown -> false
+      press.key == Key.DirectionUp -> focus.moveFocus(FocusDirection.Up)
+      press.key == Key.DirectionDown -> focus.moveFocus(FocusDirection.Down)
+      press.key == Key.DirectionCenter && writes -> {
+        keyboard?.show()
+        true
+      }
+      else -> false
+    }
+  }
 }
 
 /** Go into it, as soon as there is something to stand on: a page may still be read. */

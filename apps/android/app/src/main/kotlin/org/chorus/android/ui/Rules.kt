@@ -120,7 +120,7 @@ private fun RuleDialog(words: RuleWords, start: RuleRow, close: () -> Unit, done
         when (val fields = about.fields) {
           RuleFields.Text -> {
             Pick("", words.hows, row.how.toInt()) { row = row.copy(how = it.toUInt()) }
-            OutlinedTextField(row.text, { row = row.copy(text = it) }, label = { Text(about.name) }, singleLine = true)
+            OutlinedTextField(row.text, { row = row.copy(text = it) }, Modifier.leaves(), label = { Text(about.name) }, singleLine = true)
           }
           RuleFields.Range -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Number("From", row.from, "any", Modifier.weight(1f)) { row = row.copy(from = it) }
@@ -143,7 +143,7 @@ private fun YesNo(yes: String, no: String, row: RuleRow, change: (RuleRow) -> Un
 
 @Composable
 private fun Number(label: String, now: String, empty: String, modifier: Modifier = Modifier, change: (String) -> Unit) = OutlinedTextField(
-  now, change, modifier,
+  now, change, modifier.leaves(),
   label = { Text(label) },
   placeholder = { Text(empty) },
   singleLine = true,

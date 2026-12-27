@@ -110,7 +110,7 @@ private fun Name(question: Question.Name, close: () -> Unit) {
         if (question.says != "") Text(question.says)
         OutlinedTextField(
           text, { text = it },
-          Modifier.focusRequester(focus),
+          Modifier.focusRequester(focus).leaves(),
           label = { Text(question.label) },
           singleLine = !question.long,
           minLines = if (question.long) 4 else 1,

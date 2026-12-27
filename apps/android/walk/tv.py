@@ -18,7 +18,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from phone import Missing, Phone
-from walk import look, playing
+from walk import look, playing, told_what_chorus_is
 
 UP, DOWN, LEFT, RIGHT, OK, BACK, PAUSE, NEXT = 19, 20, 21, 22, 23, 4, 85, 87
 
@@ -150,6 +150,19 @@ def sign_in(r: Remote, url: str) -> None:
     p.see("Newly added", 40)
 
 
+def by_taps(p: Phone) -> bool:
+    """Get in all the same, so that the other pages are still seen."""
+    try:
+        if p.find("Password"):
+            p.tap("Sign in", last=True)
+            time.sleep(4)
+        told_what_chorus_is(p, "owner", "Newly added")
+        p.see("Newly added", 20)
+    except (Missing, TimeoutError, subprocess.SubprocessError):
+        return False
+    return True
+
+
 def start_page(r: Remote) -> None:
     r.framed()
     look(r.phone, "tv-home")
@@ -272,7 +285,7 @@ def main() -> int:
         if why:
             print(f"::error title=TV walk::{name}: {why[:300]}", flush=True)
             failed += 1
-            if name == "sign in":
+            if name == "sign in" and not by_taps(p):
                 break
     return 1 if failed else 0
 
