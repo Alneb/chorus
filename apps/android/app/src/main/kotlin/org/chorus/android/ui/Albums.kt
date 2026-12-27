@@ -104,13 +104,14 @@ fun AlbumTile(album: Album, size: Dp, modifier: Modifier = Modifier, under: Stri
   val nav = LocalNav.current
   val bought by LocalModel.current.bought.collectAsStateWithLifecycle()
   val place = Place.Album(album.id)
+  val edge = around()
   Picked(place) { mark, tap, hold -> Column(
     // As wide as its cover: in a row that scrolls, a long title would widen it.
-    modifier.width(size).faint(album.here).then(mark).clip(RoundedCornerShape(8.dp)).combinedClickable(onLongClick = hold, onClick = tap { nav.open(place) }),
+    modifier.width(size).faint(album.here).then(mark).clip(RoundedCornerShape(8.dp)).combinedClickable(onLongClick = hold, onClick = tap { nav.open(place) }).padding(edge),
     Arrangement.spacedBy(2.dp),
   ) {
     Box {
-      Cover(album.cover, album.title, size)
+      Cover(album.cover, album.title, size - edge * 2)
       if (album.id in bought) Text(
         "Bandcamp",
         Modifier.padding(8.dp).clip(RoundedCornerShape(50)).background(LocalColours.current.fill).padding(horizontal = 8.dp, vertical = 2.dp),

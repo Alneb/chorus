@@ -70,6 +70,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -137,6 +138,10 @@ private class FrameNode(private val from: InteractionSource, private val ink: Co
     drawRoundRect(ink, Offset(thick / 2, thick / 2), Size(size.width - thick, size.height - thick), round, Stroke(thick))
   }
 }
+
+/** Between a card and the frame a remote draws around it. */
+@Composable
+fun around(): Dp = if (LocalTv.current) 7.dp else 0.dp
 
 /** The look of a press on a button with round ends. */
 @Composable

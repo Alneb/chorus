@@ -50,12 +50,13 @@ import uniffi.chorus.To
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CardTile(card: Card, size: Dp, round: Boolean, modifier: Modifier = Modifier, gone: Boolean = false, far: Boolean = false, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
+  val edge = around()
   Column(
-    modifier.width(size).clip(RoundedCornerShape(8.dp)).combinedClickable(role = Role.Button, onLongClick = onHold, onClick = onClick),
+    modifier.width(size).clip(RoundedCornerShape(8.dp)).combinedClickable(role = Role.Button, onLongClick = onHold, onClick = onClick).padding(edge),
     Arrangement.spacedBy(2.dp),
     if (round) Alignment.CenterHorizontally else Alignment.Start,
   ) {
-    Cover(card.cover, card.title, size, Modifier.alpha(if (gone) 0.35f else 1f), round)
+    Cover(card.cover, card.title, size - edge * 2, Modifier.alpha(if (gone) 0.35f else 1f), round)
     Text(withLatin(card.title), Modifier.padding(top = 6.dp), style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
     val note = if (gone) "Won’t be suggested. Tap to undo" else card.note
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {

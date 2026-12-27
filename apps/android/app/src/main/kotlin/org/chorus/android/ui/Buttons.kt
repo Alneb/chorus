@@ -100,7 +100,7 @@ fun Quiet(says: String, modifier: Modifier = Modifier, on: Boolean = false, glyp
       .heightIn(min = 40.dp)
       .clip(RoundedCornerShape(20.dp))
       .background(if (on) colours.chosen else colours.hover)
-      .clickable(role = Role.Button, onClick = onClick)
+      .clickable(null, pillLook(), role = Role.Button, onClick = onClick)
       .semantics { if (on) selected = true }
       .padding(horizontal = 16.dp),
     Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),

@@ -143,8 +143,10 @@ private fun Shell() {
         if (LocalTv.current) Box(Modifier.fillMaxSize().ground(fading(coloursOf(heard.player.song?.cover, LocalTheme.current.ground()).panel))) {
           TvFrame(nav, sheet.player.open) {
             Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(LocalTheme.current.panel)) {
-              Word(status, atGate = (nav.here as? Screen.Aside)?.what == Side.GATE) { nav.go(Screen.Aside(Side.GATE)) }
-              Pages(nav)
+              CompositionLocalProvider(LocalTop provides fading(coloursOf(cover.value, LocalTheme.current).panel)) {
+                Word(status, atGate = (nav.here as? Screen.Aside)?.what == Side.GATE) { nav.go(Screen.Aside(Side.GATE)) }
+                Pages(nav)
+              }
             }
             PickedBar()
             MiniPlayer(heard, sheet)
