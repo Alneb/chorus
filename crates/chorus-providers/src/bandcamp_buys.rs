@@ -15,7 +15,7 @@
 //! **Prior art:** bandcamp-downloader and bandsnatch (both MIT) and bandcamp-collection-downloader (AGPL-3.0) read the same
 //! pages; the shapes are theirs to have found, the code here is new.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
@@ -88,6 +88,16 @@ pub struct Bought {
     pub shown_at: Option<BandcampItemUrl>,
 }
 
+/// Something on the wishlist.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wished {
+    /// Its page: an album's or a song's.
+    pub at: BandcampItemUrl,
+    pub artist: String,
+    pub title: String,
+    pub cover: Option<String>,
+}
+
 /// An album or song that can be downloaded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Offer {
@@ -154,7 +164,7 @@ impl BandcampBuys {
         }
         let told = |(key, page): (String, String)| {
             let item = named.remove(&key).unwrap_or_default();
-            let shown_at = item.url.and_then(|u| BandcampItemUrl::parse(u.split(['?', '#']).next()?).ok());
+            let shown_at = item.page();
             Bought {
                 key,
                 page,
@@ -164,6 +174,39 @@ impl BandcampBuys {
             }
         };
         Ok(found.into_iter().map(told).collect())
+    }
+
+    /// The account's wishlist, the last wish first. Without what has no page to open.
+    pub async fn wished(&self, session: &Session, fan: &Fan) -> Result<Vec<Wished>, ProviderError> {
+        let page = self.page(session, &format!("{}/{}", self.base, fan.name)).await?;
+        let mut first: FanPage = blob(&page, "pagedata")?;
+        if !first.fan.own {
+            return Err(signed_out());
+        }
+        let mut items: Vec<Item> =
+            first.wishes.sequence.iter().filter_map(|key| first.items.wishlist.remove(key)).collect();
+        let mut token = first.wishes.last_token;
+        for _ in 0..PAGES {
+            let Some(after) = token.filter(|t| !t.is_empty()) else { break };
+            let body = json!({ "fan_id": first.fan.id, "older_than_token": after, "count": 100 });
+            let url = format!("{}/api/fancollection/1/wishlist_items", self.base);
+            let text = self.text(self.pages.post(url).json(&body), session).await?;
+            let older: Older = serde_json::from_str(&text).map_err(|e| unreadable(NAME, &e))?;
+            let onward = older.more && !older.items.is_empty() && older.last_token.as_ref() != Some(&after);
+            items.extend(older.items);
+            token = older.last_token.filter(|_| onward);
+        }
+        let mut seen = HashSet::new();
+        let told = |item: Item| {
+            let at = item.page()?;
+            seen.insert(at.as_str().to_owned()).then(|| Wished {
+                at,
+                artist: item.artist.unwrap_or_default(),
+                title: item.title.unwrap_or_default(),
+                cover: item.cover,
+            })
+        };
+        Ok(items.into_iter().filter_map(told).collect())
     }
 
     /// What a purchase can be downloaded as. Empty: nothing yet (it isn't out), or it is no music.
@@ -331,14 +374,26 @@ struct FanPage {
     fan: FanData,
     #[serde(rename = "collection_data")]
     collection: Collection,
+    #[serde(rename = "wishlist_data", default)]
+    wishes: Wishes,
     #[serde(rename = "item_cache", default)]
     items: ItemCache,
+}
+
+#[derive(Default, Deserialize)]
+struct Wishes {
+    /// The keys of the first ones, in their order.
+    #[serde(default)]
+    sequence: Vec<String>,
+    last_token: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
 struct ItemCache {
     #[serde(default)]
     collection: BTreeMap<String, Item>,
+    #[serde(default)]
+    wishlist: BTreeMap<String, Item>,
 }
 
 /// What the list says of a purchase.
@@ -355,9 +410,16 @@ struct Item {
     title: Option<String>,
     #[serde(rename = "item_url")]
     url: Option<String>,
+    #[serde(rename = "item_art_url")]
+    cover: Option<String>,
 }
 
 impl Item {
+    /// Its page, where that is one of Bandcamp's own.
+    fn page(&self) -> Option<BandcampItemUrl> {
+        BandcampItemUrl::parse(self.url.as_deref()?.split(['?', '#']).next()?).ok()
+    }
+
     /// The key its sale has among the addresses.
     fn key(&self) -> Option<String> {
         let id = self.id.as_ref()?;

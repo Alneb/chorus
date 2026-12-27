@@ -28,7 +28,9 @@ fn bandcamp(s: &Seen) -> Reply {
             &format!(
                 r#"{{"fan_data":{{"fan_id":77,"is_own_page":true}},
                     "collection_data":{{"redownload_urls":{{"p1":"{base}/download?id=1&sig=a"}},"last_token":"9:a"}},
-                    "item_cache":{{"collection":{{"77-1":{{"sale_item_type":"p","sale_item_id":1,"band_name":"A Band","item_title":"Ødes","item_url":"https://aband.bandcamp.com/album/odes?from=x"}}}}}},
+                    "wishlist_data":{{"sequence":["a5","a4"],"last_token":"5:a"}},
+                    "item_cache":{{"wishlist":{{"a4":{{"band_name":"D","item_title":"Four","item_url":"https://d.example/album/four"}},
+                    "a5":{{"band_name":"C","item_title":"Five","item_url":"https://c.bandcamp.com/album/five?from=w","item_art_url":"https://f4.bcbits.com/img/a5_9.jpg"}}}},"collection":{{"77-1":{{"sale_item_type":"p","sale_item_id":1,"band_name":"A Band","item_title":"Ødes","item_url":"https://aband.bandcamp.com/album/odes?from=x"}}}}}},
                     "hidden_data":{{"redownload_urls":{{"p9":"{base}/download?id=9"}}}}}}"#
             ),
         ),
@@ -43,6 +45,12 @@ fn bandcamp(s: &Seen) -> Reply {
             ok(&format!(
                 r#"{{"items":[{{"sale_item_type":"p","sale_item_id":"2","band_name":"B","item_title":"Two","item_url":"https://b.example/merch/two"}}],"redownload_urls":{{"{sale}":"{base}/download?id={sale}"}},"last_token":"{token}","more_available":{more}}}"#
             ))
+        }
+        "/api/fancollection/1/wishlist_items" => {
+            assert_eq!(s.json()["older_than_token"], "5:a");
+            ok(r#"{"items":[{"band_name":"E","item_title":"Six","item_url":"https://e.bandcamp.com/track/six"},
+                {"band_name":"C","item_title":"Five","item_url":"https://c.bandcamp.com/album/five"}],
+                "last_token":"4:a","more_available":false}"#)
         }
         "/download" if s.param("id").as_deref() == Some("1") => page(
             "pagedata",
@@ -90,6 +98,18 @@ async fn what_was_bought_is_listed_and_fetched() {
     let asked: Vec<_> = m.seen().iter().rev().take(2).map(|s| format!("{}?{}", s.path, s.query)).collect();
     assert_eq!(asked, ["/file?made=1", "/statdownload/album?enc=flac&id=1&.vrs=1"]);
     assert!(b.fetch(&session, album, &into).await.is_err(), "nothing is written over");
+}
+
+#[tokio::test]
+async fn the_wishlist_is_read_to_its_end() {
+    let m = Mock::start(bandcamp).await;
+    let b = BandcampBuys::new(&m.base, Duration::ZERO).unwrap();
+    let session = Session::parse(IDENTITY).unwrap();
+    let wished = b.wished(&session, &b.who(&session).await.unwrap()).await.unwrap();
+    let told: Vec<_> = wished.iter().map(|w| (w.artist.as_str(), w.title.as_str(), w.at.as_str())).collect();
+    let five = ("C", "Five", "https://c.bandcamp.com/album/five");
+    assert_eq!(told, [five, ("E", "Six", "https://e.bandcamp.com/track/six")], "each once, with a page of Bandcamp's");
+    assert_eq!(wished[0].cover.as_deref(), Some("https://f4.bcbits.com/img/a5_9.jpg"));
 }
 
 #[tokio::test]
