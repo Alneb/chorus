@@ -33,7 +33,8 @@ use std::pin::Pin;
 
 use chorus_domain::id::Isrc;
 use chorus_domain::stream::{
-    AlbumRef, ArtistRef, ExtractorHealth, ProviderId, RemoteKind, RemoteRef, StreamRef, TrackKind, VideoId,
+    AlbumRef, ArtistRef, BandcampItemUrl, ExtractorHealth, ProviderId, RemoteKind, RemoteRef, StreamRef, TrackKind,
+    VideoId,
 };
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::{RecordingVersion, Title};
@@ -215,6 +216,17 @@ pub struct RemoteAlbum {
     pub tags: Vec<String>,
 }
 
+/// What an artist wrote on a page of theirs. Empty texts are left out.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PageWords {
+    pub about: Option<String>,
+    pub credits: Option<String>,
+    /// A song's.
+    pub lyrics: Option<String>,
+    /// The page of the album a song is on.
+    pub album: Option<BandcampItemUrl>,
+}
+
 /// A row that is no song.
 fn page_row(target: RemoteRef, title: &str, thumbnail: Option<String>) -> RemoteHit {
     RemoteHit {
@@ -388,6 +400,11 @@ pub trait StreamProvider: Send + Sync + Debug {
         Vec::new()
     }
     fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>>;
+    /// What the artist wrote on this page of Bandcamp.
+    fn page_words<'a>(&'a self, _page: &'a BandcampItemUrl) -> BoxFuture<'a, Result<PageWords, StreamError>> {
+        let id = self.id();
+        Box::pin(async move { Err(StreamError::Unsupported(id, "an artist's words")) })
+    }
     fn artist<'a>(&'a self, r: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>>;
     fn health(&self) -> BoxFuture<'_, ProviderHealth>;
 }

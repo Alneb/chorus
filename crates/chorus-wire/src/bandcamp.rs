@@ -74,7 +74,17 @@ pub struct PurchaseDto {
     pub next_try_at: Option<i64>,
 }
 
-/// Something on the caller's wishlist there.
+/// `GET /api/bandcamp/lists`. Both are empty when no account is connected.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct BandcampListsDto {
+    /// The caller's wishlist, the last wish first.
+    pub wishes: Vec<WishDto>,
+    /// What the artists and labels they follow there put out lately and isn't here, the last first.
+    pub news: Vec<WishDto>,
+}
+
+/// An album or song at Bandcamp.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct WishDto {
@@ -88,6 +98,16 @@ pub struct WishDto {
     pub cover_url: Option<String>,
     /// The album in the library.
     pub ours: Option<ReleaseUid>,
+}
+
+/// `GET /api/bandcamp/notes`: what the artist wrote on an album's page. Nothing where it has no page there.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct BandcampNotesDto {
+    pub about: Option<String>,
+    /// Who played what, and who made it, as they wrote it.
+    pub credits: Option<String>,
+    pub page: Option<String>,
 }
 
 /// How far a purchase is.

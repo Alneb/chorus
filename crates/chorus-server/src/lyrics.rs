@@ -6,6 +6,8 @@
 //! `--lrclib false` (`CHORUS_LRCLIB=false`) turns it off. What comes back goes into the database
 //! only; the library is never written.
 //!
+//! **Bandcamp**: a song that streams from there and LRCLIB has nothing of shows what the artist wrote on its page.
+//!
 //! **Genius** is asked last, for a song somebody looks at that has no words at all and that LRCLIB has none of; never
 //! for the library in the background. `--genius false` (`CHORUS_GENIUS=false`) turns it off; with an access token
 //! (`--genius-token-file`) its search is asked too.
@@ -22,8 +24,9 @@ use chorus_domain::secret::Secret;
 use chorus_providers::genius::{self, Genius};
 use chorus_providers::lrclib::{self, Found, Lrclib, Query};
 use chorus_services::background::Job;
+use chorus_services::discover::Discover;
 use chorus_services::lyrics_fetch::{
-    Fetched, LookupError, LookupNow, LyricsLookup, PER_PASS, SongFacts, lookup_in_turn, sweep,
+    Fetched, LookupError, LookupNow, LyricsLookup, PER_PASS, SongFacts, lookup_everywhere, sweep,
 };
 use chorus_store::Store;
 use tracing::info;
@@ -156,12 +159,19 @@ pub struct OnDemand {
     pub store: Store,
     pub lookup: Option<Arc<LrclibLookup>>,
     pub last: Option<GeniusLookup>,
+    /// Reads the words an artist wrote on their page at Bandcamp.
+    pub discover: Discover,
 }
 
 /// The API's lookup, with the sweep's own client.
 #[must_use]
-pub fn on_demand(store: &Store, lookup: Option<&Arc<LrclibLookup>>, last: Option<GeniusLookup>) -> Arc<OnDemand> {
-    Arc::new(OnDemand { store: store.clone(), lookup: lookup.cloned(), last })
+pub fn on_demand(
+    store: &Store,
+    lookup: Option<&Arc<LrclibLookup>>,
+    last: Option<GeniusLookup>,
+    discover: &Discover,
+) -> Arc<OnDemand> {
+    Arc::new(OnDemand { store: store.clone(), lookup: lookup.cloned(), last, discover: discover.clone() })
 }
 
 impl LyricsFetch for OnDemand {
@@ -170,7 +180,8 @@ impl LyricsFetch for OnDemand {
             if !wanted(&self.store).await {
                 return None;
             }
-            let asked = lookup_in_turn(&self.store, self.lookup.as_deref(), self.last.as_ref(), recording).await;
+            let (first, last) = (self.lookup.as_deref(), self.last.as_ref());
+            let asked = lookup_everywhere(&self.store, first, &self.discover, last, recording).await;
             asked.map_err(|e| e.to_string()).transpose()
         })
     }

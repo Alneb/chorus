@@ -10,6 +10,7 @@ For administrators, integrators and developers.
 | A file beside the song | `.lrc`, `.elrc`, `.txt`, `.srt`, `.ttml` | At every scan |
 | The song's tags | Plain or timed lyrics | At every scan |
 | LRCLIB | Timed or plain lyrics from the internet | For songs without timed lyrics (§8) |
+| Bandcamp | What the artist wrote on the song's page (`bandcamp`) | For a song that streams from there and LRCLIB has nothing of, when somebody looks at it (§8) |
 | Genius | Plain lyrics from the song's page | For songs that have no words from anywhere else, when somebody looks at them (§8) |
 | A person | Words they wrote themselves | §7 |
 
@@ -106,7 +107,7 @@ When fewer than half of the lines find theirs, or there is no such version, the 
 | Route | Scope | Does |
 |---|---|---|
 | `GET /api/library/recordings/{id}/lyrics` | `library` | All versions, best first |
-| `POST /api/library/recordings/{id}/lyrics/fetch` | `library` | Asks LRCLIB now, then Genius (§8) |
+| `POST /api/library/recordings/{id}/lyrics/fetch` | `library` | Asks LRCLIB now, then the song's page at Bandcamp, then Genius (§8) |
 | `PUT /api/library/recordings/{id}/lyrics` | `playlists` | The caller's timing and first choice: `{"version", "offset_ms", "first"}`. A minute at most either way |
 | `PUT /api/library/recordings/{id}/lyrics/own` | `playlists` | The caller's own words: `{"text"}`, plain or LRC, 100 kB at most. Without `text` they are taken back |
 

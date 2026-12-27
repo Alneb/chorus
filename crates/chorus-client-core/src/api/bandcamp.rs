@@ -1,6 +1,8 @@
 //! What the account's person bought on Bandcamp. Online only.
 
-use chorus_wire::bandcamp::{BandcampDto, ConnectBandcamp, FetchPurchases, SetBandcamp, WishDto};
+use chorus_wire::bandcamp::{
+    BandcampDto, BandcampListsDto, BandcampNotesDto, ConnectBandcamp, FetchPurchases, SetBandcamp,
+};
 use reqwest::Method;
 
 use super::{Api, Failure};
@@ -11,9 +13,14 @@ impl Api {
         self.get("api/bandcamp").await
     }
 
-    /// What the person wishes for there; nothing when no account is connected.
-    pub async fn bandcamp_wishlist(&self) -> Result<Vec<WishDto>, Failure> {
-        self.get("api/bandcamp/wishlist").await
+    /// What the person wishes for there, and what those they follow put out; nothing when no account is connected.
+    pub async fn bandcamp_lists(&self) -> Result<BandcampListsDto, Failure> {
+        self.get("api/bandcamp/lists").await
+    }
+
+    /// What the artist wrote about an album on its page there (`at` as in `full_album`).
+    pub async fn bandcamp_notes(&self, at: &str) -> Result<BandcampNotesDto, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/bandcamp/notes", &[("at", at.to_owned())], None).await
     }
 
     pub async fn connect_bandcamp(&self, cookie: String) -> Result<BandcampDto, Failure> {

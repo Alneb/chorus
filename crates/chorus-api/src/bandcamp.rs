@@ -2,12 +2,16 @@
 
 use std::sync::Arc;
 
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use chorus_domain::scope::LibraryScope;
+use chorus_domain::stream::AlbumRef;
 use chorus_services::bandcamp::{BandcampError, BandcampSale, SaleState};
+use chorus_services::discover::StreamError;
+use chorus_services::whole::AlbumAt;
 use chorus_wire::bandcamp::{
-    BandcampDto, ConnectBandcamp, FetchPurchases, PurchaseDto, PurchaseState, SetBandcamp, WishDto,
+    BandcampDto, BandcampListsDto, BandcampNotesDto, ConnectBandcamp, FetchPurchases, PurchaseDto, PurchaseState,
+    SetBandcamp, WishDto,
 };
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -15,11 +19,15 @@ use utoipa_axum::routes;
 use crate::extract::Json;
 use crate::media::Urls;
 use crate::service_call::service_err;
-use crate::whole::cover;
+use crate::whole::{PageAt, cover, page};
 use crate::{Adder, ApiError, ApiState, Authed, ErrorBody, Principal};
 
 pub fn routes() -> OpenApiRouter<Arc<ApiState>> {
-    OpenApiRouter::new().routes(routes!(get, connect, set, disconnect)).routes(routes!(fetch)).routes(routes!(wishlist))
+    OpenApiRouter::new()
+        .routes(routes!(get, connect, set, disconnect))
+        .routes(routes!(fetch))
+        .routes(routes!(lists))
+        .routes(routes!(notes))
 }
 
 pub(crate) fn bandcamp_err(e: BandcampError) -> ApiError {
@@ -81,17 +89,17 @@ pub async fn get(
     mine(&state, &auth.principal).await
 }
 
-/// What the caller wishes for at Bandcamp, the last wish first; nothing when no account is connected.
-#[utoipa::path(get, path = "/api/bandcamp/wishlist", tag = "library", operation_id = "bandcamp_wishlist",
+/// What the caller wishes for at Bandcamp, and the new releases of those they follow there.
+#[utoipa::path(get, path = "/api/bandcamp/lists", tag = "library", operation_id = "bandcamp_lists",
     security(("device_key" = ["library"]), ("session" = [])),
-    responses((status = 200, body = Vec<WishDto>), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+    responses((status = 200, body = BandcampListsDto), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "Bandcamp doesn't know that sign-in"),
         (status = 502, body = ErrorBody, description = "Bandcamp didn't answer")))]
-pub async fn wishlist(
+pub async fn lists(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
-) -> Result<Json<Vec<WishDto>>, ApiError> {
-    let wishes = state.bandcamp.wishlist(auth.principal.user().id).await.map_err(bandcamp_err)?;
+) -> Result<Json<BandcampListsDto>, ApiError> {
+    let lists = state.bandcamp.lists(auth.principal.user().id).await.map_err(bandcamp_err)?;
     let urls = Urls::for_principal(&auth.principal);
     let dto = |w: chorus_services::bandcamp::wishes::Wish| WishDto {
         cover_url: cover(&state, &urls, w.ours, w.picture.as_ref()),
@@ -101,7 +109,36 @@ pub async fn wishlist(
         title: w.title,
         ours: w.ours,
     };
-    Ok(Json(wishes.into_iter().map(dto).collect()))
+    Ok(Json(BandcampListsDto {
+        wishes: lists.wishes.into_iter().map(dto).collect(),
+        news: lists.news.into_iter().map(dto).collect(),
+    }))
+}
+
+/// What the artist wrote about an album on its page at Bandcamp, and whom they credit; nothing for an album without one.
+#[utoipa::path(get, path = "/api/bandcamp/notes", tag = "library", operation_id = "bandcamp_notes",
+    params(PageAt), security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = BandcampNotesDto), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 422, body = ErrorBody), (status = 502, body = ErrorBody, description = "Bandcamp didn't answer")))]
+pub async fn notes(
+    _auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<PageAt>,
+) -> Result<Json<BandcampNotesDto>, ApiError> {
+    let at = match page(&p.at)? {
+        AlbumAt::Ours(album) => state.store.bandcamp_page_of_album(album).await.map_err(|e| service_err(e.into()))?,
+        AlbumAt::Provider(AlbumRef::Bandcamp(url)) => Some(url),
+        AlbumAt::Provider(_) | AlbumAt::Record(_) => None,
+    };
+    let Some(mut at) = at else { return Ok(Json(BandcampNotesDto::default())) };
+    let away = |e: StreamError| ApiError::Upstream(e.to_string());
+    let mut words = state.discover.page_words(&at).await.map_err(away)?;
+    // A song's page leads to its album's.
+    if let Some(album) = words.album.take() {
+        words = state.discover.page_words(&album).await.map_err(away)?;
+        at = album;
+    }
+    Ok(Json(BandcampNotesDto { about: words.about, credits: words.credits, page: Some(at.as_str().to_owned()) }))
 }
 
 /// Connect the caller's account at Bandcamp, or connect it again. What they own there stands in their

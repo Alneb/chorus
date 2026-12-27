@@ -59,6 +59,8 @@ crate::wire_enum! {
         /// A lyrics tag inside the audio file.
         Embedded = "embedded",
         Lrclib = "lrclib",
+        /// The artist's own words on their page there.
+        Bandcamp = "bandcamp",
         Musixmatch = "musixmatch",
         Genius = "genius",
         Netease = "netease",
@@ -98,10 +100,11 @@ impl LyricsSource {
             Self::File => 1,
             Self::Embedded => 2,
             Self::Lrclib => 3,
-            Self::Musixmatch => 4,
-            Self::Genius => 5,
-            Self::Netease => 6,
-            Self::Qq => 7,
+            Self::Bandcamp => 4,
+            Self::Musixmatch => 5,
+            Self::Genius => 6,
+            Self::Netease => 7,
+            Self::Qq => 8,
         }
     }
 }

@@ -3,12 +3,14 @@
 //! search answers every row whose title and artists hold every word of the query (case-folded).
 
 use chorus_domain::skip::SkipSegment;
-use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, RemoteRef, StreamRef, TrackKind, VideoId};
+use chorus_domain::stream::{
+    AlbumRef, ArtistRef, BandcampItemUrl, ProviderId, RemoteRef, StreamRef, TrackKind, VideoId,
+};
 use chorus_domain::title::Title;
 
 use super::{
-    BoxFuture, Kinds, LookUpClient, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
-    SearchQuery, StreamError, StreamProvider, Transport, of_stream,
+    BoxFuture, Kinds, LookUpClient, PageWords, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit,
+    Resolved, SearchQuery, StreamError, StreamProvider, Transport, of_stream,
 };
 
 #[derive(Debug, Clone)]
@@ -27,6 +29,8 @@ pub struct Canned {
     pub clients: Vec<LookUpClient>,
     /// The tags of every song's page.
     pub tags: Vec<String>,
+    /// What the artist wrote on every page at Bandcamp.
+    pub words: PageWords,
 }
 
 /// The one file a [`Canned`] provider's streams play, and what to skip in it.
@@ -72,6 +76,7 @@ impl Canned {
             artist: None,
             clients: Vec::new(),
             tags: Vec::new(),
+            words: PageWords::default(),
         }
     }
 
@@ -151,6 +156,10 @@ impl StreamProvider for Canned {
 
     fn album<'a>(&'a self, at: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
         Box::pin(async move { self.album.clone().filter(|a| a.target == *at).ok_or(StreamError::NotFound) })
+    }
+
+    fn page_words<'a>(&'a self, _: &'a BandcampItemUrl) -> BoxFuture<'a, Result<PageWords, StreamError>> {
+        Box::pin(async { Ok(self.words.clone()) })
     }
 
     fn artist<'a>(&'a self, at: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {

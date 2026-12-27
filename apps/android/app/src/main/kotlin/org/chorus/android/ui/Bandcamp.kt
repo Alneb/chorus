@@ -96,15 +96,17 @@ fun BandcampScreen() {
   }
 }
 
-/** What was bought there and what is wished for, as the web's list of albums shows it under "Bandcamp". */
+/** What is new there, wished for and bought, as the web's list of albums shows it under "Bandcamp". */
 @Composable
 fun WishesScreen() {
   val model = LocalModel.current
   Column(Modifier.fillMaxSize()) {
     Top("Bandcamp")
-    Answered({ model.core.bandcampAlbums() }, "Reading your list at Bandcamp…", keep = "wishes") { all, _ ->
-      if (all.bought.isEmpty() && all.wished.isEmpty()) return@Answered Message("Nothing here yet", "What you buy at Bandcamp and what you put on your wishlist there appears here.", null) {}
+    Answered({ model.core.bandcampAlbums() }, "Reading your lists at Bandcamp…", keep = "wishes") { all, _ ->
+      if (all.bought.isEmpty() && all.wished.isEmpty() && all.news.isEmpty()) return@Answered Message("Nothing here yet", "What you buy at Bandcamp and what you put on your wishlist there appears here.", null) {}
       LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (all.news.isNotEmpty()) item("news") { Section("New from artists you follow") }
+        items(all.news) { Wish(it) }
         if (all.wished.isNotEmpty()) item("wished") { Section("Wishlist") }
         items(all.wished) { Wish(it) }
         if (all.bought.isNotEmpty()) item("bought") { Section("Bought") }

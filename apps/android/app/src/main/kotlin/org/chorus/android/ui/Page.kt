@@ -128,6 +128,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   val full = asked<WholeAlbum?>(page, null, "whole $id") { (place as? Place.Album)?.let { core.wholeAlbum(it.id) } }
   val whole = full?.songs.orEmpty()
   val about = asked<About?>(place, null, "about $id") { if (place is Place.Album) core.about(place) else null }
+  val notes = asked<About?>(place, null, "notes $id") { (place as? Place.Album)?.let { core.bandcampNotes(it.id) } }
   val editions = asked<List<Edition>>(place, emptyList(), "editions $id") { (place as? Place.Album)?.let { core.editions(it.id) }.orEmpty() }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
@@ -164,6 +165,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
         Text("There may be more songs on this album.", Modifier.padding(GUTTER, 10.dp), color = LocalColours.current.soft)
       }
       if (album && (about != null || page.labels.isNotEmpty())) item("about") { AboutIt(about, "${page.by} ${page.title}", page.labels) }
+      notes?.let { item("notes") { AboutIt(it, page.title, title = "From the artist") } }
     }
   }
 }

@@ -19,10 +19,13 @@ use chorus_domain::entity::Recording;
 use chorus_domain::id::Id;
 use chorus_domain::lyrics::{ASK_AGAIN_AFTER_MS, LookupOutcome, Lyrics, LyricsKind, LyricsSource, LyricsSync, Version};
 use chorus_domain::retry::RetryClass;
+use chorus_domain::stream::BandcampItemUrl;
 use chorus_domain::time::UnixMs;
+use chorus_providers::stream::{PageWords, StreamError};
 use chorus_store::Store;
 use tracing::{debug, info, warn};
 
+use crate::discover::Discover;
 use crate::error::Result;
 use crate::services::write;
 
@@ -62,6 +65,27 @@ pub trait LyricsLookup: Send + Sync {
     /// Which source its answers are stored as.
     fn source(&self) -> LyricsSource;
     fn get(&self, song: &SongFacts) -> impl Future<Output = std::result::Result<Fetched, LookupError>> + Send;
+}
+
+/// The artist's own words, on the page at Bandcamp a song streams from.
+#[derive(Debug)]
+pub struct FromPage<'a> {
+    pub discover: &'a Discover,
+    pub page: BandcampItemUrl,
+}
+
+impl LyricsLookup for FromPage<'_> {
+    fn source(&self) -> LyricsSource {
+        LyricsSource::Bandcamp
+    }
+
+    async fn get(&self, _: &SongFacts) -> std::result::Result<Fetched, LookupError> {
+        match self.discover.page_words(&self.page).await {
+            Ok(PageWords { lyrics: None, .. }) | Err(StreamError::NotFound) => Ok(Fetched::NotFound),
+            Ok(PageWords { lyrics, .. }) => Ok(Fetched::Lyrics { synced: None, plain: lyrics }),
+            Err(e) => Err(LookupError { class: RetryClass::Transient, message: e.to_string() }),
+        }
+    }
 }
 
 /// What one pass did.
@@ -157,6 +181,35 @@ pub async fn lookup_now<L: LyricsLookup>(store: &Store, lookup: &L, rec: Id<Reco
     Ok(LookupNow::Asked(stored))
 }
 
+/// Whether the song is as it was before it was asked about.
+const fn nothing(l: &LookupNow) -> bool {
+    matches!(
+        l,
+        LookupNow::Asked(LookupOutcome::NotFound)
+            | LookupNow::AskedRecently(LookupOutcome::NotFound)
+            | LookupNow::Unavailable(_)
+    )
+}
+
+/// As [`lookup_in_turn`], with what the artist wrote themselves between the two, where the song is at Bandcamp.
+pub async fn lookup_everywhere<A: LyricsLookup, B: LyricsLookup>(
+    store: &Store,
+    first: Option<&A>,
+    discover: &Discover,
+    last: Option<&B>,
+    rec: Id<Recording>,
+) -> Result<Option<LookupNow>> {
+    let Some(page) = store.bandcamp_page_of_song(rec).await? else {
+        return lookup_in_turn(store, first, last, rec).await;
+    };
+    let got = lookup_in_turn(store, first, Some(&FromPage { discover, page }), rec).await?;
+    if last.is_none() || !got.as_ref().is_none_or(nothing) {
+        return Ok(got);
+    }
+    let then = lookup_in_turn(store, None::<&A>, last, rec).await?;
+    Ok(then.filter(|t| !nothing(t)).or(got))
+}
+
 /// As [`lookup_now`] with `first`; `last` is asked when that gave nothing and the song has no words at all. When neither
 /// has any, `first`'s answer counts.
 pub async fn lookup_in_turn<A: LyricsLookup, B: LyricsLookup>(
@@ -165,14 +218,6 @@ pub async fn lookup_in_turn<A: LyricsLookup, B: LyricsLookup>(
     last: Option<&B>,
     rec: Id<Recording>,
 ) -> Result<Option<LookupNow>> {
-    let nothing = |l: &LookupNow| {
-        matches!(
-            l,
-            LookupNow::Asked(LookupOutcome::NotFound)
-                | LookupNow::AskedRecently(LookupOutcome::NotFound)
-                | LookupNow::Unavailable(_)
-        )
-    };
     let got = match first {
         Some(first) => Some(lookup_now(store, first, rec).await?),
         None => None,

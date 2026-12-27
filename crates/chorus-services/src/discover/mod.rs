@@ -34,7 +34,7 @@ pub mod stream_cache;
 use std::sync::{Arc, OnceLock};
 
 use chorus_domain::skip::SkipSegment;
-use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
+use chorus_domain::stream::{AlbumRef, ArtistRef, BandcampItemUrl, ProviderId, StreamRef};
 
 pub use chorus_providers::extract::update::layout::EnvName;
 pub use chorus_providers::extract::update::state::StateStore;
@@ -44,8 +44,8 @@ use chorus_providers::shops::Shops;
 pub use chorus_providers::stream::canned::Canned;
 pub use chorus_providers::stream::fetch::{ByteRange, FetchError, Opened, RemoteAudio};
 pub use chorus_providers::stream::{
-    Cause, Kinds, LookUpClient, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
-    SearchQuery, StreamError, StreamProvider, Transport,
+    Cause, Kinds, LookUpClient, PageWords, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit,
+    Resolved, SearchQuery, StreamError, StreamProvider, Transport,
 };
 use chorus_providers::stream::{budget, fetch, invidious};
 pub use extractor_state::DbState;
@@ -84,6 +84,7 @@ struct Inner {
     beyond: beyond::Memory,
     albums: cache::AnswerCache<AlbumRef, RemoteAlbum>,
     artists: cache::AnswerCache<ArtistRef, RemoteArtist>,
+    words: cache::AnswerCache<BandcampItemUrl, PageWords>,
     /// The music shops asked for covers nobody else has; unset: none.
     shops: OnceLock<Shops>,
     /// The HTTP client for audio, made on first use.
@@ -222,6 +223,7 @@ impl Discover {
                 beyond: beyond::Memory::default(),
                 albums: cache::AnswerCache::lasting(cache::PAGE_TTL),
                 artists: cache::AnswerCache::lasting(cache::PAGE_TTL),
+                words: cache::AnswerCache::lasting(cache::PAGE_TTL),
                 shops: OnceLock::new(),
                 audio: OnceLock::new(),
                 names: OnceLock::new(),
@@ -332,6 +334,16 @@ impl Discover {
         }
         self.inner.albums.put(at.clone(), album.clone());
         Ok(album)
+    }
+
+    /// What the artist wrote on a page of theirs at Bandcamp.
+    pub async fn page_words(&self, page: &BandcampItemUrl) -> Result<PageWords, StreamError> {
+        if let Some(known) = self.inner.words.get(page) {
+            return Ok(known);
+        }
+        let words = self.provider(ProviderId::Bandcamp)?.page_words(page).await?;
+        self.inner.words.put(page.clone(), words.clone());
+        Ok(words)
     }
 
     /// A provider's album read a moment ago; nobody is asked.

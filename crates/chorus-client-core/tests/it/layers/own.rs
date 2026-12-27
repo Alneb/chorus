@@ -38,7 +38,8 @@ pub(super) async fn call_what_is_sent(api: &Api, seen: &mut Seen) {
     seen.note(&api.bandcamp().await);
     seen.note(&api.set_bandcamp(false).await);
     seen.note(&api.fetch_purchases(None).await);
-    seen.note(&api.bandcamp_wishlist().await);
+    seen.note(&api.bandcamp_lists().await);
+    seen.note(&api.bandcamp_notes(&format!("chorus:{}", chorus_domain::id::ReleaseUid::from_u128(7))).await);
     seen.note(&api.disconnect_bandcamp().await);
 }
 

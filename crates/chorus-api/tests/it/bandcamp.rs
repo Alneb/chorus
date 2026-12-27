@@ -40,6 +40,12 @@ async fn shop(album: Vec<u8>) -> String {
         std::future::ready(match uri.path() {
             "/file" => return std::future::ready(album.clone()),
             "/download" => page("pagedata", json!({"digital_items": [file]})),
+            "/fan_dash_feed_updates" => {
+                let story = |kind: &str, title: &str, at: &str| json!({"story_type": kind, "band_name": "A Band", "item_title": title, "item_url": at});
+                let entries = [story("nr", "Newest", "https://aband.bandcamp.com/album/newest"), story("nr", "Tides", ALBUM),
+                    story("fp", "Bought", "https://aband.bandcamp.com/album/bought")];
+                json!({"ok": true, "stories": {"entries": entries, "oldest_story_date": 1.5}}).to_string()
+            }
             "/some-one" => {
                 let sale = json!({"sale_item_type": "p", "sale_item_id": 1, "band_name": "A Band", "item_title": "Tides",
                     "item_url": ALBUM});
@@ -73,6 +79,8 @@ fn pages(sound: String) -> Canned {
         hit.target = RemoteRef::Track { stream, kind: TrackKind::Upload };
         hit.album = Some("Tides".into());
     }
+    canned.words.about = Some("Of the sea.".into());
+    canned.words.credits = Some("Drums: Ann".into());
     canned.album = Some(RemoteAlbum {
         target: AlbumRef::Bandcamp(BandcampItemUrl::parse(ALBUM).unwrap()),
         title: "Tides".into(),
@@ -212,13 +220,23 @@ async fn a_bought_song_plays_in_its_full_sound_from_the_second_time_on() {
     assert_eq!(get(&anns, &look_up).await["sound"], Value::Null, "the app asks the server for it");
     assert!(!plays(&bobs, 0).await, "nobody else's");
     assert_eq!(get(&anns, "/api/library/tracks?all=true").await["items"][0]["streamed"], "bandcamp", "still a stream");
-    let wishes = get(&anns, "/api/bandcamp/wishlist").await;
+    let lists = get(&anns, "/api/bandcamp/lists").await;
+    let (wishes, news) = (&lists["wishes"], &lists["news"]);
     let named: Vec<_> =
         wishes.as_array().unwrap().iter().map(|w| (&w["title"], w["at"].is_null(), w["ours"].is_null())).collect();
     let (tides, later, alone) = (json!("Tides"), json!("Later"), json!("Alone"));
     assert_eq!(named, [(&tides, false, false), (&later, false, true), (&alone, true, true)], "{wishes}");
     assert!(wishes[1]["cover_url"].is_string(), "{wishes}");
-    assert_eq!(get(&bobs, "/api/bandcamp/wishlist").await, json!([]), "no account, no wishes");
+    assert_eq!(
+        (news.as_array().unwrap().len(), &news[0]["title"]),
+        (1, &json!("Newest")),
+        "what is here is no news: {news}"
+    );
+    assert_eq!(get(&bobs, "/api/bandcamp/lists").await, json!({"wishes": [], "news": []}), "no account, no wishes");
+    let notes = get(&anns, &format!("/api/bandcamp/notes?at=chorus:{}", wishes[0]["ours"].as_str().unwrap())).await;
+    assert_eq!(notes, json!({"about": "Of the sea.", "credits": "Drums: Ann", "page": ALBUM}));
+    let nowhere = get(&anns, "/api/bandcamp/notes?at=chorus:00000000-0000-0000-0000-000000000007").await;
+    assert_eq!(nowhere, json!({"about": null, "credits": null, "page": null}));
     let mine = get(&anns, "/api/bandcamp").await;
     assert_eq!(mine["purchases"][0]["state"], "there", "nothing was downloaded: {mine}");
 }
