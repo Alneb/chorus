@@ -209,6 +209,11 @@ pub(super) async fn from_server(parts: &Parts, url: &str, track: TrackUid) -> Re
         fruitless += 1;
         let mut resp = match parts.api.open_signed(url, before).await {
             Ok(r) => r,
+            // It has no byte there: another, shorter file by now.
+            Err(Failure::Status { status: StatusCode::RANGE_NOT_SATISFIABLE, .. }) if before > 0 => {
+                begun = Begun::default();
+                continue;
+            }
             Err(e) if fruitless < TRIES && e.admission() == Admission::Retry && before > 0 => continue,
             Err(e) => return Err(e.into()),
         };
@@ -267,6 +272,11 @@ mod tests {
                 let from = head.split("range: bytes=").nth(1).and_then(|r| r.split('-').next()?.parse().ok());
                 asked.lock().unwrap().push(from.unwrap_or(0));
                 let (start, whole) = (usize::try_from(from.unwrap_or(0)).unwrap(), SONG.len());
+                if start >= whole {
+                    let none = "HTTP/1.1 416 Range Not Satisfiable\r\nconnection: close\r\ncontent-length: 0\r\n\r\n";
+                    socket.write_all(none.as_bytes()).await.unwrap();
+                    continue;
+                }
                 let status = match from {
                     Some(f) => format!("206 Partial Content\r\ncontent-range: bytes {f}-{}/{whole}", whole - 1),
                     None => "200 OK".to_owned(),
@@ -316,6 +326,12 @@ mod tests {
         // Another file by now (a new master): from its start.
         std::fs::write(again.files.part(song), b"other").unwrap();
         std::fs::write(again.files.of_part(song), format!(r#"{{"tag":"\"old\"","total":{}}}"#, SONG.len())).unwrap();
+        assert_eq!(from_server(&again, "/stream", song).await.unwrap(), SONG.len() as u64);
+        assert_eq!(std::fs::read(again.files.part(song)).unwrap(), SONG);
+
+        // Another one that is shorter than what is here of the old.
+        std::fs::write(again.files.part(song), [0; 90]).unwrap();
+        std::fs::write(again.files.of_part(song), r#"{"tag":"\"old\"","total":100}"#).unwrap();
         assert_eq!(from_server(&again, "/stream", song).await.unwrap(), SONG.len() as u64);
         assert_eq!(std::fs::read(again.files.part(song)).unwrap(), SONG);
     }
