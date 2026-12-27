@@ -4,6 +4,9 @@
   import { untrack, type Snippet } from "svelte";
   import { messageOf, Refused } from "../data";
   import { live } from "../live.svelte";
+  import { notices } from "../notices.svelte";
+  import { isFault, reportProblem } from "../report";
+  import Icon from "./Icon.svelte";
   /** `waiting`: said when the answer takes longer than a moment. `meanwhile`: shown until then.
       `last`: what this device was told the last time, shown until the answer is here.
       `still`: what was shown from the last time stays for this visit when the answer is another: a page
@@ -13,7 +16,7 @@
   // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents -- `T` is the caller's, not `unknown`
   const { load, last, on, waiting, meanwhile, extra = false, still = false, children }: { load: () => Promise<T>; last?: () => Promise<T | undefined>; on?: unknown; waiting?: string; meanwhile?: Snippet; extra?: boolean; still?: boolean; children: Snippet<[T]> } = $props();
 
-  type State = { kind: "waiting" } | { kind: "here"; value: T } | { kind: "failed"; why: string; gone: boolean };
+  type State = { kind: "waiting" } | { kind: "here"; value: T } | { kind: "failed"; why: string; gone: boolean; fault: boolean };
   let got: State = $state.raw({ kind: "waiting" });
   let tries = $state(0);
   /** `on` at the last question: only a new `on` is the same question again (a refresh). */
@@ -66,7 +69,7 @@
           return;
         }
         answered = true;
-        got = { kind: "failed", why: messageOf(e), gone: e instanceof Refused && e.gone };
+        got = { kind: "failed", why: messageOf(e), gone: e instanceof Refused && e.gone, fault: isFault(e) };
       },
     );
     return () => {
@@ -84,7 +87,10 @@
 {:else if got.kind === "failed"}
   <div class="failed" role="alert">
     <p>{got.why}</p>
-    <button type="button" class="quiet" onclick={() => tries++}>Try again</button>
+    <div class="ways">
+      <button type="button" class="quiet" onclick={() => tries++}>Try again</button>
+      {#if got.fault && !extra}{@const why = got.why}<button type="button" class="quiet" onclick={() => { notices.attempt(reportProblem(why)); }}><Icon name="flag" />Report it</button>{/if}
+    </div>
   </div>
 {:else if meanwhile !== undefined}
   {@render meanwhile()}
@@ -107,6 +113,11 @@
   }
   .failed a {
     text-decoration: underline;
+  }
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
   }
   .failed {
     display: grid;

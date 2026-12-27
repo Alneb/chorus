@@ -1,15 +1,16 @@
 // Trouble told to the person's own server, where whoever runs it reads it: by itself, or written by them.
 import { api } from "./api/client";
 import { inApp } from "./app";
-import { mustBeDone } from "./data";
+import { mustBeDone, Refused } from "./data";
 import { browserName } from "./browserName";
-import { notices } from "./notices.svelte";
-import { isMistake, lastSteps, step, Telling } from "./steps";
+import { notices, type Offer } from "./notices.svelte";
+import { isMistake, lastSteps, step, Suggesting, Telling } from "./steps";
 import { ask } from "./ui/ask.svelte";
 
 declare const __VERSION__: string;
 
 const telling = new Telling();
+const suggesting = new Suggesting();
 
 async function send(kind: "auto" | "person", what: string, more = ""): Promise<void> {
   const detail = [`At ${window.location.pathname}`, lastSteps(), more].filter((part) => part !== "").join("\n");
@@ -27,20 +28,42 @@ function mistaken(e: unknown): void {
   if (isMistake(e)) trouble(`${e.name}: ${e.message}`, e.stack);
 }
 
-/** From now on what nobody caught is told. */
-export function watchForMistakes(): void {
-  window.addEventListener("error", (e) => { mistaken(e.error); });
-  window.addEventListener("unhandledrejection", (e) => { mistaken(e.reason); });
-  notices.failed = mistaken;
+/** Worth a report: a mistake of the program, here or in the server. No network, a service that doesn't answer and a
+ *  refusal are not. */
+export function isFault(e: unknown): boolean {
+  return isMistake(e) || (e instanceof Refused && e.status === 500);
 }
 
-/** "Report a problem". */
-export async function reportProblem(): Promise<void> {
+/** "Report it", beside a notice that is shown anyway; `undefined` when they were asked lately. */
+export function suggestion(said: string): Offer | undefined {
+  return suggesting.may(said) ? { label: "Report it", act: () => reportProblem(said) } : undefined;
+}
+
+/** What nobody caught: something on the page may not have happened, and nothing said so. */
+function uncaught(e: unknown): void {
+  mistaken(e);
+  if (!isMistake(e) || notices.text !== "") return;
+  const offer = suggestion(`${e.name}: ${e.message}`);
+  if (offer !== undefined) notices.say("Something went wrong in chorus.", offer);
+}
+
+/** From now on what nobody caught is told. */
+export function watchForMistakes(): void {
+  window.addEventListener("error", (e) => { uncaught(e.error); });
+  window.addEventListener("unhandledrejection", (e) => { uncaught(e.reason); });
+  notices.failed = (e, said) => {
+    mistaken(e);
+    return isFault(e) ? suggestion(said) : undefined;
+  };
+}
+
+/** "Report a problem"; `about`: what failed, which they may send as it is. */
+export async function reportProblem(about?: string): Promise<void> {
   const what = await ask.name({
     title: "Report a problem",
     text: "What went wrong, and what did you expect? What the app did just before goes along. It is sent to this chorus server only.",
     action: "Send",
-    name: "",
+    name: about === undefined ? "" : `${about}\n`,
     what: "What went wrong",
     long: true,
   });

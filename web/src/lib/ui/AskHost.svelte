@@ -21,7 +21,7 @@
           <Dialog.Title level={2} class="ask-title">{q.title}</Dialog.Title>
           {#if q.text !== undefined}<p>{q.text}</p>{/if}
           {#if q.long === true}
-            <textarea aria-label={q.what ?? "Name"} bind:value={typed} maxlength="2000" rows="6"></textarea>
+            <textarea aria-label={q.what ?? "Name"} bind:value={typed} maxlength="2000" rows="6" onfocus={(e) => { e.currentTarget.setSelectionRange(typed.length, typed.length); }}></textarea>
           {:else if q.name !== undefined}
             <input aria-label={q.what ?? "Name"} bind:value={typed} maxlength="200" autocomplete="off" onfocus={(e) => { e.currentTarget.select(); }} />
           {/if}

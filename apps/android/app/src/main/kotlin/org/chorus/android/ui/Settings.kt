@@ -47,6 +47,7 @@ fun SettingsScreen() {
   // Never for a guest.
   val corrects by model.corrects.collectAsStateWithLifecycle()
   SettingsPage("Settings") {
+    if (account != null) Subject("Something wrong?") { Does("Report a problem") { menus.ask(reportOf("", model)) } }
     Subject("This $DEVICE") {
       newer?.version?.let { v -> Goes("Update chorus", getting?.let { "Getting $v… $it %" } ?: "$v is out. This is ${BuildConfig.VERSION_NAME}.") { model.update() } }
       Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
@@ -90,14 +91,15 @@ fun SettingsScreen() {
     }
     Subject("Everything else") {
       if (corrects) Goes("Server", "What needs looking at, and a scan for new music") { nav.go(Screen.Aside(Side.SERVER)) }
-      if (account != null) Does("Report a problem") {
-        menus.ask(Question.Name("Report a problem", "Send", "", "What went wrong", long = true, says = "What the app did just before goes along. It is sent to your chorus server only.") { model.report(it) })
-      }
       WhatIsNew()
       Goes("More settings", "Hidden music, weekly playlists, about chorus") { nav.go(Screen.Aside(Side.MORE)) }
     }
   }
 }
+
+/** "Report a problem"; `about`: what failed, which they may send as it is. */
+internal fun reportOf(about: String, model: Model) =
+  Question.Name("Report a problem", "Send", about, "What went wrong", long = true, says = "What the app did just before goes along. It is sent to your chorus server only.") { model.report(it) }
 
 /** The window of the last update again, or what chorus is. */
 @Composable

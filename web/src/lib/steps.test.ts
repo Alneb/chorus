@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isMistake, lastSteps, step, Telling } from "./steps.ts";
+import { isMistake, lastSteps, step, Suggesting, Telling } from "./steps.ts";
 
 void test("the last steps are kept, the oldest first", () => {
   for (let i = 0; i < 70; i++) step(`step ${String(i)}`, new Date(0));
@@ -16,6 +16,14 @@ void test("the same trouble is told once in a while, and never without end", () 
   assert.equal(telling.may("a", 11 * 60_000), true);
   const more = Array.from({ length: 30 }, (_, i) => telling.may(`b${String(i)}`, 0));
   assert.equal(more.filter(Boolean).length, 18);
+});
+
+void test("a report is suggested seldom, and never twice about one thing", () => {
+  const [suggesting, hour] = [new Suggesting(), 60 * 60_000];
+  assert.equal(suggesting.may("a", 0), true);
+  assert.equal(suggesting.may("b", 60_000), false, "a minute later");
+  assert.equal(suggesting.may("a", hour), false, "they saw it");
+  assert.deepEqual([1, 2, 3].map((n) => suggesting.may(`c${String(n)}`, n * hour)), [true, true, false], "three a visit");
 });
 
 void test("no network is no mistake of the program", () => {

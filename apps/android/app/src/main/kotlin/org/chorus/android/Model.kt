@@ -247,6 +247,16 @@ class Model(private val context: Context) : Listener {
   /** What can be done about the line that is said; it goes with the line. */
   val remedy = MutableStateFlow<Remedy?>(null)
 
+  /** What the person is to be asked about, to report it; empty: nothing in particular. */
+  val reporting = MutableStateFlow<String?>(null)
+  private val suggesting = Suggesting()
+
+  /** Say what failed, and offer to report it unless they were asked lately. */
+  fun failed(text: String) {
+    if (suggesting.may(text, SystemClock.elapsedRealtime())) remedy.value = Remedy(text, "Report it") { reporting.value = text }
+    said.value = text
+  }
+
   /** What is loaded here is counted: the server sends music as set for mobile data. */
   @Volatile private var metered = false
 
@@ -515,7 +525,10 @@ class Model(private val context: Context) : Listener {
   // ---- the core's news, from its own threads ----
 
   override fun player(player: Player) {
-    player.problems.firstOrNull { it !in _player.value.player.problems }?.let { said.value = it }
+    player.problems.firstOrNull { it !in _player.value.player.problems }?.let {
+      // Without the server nothing plays, and nobody has to look at it.
+      if (status.value.reached == Reached.HERE) failed(it) else said.value = it
+    }
     _player.value = Heard(player, SystemClock.elapsedRealtime())
   }
 

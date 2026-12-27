@@ -9,12 +9,20 @@ import uniffi.chorus.Chorus
 
 private const val TRACE_LINES = 120
 private const val TOLD = "ends told until"
+private const val FELL = "fell"
 
-/** Every crash is put down for the server, which gets it when the app runs again. */
-fun watchForCrashes(context: Context, core: Chorus) {
+/** Every crash is put down for the server, which gets it when the app runs again; `fell`: the last run ended in one. */
+fun watchForCrashes(context: Context, core: Chorus, fell: () -> Unit) {
+  val kept = context.getSharedPreferences("reports", Context.MODE_PRIVATE)
+  if (kept.getBoolean(FELL, false)) {
+    kept.edit { remove(FELL) }
+    fell()
+  }
   val before = Thread.getDefaultUncaughtExceptionHandler()
   Thread.setDefaultUncaughtExceptionHandler { thread, e ->
     runCatching { core.crashed("The app crashed: $e", e.stackTraceToString()) }
+    // The process ends at once: written before that.
+    runCatching { kept.edit(commit = true) { putBoolean(FELL, true) } }
     before?.uncaughtException(thread, e)
   }
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Thread { runCatching { tellEnds(context, core) } }.start()

@@ -1,6 +1,10 @@
 <script lang="ts">
   import { FRAME_NAMES, FRAMES, LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../lib/prefs.svelte";
   import { standing } from "../lib/standing.svelte";
+  import { notices } from "../lib/notices.svelte";
+  import { offline } from "../lib/offline.svelte";
+  import { reportProblem } from "../lib/report";
+  import Icon from "../lib/ui/Icon.svelte";
   import type { IconName } from "../lib/ui/icons";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Sections from "../lib/ui/Sections.svelte";
@@ -18,7 +22,9 @@
   const tab = $derived(TABS.some(([t]) => t === asked) ? asked : "look");
 </script>
 
-<PageHead title="Settings" />
+<PageHead title="Settings">
+  {#snippet acts()}{#if !offline.away}<button type="button" class="quiet" onclick={() => { notices.attempt(reportProblem()); }}><Icon name="flag" />Report a problem</button>{/if}{/snippet}
+</PageHead>
 <Sections label="Settings" tabs={TABS.map(([t, name, icon]) => ({ to: href({ page: "settings", tab: t }), name, icon, open: t === tab }))}>
   {#if tab === "look"}
   <fieldset>

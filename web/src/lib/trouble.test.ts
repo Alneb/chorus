@@ -36,5 +36,6 @@ void test("a song nobody has is told from one nobody could say anything of", () 
 void test("what chorus itself throws says why; what fetch throws is no answer", () => {
   assert.equal(broken(new Error("The browser didn't let chorus copy it.")), "The browser didn't let chorus copy it.");
   assert.notEqual(broken(new TypeError("Failed to fetch")), "Failed to fetch");
+  assert.equal(broken(new TypeError("x is undefined")), "Something went wrong in chorus.", "the network has no part in it");
   assert.notEqual(broken(new DOMException("The operation was aborted.", "AbortError")), "The operation was aborted.");
 });

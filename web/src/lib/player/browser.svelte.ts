@@ -19,7 +19,7 @@ import { chooseSound, equaliserBands, soundMenu } from "./soundMenu";
 import { waitsAfter } from "./loading";
 import { atEnd, patience, pauseBefore, startAt, TRIES } from "./onward";
 import { PlayLog } from "./plays";
-import { trouble } from "../report";
+import { suggestion, trouble } from "../report";
 import { failureReason } from "../streaming.svelte";
 import { sections } from "./queue";
 import { ServerAway } from "./serverAway";
@@ -771,8 +771,9 @@ export class BrowserPlayer extends Queued implements Player {
     }
     // The server knows of no trouble: then it is on this side.
     const why = (await failureReason(track.id)) ?? "this browser can’t play what the server sent";
-    notices.say(`“${track.title}” could not be played: ${why}.`);
-    trouble(`“${track.title}” could not be played: ${why}`);
+    const said = `“${track.title}” could not be played: ${why}.`;
+    notices.say(said, suggestion(said));
+    trouble(said);
     this.#leave("error");
     this.#passOver(why);
   }

@@ -27,7 +27,7 @@ export function yourItems(me: Me, phone: boolean): Item[] {
   return [
     ...places,
     ...mine.map((m, i) => (i === 0 && places.length > 0 ? { ...m, split: true } : m)),
-    { label: "Report a problem", icon: "info", split: true, act: () => { notices.attempt(reportProblem()); } },
+    { label: "Report a problem", icon: "flag", split: true, act: () => { notices.attempt(reportProblem()); } },
     { label: "Sign out", split: true, act: () => { notices.attempt(signOut()); } },
   ];
 }

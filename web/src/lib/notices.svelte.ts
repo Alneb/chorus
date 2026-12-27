@@ -12,8 +12,8 @@ class Notices {
   /** What can still be done about it: "Undo". */
   offer: Offer | undefined = $state.raw();
   #timer: ReturnType<typeof setTimeout> | undefined;
-  /** Hears what failed beside the person (report.ts). */
-  failed: (e: unknown) => void = () => undefined;
+  /** Hears what failed beside the person, and may offer to report it (report.ts). */
+  failed: (e: unknown, said: string) => Offer | undefined = () => undefined;
   readonly #sending = new WeakSet<HTMLFormElement>();
 
   say(text: string, offer?: Offer): void {
@@ -50,8 +50,8 @@ class Notices {
   readonly attempt = (what: Promise<unknown>, waits?: string): void => {
     const timer = waits === undefined ? undefined : setTimeout(() => { this.say(waits); this.stay(); }, 300);
     what.catch((e: unknown) => {
-      this.say(messageOf(e));
-      this.failed(e);
+      const said = messageOf(e);
+      this.say(said, this.failed(e, said));
     }).finally(() => {
       clearTimeout(timer);
       if (waits !== undefined && this.text === waits) this.clear();

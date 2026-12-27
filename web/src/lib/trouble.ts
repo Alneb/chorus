@@ -1,6 +1,8 @@
 // Whose trouble it is, in words: this device has no network, chorus can't be reached, or something in front of it
 // answers in its place. What chorus itself says (a streaming service that limits it, a missing song) is shown as it is.
 
+import { isMistake } from "./steps.ts";
+
 /** No answer at all came. */
 export function unreached(online = navigator.onLine): string {
   return online ? "chorus can't be reached." : "This device has no network.";
@@ -20,6 +22,7 @@ export function answered({ status, headers }: Pick<Response, "status" | "headers
 /** Something that threw. A plain `Error` is chorus's own and says why; of a request, a page where data belongs is a
  *  login page's, and anything else is no answer. */
 export function broken(e: unknown): string {
+  if (isMistake(e)) return "Something went wrong in chorus.";
   if (e instanceof Error && e.name === "Error" && e.message !== "") return e.message;
   return e instanceof SyntaxError ? "A login page answers instead of chorus. Reload the page to sign in." : unreached();
 }

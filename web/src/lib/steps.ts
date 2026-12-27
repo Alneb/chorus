@@ -29,6 +29,22 @@ export class Telling {
   }
 }
 
+/** When a person is asked whether they want to report what failed: seldom, and never twice about one thing, so that it
+ *  stays an offer. What isn't offered is told by itself all the same (`Telling`). */
+export class Suggesting {
+  static readonly #AGAIN = 30 * 60_000;
+  static readonly #MOST = 3;
+  readonly #about = new Set<string>();
+  #last = -Infinity;
+
+  may(what: string, now = Date.now()): boolean {
+    if (this.#about.has(what) || this.#about.size >= Suggesting.#MOST || now - this.#last < Suggesting.#AGAIN) return false;
+    this.#about.add(what);
+    this.#last = now;
+    return true;
+  }
+}
+
 /** A mistake of the program: no answer, a refusal and a question given up are not. */
 export function isMistake(e: unknown): e is Error {
   if (!(e instanceof Error)) return false;

@@ -140,6 +140,7 @@ private fun Shell() {
     // Asked before the page's: the one added last is.
     BackHandler(picking.on) { picking.clear() }
     Menus {
+      AskToReport()
       Box(Modifier.fillMaxSize()) {
         if (LocalTv.current) Box(Modifier.fillMaxSize().ground(fading(coloursOf(heard.player.song?.cover, LocalTheme.current.ground()).panel))) {
           TvFrame(nav, sheet.player.open) {
@@ -326,6 +327,18 @@ private fun Tabs(nav: Nav, modifier: Modifier) {
         Text(says, style = Type.small.copy(fontWeight = if (on) FontWeight.Bold else null), color = if (on) colours.ink else colours.soft)
       }
     }
+  }
+}
+
+/** "Report it" was pressed beside what failed. */
+@Composable
+private fun AskToReport() {
+  val model = LocalModel.current
+  val menus = LocalMenus.current
+  val about by model.reporting.collectAsStateWithLifecycle()
+  LaunchedEffect(about) {
+    about?.let { menus.ask(reportOf(it, model)) }
+    model.reporting.value = null
   }
 }
 

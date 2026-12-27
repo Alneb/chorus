@@ -974,6 +974,40 @@ void test("a problem somebody writes down is on the Server page, with what happe
     await row.waitFor({ state: "detached" });
   }));
 
+void test("a fault of the server offers to report it, once; a refusal doesn't", () =>
+  flow("report offered", DESK, async (page) => {
+    await openAlbum(page, "First Light");
+    let status = 409;
+    await page.route(/\/api\/likes\//, (route) => (route.request().method() === "PUT" ? route.fulfill({ status, json: { error: `It says ${String(status)}` } }) : route.continue()));
+    const heart = row(page, "Morning").getByRole("button", { name: /^Love/ });
+    const offer = page.getByRole("status").getByRole("button", { name: "Report it" });
+    const love = async (): Promise<void> => {
+      await row(page, "Morning").hover();
+      await heart.click();
+      await page.getByRole("status").getByText(`It says ${String(status)}`).waitFor();
+    };
+    await love();
+    assert.equal(await offer.count(), 0, "a refusal is no fault");
+    status = 500;
+    await love();
+    if (process.env["CHORUS_E2E_PICTURES"] !== undefined) await page.screenshot({ path: `${SHOTS}/report-offer.png` });
+    await offer.click();
+    assert.match(await page.getByRole("textbox", { name: "What went wrong" }).inputValue(), /It says 500/);
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByText("Thank you.").waitFor();
+    await love();
+    assert.equal(await offer.count(), 0, "not again about the same");
+
+    // Without batches each read is asked for by itself; the genres were never opened, so no older answer stands in.
+    await page.route("**/api/batch", (route) => route.fulfill({ status: 404 }));
+    await page.route(/\/api\/genres$/, (route) => route.fulfill({ status: 500, json: { error: "No genres" } }));
+    await page.goto("/genres");
+    await page.getByRole("main").getByRole("button", { name: "Report it" }).waitFor();
+    if (process.env["CHORUS_E2E_PICTURES"] !== undefined) await page.screenshot({ path: `${SHOTS}/report-page.png` });
+    await page.getByRole("navigation", { name: "Places" }).getByRole("button", { name: "Report a problem" }).click();
+    await page.getByRole("textbox", { name: "What went wrong" }).waitFor();
+  }));
+
 void test("a heart given on another device shows on the open list of loved songs, and goes again", () =>
   flow("loved elsewhere", DESK, async (page) => {
     const { items } = await ask<{ items: { title: string; recording: string }[] }>(page, "/api/library/tracks?limit=50");

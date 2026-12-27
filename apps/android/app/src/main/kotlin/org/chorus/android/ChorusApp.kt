@@ -25,7 +25,7 @@ class ChorusApp : Application(), SingletonImageLoader.Factory {
     Shelves.read(this)
     Searched.read(this)
     model = Model(this)
-    watchForCrashes(this, model.core)
+    watchForCrashes(this, model.core) { model.failed("chorus stopped by itself the last time.") }
   }
 
   override fun newImageLoader(context: PlatformContext): ImageLoader =

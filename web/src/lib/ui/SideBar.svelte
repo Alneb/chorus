@@ -6,6 +6,7 @@
   import type { Me } from "../session";
   import { notices } from "../notices.svelte";
   import { offline } from "../offline.svelte";
+  import { reportProblem } from "../report";
   import { choosePlaylistKind, openMenu } from "./actions";
   import { songDrop } from "./drag.svelte";
   import Mark from "./Mark.svelte";
@@ -114,7 +115,10 @@
       {/snippet}
     </Load>
   </div>
-  <div class="foot"><Keeping {me} /></div>
+  <div class="foot">
+    {#if !offline.away}<button type="button" class="report" onclick={() => { notices.attempt(reportProblem()); }}><Icon name="flag" size={16} />Report a problem</button>{/if}
+    <Keeping {me} />
+  </div>
 </nav>
 
 <style>
@@ -244,6 +248,22 @@
     flex: none;
     width: 32px;
     --cover-radius: 5px;
+  }
+  .report {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: var(--radius-control);
+    color: var(--ink-soft);
+    font-size: 13.5px;
+    font-weight: 550;
+  }
+  .report:hover {
+    background: var(--hover);
+    color: var(--ink);
   }
   .foot {
     margin-top: 6px;

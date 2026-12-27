@@ -91,14 +91,14 @@ fun NewPlaylistLine(onClick: () -> Unit) = Line("New playlist", "", onClick, lea
 
 @Composable
 private fun Name(question: Question.Name, close: () -> Unit) {
-  // The name there is stands selected, so typing replaces it.
-  var text by remember { mutableStateOf(TextFieldValue(question.now, TextRange(0, question.now.length))) }
+  // The name there is stands selected, so typing replaces it; a longer text is written on.
+  var text by remember { mutableStateOf(TextFieldValue(question.now, TextRange(if (question.long) question.now.length else 0, question.now.length))) }
   val focus = remember { FocusRequester() }
   val name = text.text.trim()
   fun done() {
     if (name == "" && !question.empty) return
     close()
-    if (name != question.now) question.act(name)
+    if (question.long || name != question.now) question.act(name)
   }
   AlertDialog(
     close,

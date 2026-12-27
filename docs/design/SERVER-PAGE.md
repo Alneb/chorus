@@ -102,7 +102,23 @@ What went wrong, in the table `report`, until somebody pressed "Dealt with" (own
   couldn't be played or didn't come to the phone, and on Android a crash or a hang, told at the next start;
 * a player over the event socket (`Trouble`, `CouldNotPlay`): a slow beginning, a handover that failed;
 * the server: its own errors, looked for in its log every two minutes, a crashed task among them;
-* a person: "Report a problem" in the web's menu under their name, and in the Android app's settings.
+* a person: "Report a problem" at the foot of the web's side bar, at the top of its settings and in the menu under their
+  name (on a phone: behind the settings button), and as the first line of the Android app's settings.
+
+**The offer to report** (owner, 2026-12-27: "suggest it if the app detects an error, without being bothersome"). No window
+opens by itself. "Report it" stands beside a line that is said anyway, and the window it opens has what failed written in
+already, so that Send is enough. Rules (`Suggesting`, the same on the web and Android): never twice about one thing, half
+an hour between two, three at most until the page or the app is started again.
+
+| What failed | Offer |
+|---|---|
+| a mistake of the program, the server's own error (500), a song that couldn't be played | beside the line that says so |
+| on the web, a mistake nobody caught | a line of its own, when no other is shown and an offer is due |
+| a page that didn't load, by a mistake or a 500 | beside "Try again", always: it is in nobody's way |
+| Android: the app crashed | at the next start |
+| no network, a service that doesn't answer, a refusal | none |
+
+What isn't offered is still told by the apps by themselves, as above.
 
 With each go the last things the app did, and the server's warnings of the ten minutes before. An automatic one that
 comes again is counted: names in quotes, numbers and the app's version don't tell two apart. What a person wrote always
