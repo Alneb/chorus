@@ -486,20 +486,23 @@ impl<S: TrackSource + 'static> TrackSource for LocalFirst<S> {
     fn kept_while_away(&self) -> BoxFuture<'static, Option<HashSet<TrackUid>>> {
         let (mirror, server) = (self.mirror.clone(), self.server.clone());
         let (on_disc, own) = (self.in_drive.tracks(), self.own.ids());
+        // A song's other tracks play its file too.
+        let others: Vec<_> = self.files.songs(|s| s.playable().collect());
         Box::pin(async move {
             server.kept_while_away().await?;
             let files = mirror.offline_files().await.unwrap_or_else(|e| {
                 warn!(error = %e, "offline: can't read what is kept here");
                 Vec::new()
             });
-            Some(files.into_iter().map(|f| f.track).chain(on_disc).chain(own).collect())
+            Some(files.into_iter().map(|f| f.track).chain(others).chain(on_disc).chain(own).collect())
         })
     }
 
     fn skips(&self, track: TrackUid) -> BoxFuture<'static, Vec<SkipSegment>> {
         let (mirror, files, server) = (self.mirror.clone(), self.files.clone(), self.server.clone());
+        let from = files.file_of(track);
         Box::pin(async move {
-            match kept(&mirror, &files, track).await {
+            match kept(&mirror, &files, from).await {
                 Some(f) => f.skips.into_iter().map(Into::into).collect(),
                 None => server.skips(track).await,
             }
@@ -578,5 +581,51 @@ mod song_tests {
         assert_eq!(songs.playable().collect::<HashSet<_>>(), HashSet::from([single, on_album]));
         songs.keep(std::iter::empty());
         assert_eq!(songs.file_of(on_album), on_album);
+    }
+
+    /// A server that is away.
+    #[derive(Debug)]
+    struct Away;
+
+    impl TrackSource for Away {
+        fn source(&self, _: TrackUid) -> BoxFuture<'static, Result<Playable, String>> {
+            Box::pin(async { Err("away".to_owned()) })
+        }
+
+        fn kept_while_away(&self) -> BoxFuture<'static, Option<HashSet<TrackUid>>> {
+            Box::pin(async { Some(HashSet::new()) })
+        }
+    }
+
+    /// The song on its single, kept through the album, was passed over in a queue without the server.
+    #[tokio::test]
+    async fn without_the_server_every_track_of_a_kept_song_plays() {
+        let dir = tempfile::tempdir().unwrap();
+        let mirror = Mirror::open(&dir.path().join("m.db"), "http://127.0.0.1:1", "owner").await.unwrap();
+        let files = Files::new(dir.path().to_owned());
+        let [single, on_album] = [1, 2].map(TrackUid::from_u128);
+        let song = RecordingUid::from_u128(1);
+        files.songs(|s| {
+            s.of = [(single, song), (on_album, song)].into();
+            s.keep([on_album].into_iter());
+        });
+        std::fs::write(files.private(on_album), [0; 10]).unwrap();
+        let part = SkipDto { start_ms: 0, end_ms: 5_000, kind: chorus_domain::skip::SkipKind::NonMusic };
+        let file = OfflineFile {
+            track: on_album,
+            bytes: 10,
+            quality: Quality::Low,
+            pinned: true,
+            duration_ms: None,
+            skips: vec![part],
+            sound: TrackSound::default(),
+            used_at: 0,
+            shelved: None,
+        };
+        mirror.put_offline_file(&file).await.unwrap();
+        let source = LocalFirst::new(mirror, files, CopyChoice::default(), OwnSongs::default(), Away);
+        assert!(source.source(single).await.is_ok());
+        assert_eq!(source.kept_while_away().await, Some(HashSet::from([single, on_album])));
+        assert_eq!(source.skips(single).await.len(), 1, "its parts to skip are known too");
     }
 }
