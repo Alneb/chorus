@@ -80,6 +80,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.chorus.android.BuildConfig
+import uniffi.chorus.Place
 
 /** On a television (Android TV, Fire TV): everything is reached with a remote, nothing by a finger
  *  (docs/design/ANDROID.md §12). */
@@ -157,9 +158,10 @@ fun pillLook(): Indication = if (LocalTv.current) FocusFrame(LocalColours.curren
 @Composable
 fun wordsLook(): Indication = if (LocalTv.current) FocusFrame(LocalColours.current.ink, out = 8.dp) else LocalIndication.current
 
-/** Where the remote begins on a page that says so; else at what is nearest to its corner. */
+/** Where the remote begins on a page that says so; else at what is nearest to its corner. `back`: after Back. */
 private class Begins {
   var at: FocusRequester? = null
+  var back: FocusRequester? = null
 }
 
 private val LocalBegins = staticCompositionLocalOf { Begins() }
@@ -171,7 +173,7 @@ fun TvHead(cover: @Composable () -> Unit, words: @Composable () -> Unit, play: @
   val begins = LocalBegins.current
   DisposableEffect(begins) {
     begins.at = first
-    onDispose { begins.at = null }
+    onDispose { if (begins.at === first) begins.at = null }
   }
   Row(
     Modifier.focusGroup().fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 16.dp),
@@ -257,6 +259,10 @@ fun TvPage(nav: Nav, content: @Composable () -> Unit) {
   }
   LaunchedEffect(Unit) {
     if (!nav.walked) return@LaunchedEffect
+    if (nav.left != null) repeat(8) {
+      if (runCatching { begins.back?.requestFocus(FocusDirection.Enter) }.getOrNull() == true) return@LaunchedEffect
+      delay(50)
+    }
     repeat(8) {
       if (runCatching { here.restoreFocusedChild() }.getOrDefault(false)) return@LaunchedEffect
       delay(50)
@@ -336,6 +342,19 @@ fun Modifier.leaves(): Modifier {
       else -> false
     }
   }
+}
+
+/** What leads to `place` in a list: the remote returns to it when one goes back from there. */
+@Composable
+fun Modifier.returns(place: Place): Modifier {
+  if (!LocalTv.current || LocalNav.current.left != place) return this
+  val begins = LocalBegins.current
+  val here = remember { FocusRequester() }
+  DisposableEffect(begins) {
+    if (begins.back == null) begins.back = here
+    onDispose { if (begins.back === here) begins.back = null }
+  }
+  return focusRequester(here)
 }
 
 /** Go into it, at `first` if it can be stood on, as soon as there is something to stand on: a page may still be read. */

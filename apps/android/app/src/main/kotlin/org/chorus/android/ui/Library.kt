@@ -237,7 +237,8 @@ fun Sorted(ways: List<SortWay>, now: Sorting, modifier: Modifier = Modifier, mor
           "Sort by", "Tap the one in use again to turn it round.", null,
           ways.map { w -> Choice(if (w == way) Glyph.GOT else Glyph.RING, said(w, w == way && now.reversed), chosen = w == way) { pick(w.by) } } + more,
         )
-      },
+      }
+      .padding(horizontal = around()),
     Arrangement.spacedBy(4.dp),
     Alignment.CenterVertically,
   ) {
@@ -343,7 +344,7 @@ fun Picked(place: Place, row: @Composable (mark: Modifier, tap: (() -> Unit) -> 
   val picking = LocalPicking.current
   val on = picking.has(place)
   val accent = LocalColours.current.accent
-  val mark = if (!picking.on) Modifier else Modifier
+  val mark = if (!picking.on) Modifier.returns(place) else Modifier
     .semantics { selected = on }
     .then(if (on) Modifier.background(LocalColours.current.hover, RoundedCornerShape(8.dp)).border(2.dp, accent, RoundedCornerShape(8.dp)) else Modifier)
   // With a remote, what is held shows its menu; picking several is one of its choices.

@@ -243,6 +243,8 @@ fun Asking(on: Boolean, what: String, modifier: Modifier = Modifier) {
 /** On a list under a [Find]: the keyboard goes once the list is moved by hand, and what was found has the screen. */
 @Composable
 fun Modifier.keyboardAway(): Modifier {
+  // A remote moves the list by moving on in it, and would lose its place.
+  if (LocalTv.current) return this
   val focus = LocalFocusManager.current
   val watch = remember(focus) {
     object : NestedScrollConnection {

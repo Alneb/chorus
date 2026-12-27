@@ -119,10 +119,14 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen) {
   /** The page came from another one, not from the parts at the side. */
   var walked = false
     private set
+  /** What the page showed that one just went back from: the remote returns to it in the list. */
+  var left: Place? = null
+    private set
 
   fun go(to: Screen) {
     leaves()
     walked = true
+    left = null
     if (to != here) stacks = stacks + (tab to stack + to)
   }
 
@@ -135,6 +139,7 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen) {
 
   fun back() {
     walked = true
+    left = (here as? Screen.Open)?.place
     if (stack.size > 1) stacks = stacks + (tab to stack.dropLast(1)) else tab = TABS.first()
   }
 
@@ -146,6 +151,7 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen) {
   fun tab(to: Screen) {
     leaves()
     walked = false
+    left = null
     if (to != tab) tab = to else if (stack.size > 1) stacks = stacks + (to to listOf(to)) else tops++
   }
 
