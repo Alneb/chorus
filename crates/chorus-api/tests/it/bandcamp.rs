@@ -1,8 +1,12 @@
 //! `/api/bandcamp` [G-219]: each person's own account, at a pretend Bandcamp.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
+use axum::extract::Request;
 use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::middleware::Next;
 use chorus_api::mode::Deployment;
 use chorus_api::{ApiState, router, testutil};
 use chorus_auth::register_device;
@@ -28,6 +32,11 @@ async fn home() -> String {
 
 /// The same with `album`, the archive it sends a buyer.
 async fn shop(album: Vec<u8>) -> String {
+    slow_shop(album, Duration::ZERO, Arc::default()).await
+}
+
+/// The same that answers after `wait`, and counts how often the account's own page is asked for.
+async fn slow_shop(album: Vec<u8>, wait: Duration, pages: Arc<AtomicU32>) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let at = base.clone();
@@ -65,7 +74,14 @@ async fn shop(album: Vec<u8>) -> String {
             _ => page("HomepageApp", json!({"pageContext": {"identity": who}})),
         }.into_bytes())
     };
-    let app = axum::Router::new().fallback(answer);
+    let count = axum::middleware::from_fn(move |asked: Request, next: Next| {
+        pages.fetch_add(u32::from(asked.uri().path() == "/some-one"), Ordering::SeqCst);
+        async move {
+            tokio::time::sleep(wait).await;
+            next.run(asked).await
+        }
+    });
+    let app = axum::Router::new().fallback(answer).layer(count);
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     base
 }
@@ -194,7 +210,7 @@ async fn until_here(full: &FullSound, files: u64) {
             return;
         }
         assert!(tries < 200, "the album never came");
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 
@@ -220,11 +236,11 @@ async fn a_bought_album_with_a_song_that_has_no_file_is_not_fetched_at_every_pla
     };
     play().await;
     until_here(&full, 1).await;
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
     // Were the album fetched again, this would be back.
     full.cache().empty().await;
     play().await;
-    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
     assert_eq!(full.cache().usage().await.files, 0);
 }
 
@@ -281,6 +297,24 @@ async fn a_bought_song_plays_in_its_full_sound_from_the_second_time_on() {
     assert_eq!(nowhere, json!({"about": null, "credits": null, "page": null}));
     let mine = get(&anns, "/api/bandcamp").await;
     assert_eq!(mine["purchases"][0]["state"], "there", "nothing was downloaded: {mine}");
+}
+
+/// The phone gave up on a long wishlist, and each look asked Bandcamp for all of it again.
+#[tokio::test]
+async fn lists_are_read_once_though_whoever_asked_gave_up() {
+    let (store, dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let ann = tx.create_user(&UserName::parse("ann").unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    let pages = Arc::<AtomicU32>::default();
+    let at = slow_shop(Vec::new(), Duration::from_millis(100), pages.clone()).await;
+    let bandcamp = testutil::purchases(&store, &state.uploads, &state.key, dir.path(), &at);
+    bandcamp.connect(ann, SIGN_IN).await.unwrap();
+    assert!(tokio::time::timeout(Duration::from_millis(50), bandcamp.lists(ann)).await.is_err(), "gave up");
+    let (one, other) = tokio::join!(bandcamp.lists(ann), bandcamp.lists(ann));
+    assert_eq!((one.unwrap().wishes.len(), other.unwrap().wishes.len()), (3, 3));
+    assert_eq!(pages.load(Ordering::SeqCst), 2, "once for the wishes and once for the news");
 }
 
 #[tokio::test]

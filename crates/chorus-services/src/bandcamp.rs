@@ -128,6 +128,8 @@ struct Inner {
     /// Wakes what puts purchases into libraries.
     listed: Arc<Notify>,
     lists: wishes::Kept,
+    /// One reading of somebody's lists at a time.
+    reading: crate::disk_cache::Turns,
 }
 
 fn sealed_as(user: UserId) -> String {
@@ -137,7 +139,8 @@ fn sealed_as(user: UserId) -> String {
 impl Purchases {
     pub fn new(store: Store, uploads: Uploads, shop: BandcampBuys, sealer: Sealer, spool: PathBuf) -> Self {
         let (wake, listed, lists) = (Arc::default(), Arc::default(), wishes::Kept::default());
-        Self(Arc::new(Inner { store, uploads, shop, sealer, spool, wake, listed, lists }))
+        let reading = crate::disk_cache::Turns::default();
+        Self(Arc::new(Inner { store, uploads, shop, sealer, spool, wake, listed, lists, reading }))
     }
 
     /// Connect somebody's account with the cookie they pasted; its name there.

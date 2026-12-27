@@ -73,7 +73,16 @@ impl Purchases {
         Ok(out)
     }
 
+    /// The reading goes on when whoever asked gives up: a long list takes longer than an app waits, and the next look
+    /// finds it.
     async fn read_lists(&self, user: UserId) -> Result<Arc<Read>, BandcampError> {
+        let here = self.clone();
+        let read = tokio::spawn(async move { here.read_in_turn(user).await }).await;
+        read.unwrap_or_else(|e| Err(BandcampError::Away(e.to_string())))
+    }
+
+    async fn read_in_turn(&self, user: UserId) -> Result<Arc<Read>, BandcampError> {
+        let _one = self.0.reading.take(&user.raw().to_string()).await;
         let Some(account) = self.0.store.bandcamp_account(user).await? else {
             self.forget_lists(user);
             return Ok(Arc::default());
@@ -92,6 +101,10 @@ impl Purchases {
             Vec::new()
         });
         let lists = Arc::new(Read { wished, news });
+        // Another account was connected meanwhile, or none is: its lists aren't these.
+        if self.0.store.bandcamp_account(user).await?.is_none_or(|a| a.fan != account.fan) {
+            return Ok(lists);
+        }
         let mut kept = self.0.lists.lock().unwrap_or_else(PoisonError::into_inner);
         kept.insert(user, (Instant::now(), lists.clone()));
         Ok(lists)

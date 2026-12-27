@@ -1,11 +1,13 @@
 //! What the account's person bought on Bandcamp. Online only.
 
+use std::time::Duration;
+
 use chorus_wire::bandcamp::{
     BandcampDto, BandcampListsDto, BandcampNotesDto, ConnectBandcamp, FetchPurchases, SetBandcamp,
 };
 use reqwest::Method;
 
-use super::{Api, Failure};
+use super::{Api, Failure, decode};
 
 impl Api {
     /// The account there and its purchases; [`Failure`] "not found" when none is connected.
@@ -15,7 +17,10 @@ impl Api {
 
     /// What the person wishes for there, and what those they follow put out; nothing when no account is connected.
     pub async fn bandcamp_lists(&self) -> Result<BandcampListsDto, Failure> {
-        self.get("api/bandcamp/lists").await
+        // Bandcamp is asked slowly, page by page.
+        let path = "api/bandcamp/lists";
+        let req = self.asking(Method::GET, self.at(path)?).timeout(Duration::from_secs(5 * 60));
+        decode(path, &self.checked(req).await?)
     }
 
     /// What the artist wrote about an album on its page there (`at` as in `full_album`).
