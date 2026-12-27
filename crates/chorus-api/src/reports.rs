@@ -11,6 +11,8 @@ use chorus_services::reports::Told;
 use chorus_wire::connect::ClientMsg;
 use chorus_wire::reports::{NewReport, ReportDto, ReportKind};
 use tracing::warn;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::extract::Json;
 use crate::service_call::service_err;
@@ -18,6 +20,10 @@ use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
 
 /// The server's own warnings of so long before go along: most of what an app sees begins here.
 const BEFORE_MS: i64 = 10 * 60 * 1000;
+
+pub fn routes() -> OpenApiRouter<Arc<ApiState>> {
+    OpenApiRouter::new().routes(routes!(add)).routes(routes!(list)).routes(routes!(finish))
+}
 
 /// Tell that something went wrong. The same trouble told again is counted.
 #[utoipa::path(post, path = "/api/reports", tag = "personal", operation_id = "report", request_body = NewReport,

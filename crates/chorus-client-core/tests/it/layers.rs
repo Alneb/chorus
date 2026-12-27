@@ -1,12 +1,10 @@
-//! Layer parity, API ↔ client-core (owner, session 008: "a very important check that we need to
-//! mecanize"). Every operation in the server's OpenAPI document is either **reached by a client-core method**, proven here by
-//! calling every method once against a real in-process server and mapping each request it made
-//! to its operation, or **exempt with a stated reason**. A new route without a client method
-//! fails, a client method whose path or verb matches no route fails, and an exemption for a
-//! route the client now reaches (or that no longer exists) fails too.
+//! Layer parity, API ↔ client-core (owner, session 008: "a very important check that we need to mecanize"). Every
+//! operation in the server's OpenAPI document is either **reached by a client-core method**, proven here by calling
+//! every method once against a real in-process server and mapping each request it made to its operation, or **exempt
+//! with a stated reason**. A new route without a client method fails, a client method whose path or verb matches no
+//! route fails, and an exemption for a route the client now reaches (or that no longer exists) fails too.
 //!
-//! Answers don't matter here (a 403 or 404 still reached the route); what each method returns
-//! is tested where the feature is.
+//! Answers don't matter here (a 403 or 404 still reached the route); they are tested where the feature is.
 
 use crate::support;
 use std::collections::{BTreeMap, BTreeSet};
@@ -934,11 +932,10 @@ fn answer_type(spec: &Value, op: &str) -> Option<String> {
     Some(answer["content"]["application/json"]["schema"]["$ref"].as_str()?.to_owned())
 }
 
-/// API ↔ client decoding (G-077): every 2xx body the server sends
-/// to a client-core method decodes. Driven by the OpenAPI document, not a list: each operation
-/// that declares a JSON success body is either answered 2xx somewhere in the sweep (and then
-/// no call may have failed to decode), exempt from the client (layer parity's [`EXEMPT`]), or
-/// in [`SAME_ANSWER`] beside one with the same body.
+/// API ↔ client decoding (G-077): every 2xx body the server sends to a client-core method decodes. Driven by the
+/// OpenAPI document, not a list: each operation that declares a JSON success body is either answered 2xx somewhere in
+/// the sweep (and then no call may have failed to decode), exempt from the client (layer parity's [`EXEMPT`]), or in
+/// [`SAME_ANSWER`] beside one with the same body.
 #[tokio::test]
 async fn every_2xx_answer_decodes_in_client_core() {
     let server = support::start_linked().await;
