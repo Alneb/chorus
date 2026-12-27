@@ -23,11 +23,9 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use chorus_domain::stream::{
-    AlbumRef, ArtistRef, BandcampBandUrl, BandcampItemUrl, ProviderId, RemoteRef, StreamRef, TrackKind,
-};
+use chorus_domain::stream::{AlbumRef, ArtistRef, BandcampItemUrl, ProviderId, RemoteRef, StreamRef, TrackKind};
 use chorus_domain::time::UnixMs;
-use chorus_domain::title::{RecordingVersion, Title};
+use chorus_domain::title::Title;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -39,6 +37,10 @@ use super::{
 };
 use crate::extract::Extractor;
 use crate::http::{Answer, read_body};
+
+mod search;
+
+use search::{SearchRow, filter, hit, parse_search};
 
 const ID: ProviderId = ProviderId::Bandcamp;
 /// Where the search API answers.
@@ -104,13 +106,7 @@ impl Bandcamp {
 
     /// At most 50 rows, of everything together: asked for one kind, nothing else takes their places.
     async fn search_rows(&self, q: &str, kinds: Kinds) -> Result<Vec<SearchRow>, PageError> {
-        let filter = match (kinds.tracks, kinds.albums, kinds.artists) {
-            (true, false, false) => "t",
-            (false, true, false) => "a",
-            (false, false, true) => "b",
-            _ => "",
-        };
-        let body = json!({ "search_text": q, "search_filter": filter, "full_page": false, "fan_id": null });
+        let body = json!({ "search_text": q, "search_filter": filter(kinds), "full_page": false, "fan_id": null });
         let resp = self
             .http
             .post(format!("{}{SEARCH_PATH}", self.base))
@@ -143,85 +139,6 @@ impl Bandcamp {
         }
         Ok(text)
     }
-}
-
-/// One autocomplete row (only what chorus uses).
-#[derive(Debug, Clone, Deserialize)]
-struct SearchRow {
-    #[serde(rename = "type")]
-    kind: String,
-    name: Option<String>,
-    band_name: Option<String>,
-    album_name: Option<String>,
-    item_url_root: Option<String>,
-    item_url_path: Option<String>,
-    /// The album's picture. `img` names it by an address that doesn't exist; a band's is right.
-    art_id: Option<u64>,
-    img: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct SearchAnswer {
-    auto: SearchAuto,
-}
-
-#[derive(Debug, Deserialize)]
-struct SearchAuto {
-    results: Vec<serde_json::Value>,
-}
-
-fn parse_search(text: &str) -> Result<Vec<SearchRow>, PageError> {
-    let a: SearchAnswer = serde_json::from_str(text).map_err(|e| PageError::Shape(format!("search: {e}")))?;
-    // Row by row: one odd row is dropped, not the answer.
-    Ok(a.auto.results.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
-}
-
-/// A search row as a hit; `None` for kinds chorus doesn't show (fans) or ids that don't validate.
-fn hit(row: &SearchRow) -> Option<RemoteHit> {
-    let title = row.name.as_deref().map(str::trim).filter(|t| !t.is_empty())?.to_owned();
-    let path = row.item_url_path.as_deref().unwrap_or_default();
-    let (target, artists, album, album_type) = match row.kind.as_str() {
-        "t" => (
-            RemoteRef::Track {
-                stream: StreamRef::Bandcamp(BandcampItemUrl::parse_track(path).ok()?),
-                kind: TrackKind::Upload,
-            },
-            row.band_name.iter().cloned().collect(),
-            row.album_name.clone(),
-            None,
-        ),
-        "a" => (
-            RemoteRef::Album(AlbumRef::Bandcamp(BandcampItemUrl::parse_album(path).ok()?)),
-            row.band_name.iter().cloned().collect(),
-            None,
-            Some("Album".to_owned()),
-        ),
-        "b" => {
-            let root = row.item_url_root.as_deref().unwrap_or(path);
-            (RemoteRef::Artist(ArtistRef::Bandcamp(BandcampBandUrl::parse(root).ok()?)), Vec::new(), None, None)
-        }
-        _ => return None,
-    };
-    let version = match (&target, Title::parse(&title).version()) {
-        // A bare upload title says nothing about its version.
-        (RemoteRef::Track { .. }, RecordingVersion::Original) => RecordingVersion::Unknown,
-        (_, v) => v,
-    };
-    Some(RemoteHit {
-        target,
-        title,
-        artists,
-        album,
-        duration_ms: None,
-        year: None,
-        thumbnail: row.art_id.map(picture).or_else(|| row.img.clone()),
-        explicit: false,
-        isrc: None,
-        version,
-        album_type,
-        plays: None,
-        pages: Vec::new(),
-    })
 }
 
 /// The `data-tralbum` JSON of an item page (only what chorus uses).
@@ -646,6 +563,8 @@ impl StreamProvider for Bandcamp {
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::title::RecordingVersion;
+
     use super::*;
 
     fn fixture(name: &str) -> String {
