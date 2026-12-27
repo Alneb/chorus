@@ -41,6 +41,7 @@ jobs:
           # A new branch has nothing before it, and a rebased one may have lost it.
           if ! changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- $walk docs/scripts/pictures .github 2> /dev/null); then parts=$all
           elif [ "$changed" = $walk/walk.py ]; then parts=$(git show "$BEFORE:$walk/walk.py" | python3 $walk/walk.py parts)
+          elif [ "$changed" = $walk/tv.py ]; then parts='["tv"]'
           else parts=$all; fi
           echo "parts=$parts" | tee -a "$GITHUB_OUTPUT"
   walk:

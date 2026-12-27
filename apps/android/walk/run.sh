@@ -47,6 +47,13 @@ done
 python3 "$here/guess.py" "$work/data/chorus.db"
 python3 "$here/map.py" "$work/data/chorus.db"
 
+# An emulator that has just started may have no network for a minute or two, and now and then none until it is switched.
+for i in $(seq 90); do
+  adb shell ping -c 1 -W 1 10.0.2.2 > /dev/null 2>&1 && break
+  if [ "$i" = 45 ]; then adb shell svc wifi disable; adb shell svc wifi enable; fi
+  sleep 1
+done
+
 # Still pictures: no animation to wait for, and no keyboard over the page.
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $scale 0; done
 adb shell settings put secure show_ime_with_hard_keyboard 0
