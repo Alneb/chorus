@@ -133,10 +133,10 @@ private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
   Tinted(far.cover, Modifier.fillMaxWidth()) {
     val colours = LocalColours.current
     val tv = LocalTv.current
-    val cover = @Composable {
+    val cover: @Composable () -> Unit = {
       BoxWithConstraints { Cover(far.cover, far.title, if (!screen.album) 170.dp else if (tv) 190.dp else headCover(maxWidth), round = !screen.album) }
     }
-    val words = @Composable {
+    val words: @Composable () -> Unit = {
       Text(far.title, Modifier.padding(top = 10.dp), style = Type.title)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(if (tv) 24.dp else 12.dp)) {
         for (who in far.by) Text(who.name, Modifier.presses { nav.follow(who.to) }, style = Type.strong)
@@ -145,12 +145,12 @@ private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
       far.saved?.let { Text(it, style = Type.small, color = colours.soft) }
     }
     val aside = if (tv) Modifier else Modifier.offset(x = (-12).dp)
-    val buttons = @Composable {
+    val buttons: @Composable () -> Unit = {
       if (screen.album && far.saved == null) Press(Glyph.HEART, "Save to your library", { model.save(far, changed) }, aside)
       Press(Glyph.MORE, "More about ${far.title}", ::more, aside)
     }
-    val shuffle = @Composable { Press(Glyph.SHUFFLE, "Shuffle", { model.playListed(far.songs, null, true) }, enabled = far.songs.isNotEmpty()) }
-    val start = @Composable { RoundPlay(54.dp, false, { model.playListed(far.songs, null, false) }, enabled = far.songs.isNotEmpty()) }
+    val shuffle: @Composable () -> Unit = { Press(Glyph.SHUFFLE, "Shuffle", { model.playListed(far.songs, null, true) }, enabled = far.songs.isNotEmpty()) }
+    val start: @Composable () -> Unit = { RoundPlay(54.dp, false, { model.playListed(far.songs, null, false) }, enabled = far.songs.isNotEmpty()) }
     if (tv) TvHead(cover, words, start) {
       shuffle()
       buttons()

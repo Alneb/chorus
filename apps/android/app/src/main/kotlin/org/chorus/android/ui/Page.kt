@@ -394,11 +394,11 @@ internal fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Un
     val colours = LocalColours.current
     val tv = LocalTv.current
     val all = songsOf(page, full)
-    val cover = @Composable {
+    val cover: @Composable () -> Unit = {
       if (place is Place.Artist) Cover(page.covers.firstOrNull(), page.title, 170.dp, round = true)
       else BoxWithConstraints { Covers(page.covers, page.title, if (tv) 190.dp else headCover(maxWidth)) }
     }
-    val words = @Composable {
+    val words: @Composable () -> Unit = {
       Text(withLatin(page.title), Modifier.padding(top = 10.dp), style = Type.title)
       // A long name has a line of its own, the facts then come under it.
       FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -418,7 +418,7 @@ internal fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Un
         if (missed > 0 && !LocalAway.current) Quiet("Try again", onClick = model::retryDownloads)
       }
     }
-    val buttons = @Composable {
+    val buttons: @Composable () -> Unit = {
       if (place is Place.Album || place is Place.Artist) Press(
         Glyph.HEART,
         if (place is Place.Album) "Love this album" else "Love this artist",
@@ -430,8 +430,8 @@ internal fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Un
       if (keepable(place) || page.songs.any { it.own != Own.NO }) DownloadButton(page, all) { menus.downloads(place, page, full, model) }
       Press(Glyph.MORE, "More about ${page.title}", { menus.open(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, menus, picking, arrange)) })
     }
-    val shuffle = @Composable { Press(Glyph.SHUFFLE, "Shuffle", { play(true) }, enabled = plays) }
-    val start = @Composable { RoundPlay(54.dp, false, { play(false) }, enabled = plays) }
+    val shuffle: @Composable () -> Unit = { Press(Glyph.SHUFFLE, "Shuffle", { play(true) }, enabled = plays) }
+    val start: @Composable () -> Unit = { RoundPlay(54.dp, false, { play(false) }, enabled = plays) }
     if (tv) TvHead(cover, words, start) {
       shuffle()
       buttons()
