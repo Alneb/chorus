@@ -30,6 +30,12 @@ pub fn taking_in(
     db: &Path,
 ) -> anyhow::Result<(Uploads, Purchases)> {
     let spool = db.parent().unwrap_or_else(|| Path::new(".")).join("bandcamp-spool");
+    // A server that was killed in the middle left its archives there, gigabytes of them.
+    if let Err(e) = std::fs::remove_dir_all(&spool)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(stage = "bandcamp", "archives left by an earlier run can't be deleted: {e}");
+    }
     let uploads = Uploads::new(store.clone(), scans.clone());
     let purchases = Purchases::new(store.clone(), uploads.clone(), BandcampBuys::new(HOME, PACE)?, sealer, spool);
     discover.play_full(in_full(store, &purchases, db)?);
