@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.node.DelegatableNode
@@ -86,6 +87,7 @@ val LocalTv = staticCompositionLocalOf { false }
 
 /** Seen from a sofa, not from a hand. */
 private const val LARGER = 1.15f
+private val OKAY = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 fun onTv(context: Context): Boolean =
   // The walk's emulator has no television to offer (apps/android/walk/tv.py).
@@ -155,16 +157,24 @@ fun pillLook(): Indication = if (LocalTv.current) FocusFrame(LocalColours.curren
 @Composable
 fun wordsLook(): Indication = if (LocalTv.current) FocusFrame(LocalColours.current.ink, out = 8.dp) else LocalIndication.current
 
+/** Where the remote begins on a page that says so; else at what is nearest to its corner. */
+private class Begins {
+  var at: FocusRequester? = null
+}
+
+private val LocalBegins = staticCompositionLocalOf { Begins() }
+
 /** The top of a page: its cover, and beside it what it is and what can be done with it. The remote begins at `play`. */
 @Composable
 fun TvHead(cover: @Composable () -> Unit, words: @Composable () -> Unit, play: @Composable () -> Unit, acts: @Composable RowScope.() -> Unit) {
   val first = remember { FocusRequester() }
+  val begins = LocalBegins.current
+  DisposableEffect(begins) {
+    begins.at = first
+    onDispose { begins.at = null }
+  }
   Row(
-    Modifier
-      .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Enter) first.requestFocus() } }
-      .focusGroup()
-      .fillMaxWidth()
-      .padding(start = GUTTER, end = GUTTER, bottom = 16.dp),
+    Modifier.focusGroup().fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 16.dp),
     Arrangement.spacedBy(24.dp),
     Alignment.Bottom,
   ) {
@@ -212,7 +222,14 @@ fun pressLook(otherwise: Indication?): Indication? = if (LocalTv.current) LocalI
 fun TvFrame(nav: Nav, covered: Boolean, content: @Composable ColumnScope.() -> Unit) {
   val rail = remember { FocusRequester() }
   LaunchedEffect(Unit) { rail.enter() }
-  Row(Modifier.focusProperties { onEnter = { if (covered) cancelFocusChange() } }.focusGroup().padding(vertical = 20.dp)) {
+  Row(
+    Modifier
+      .focusProperties { onEnter = { if (covered) cancelFocusChange() } }
+      // Held, OK would also go on to a button inside what it is held on.
+      .onKeyEvent { it.key in OKAY && it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount > 0 }
+      .focusGroup()
+      .padding(vertical = 20.dp),
+  ) {
     Column(
       Modifier.width(146.dp).fillMaxHeight().padding(start = 28.dp, end = 8.dp).focusRequester(rail).focusGroup().selectableGroup(),
       Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
@@ -232,6 +249,7 @@ fun TvFrame(nav: Nav, covered: Boolean, content: @Composable ColumnScope.() -> U
 fun TvPage(nav: Nav, content: @Composable () -> Unit) {
   if (!LocalTv.current) return content()
   val here = remember { FocusRequester() }
+  val begins = remember { Begins() }
   DisposableEffect(here) {
     val leaves = { runCatching { here.saveFocusedChild() }; Unit }
     nav.leaves = leaves
@@ -243,9 +261,9 @@ fun TvPage(nav: Nav, content: @Composable () -> Unit) {
       if (runCatching { here.restoreFocusedChild() }.getOrDefault(false)) return@LaunchedEffect
       delay(50)
     }
-    here.enter()
+    here.enter { begins.at }
   }
-  Box(Modifier.fillMaxSize().focusRequester(here).focusGroup()) { content() }
+  CompositionLocalProvider(LocalBegins provides begins) { Box(Modifier.fillMaxSize().focusRequester(here).focusGroup()) { content() } }
 }
 
 @Composable
@@ -320,10 +338,10 @@ fun Modifier.leaves(): Modifier {
   }
 }
 
-/** Go into it, as soon as there is something to stand on: a page may still be read. */
-suspend fun FocusRequester.enter() {
+/** Go into it, at `first` if it can be stood on, as soon as there is something to stand on: a page may still be read. */
+suspend fun FocusRequester.enter(first: () -> FocusRequester? = { null }) {
   repeat(30) {
-    if (runCatching { requestFocus(FocusDirection.Enter) }.getOrDefault(false)) return
+    for (to in listOfNotNull(first(), this)) if (runCatching { to.requestFocus(FocusDirection.Enter) }.getOrDefault(false)) return
     delay(100)
   }
 }

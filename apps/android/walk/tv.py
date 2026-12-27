@@ -176,6 +176,23 @@ def start_page(r: Remote) -> None:
     look(r.phone, "tv-home-further")
 
 
+def long_road(r: Remote) -> None:
+    """The album's page, from wherever one is."""
+    if not r.phone.find("More about Long Road"):
+        r.side("Library")
+        r.open("Albums")
+        r.open("Long Road")
+        r.phone.see("More about Long Road")
+        r.framed()
+
+
+def sounding(r: Remote) -> None:
+    if r.phone.playing_at() is None:
+        long_road(r)
+        r.open("Harbour")
+        playing(r.phone)
+
+
 def albums(r: Remote) -> None:
     r.side("Library")
     look(r.phone, "tv-library")
@@ -193,7 +210,7 @@ def albums(r: Remote) -> None:
 
 
 def plays(r: Remote) -> None:
-    r.open("Long Road")
+    long_road(r)
     r.open("Harbour")
     playing(r.phone)
     look(r.phone, "tv-playing-small")
@@ -202,6 +219,7 @@ def plays(r: Remote) -> None:
 
 
 def menu(r: Remote) -> None:
+    long_road(r)
     r.to("Lantern")
     r.hold(OK)
     r.phone.see("Play next")
@@ -209,13 +227,16 @@ def menu(r: Remote) -> None:
     r.framed()
     look(r.phone, "tv-menu")
     r.press(BACK, rest=1)
-    r.framed()
+    if (said := r.framed()).startswith("More about") or "Lantern" not in said:
+        raise Missing(f"after its menu the frame is around “{said}”, not the song")
 
 
 def player(r: Remote) -> None:
+    sounding(r)
     for _ in range(25):
         frame, _ = r.screen()
-        if frame and frame.y0 > 880:
+        # The small player as a whole, not one of its buttons.
+        if frame and frame.x1 - frame.x0 > 1000 and "Choose a device" in r.on():
             break
         r.press(DOWN)
     look(r.phone, "tv-small-player")
@@ -267,6 +288,16 @@ def others(r: Remote) -> None:
         look(r.phone, f"tv-{part.lower()}-further")
 
 
+def again(p: Phone) -> None:
+    """The next step begins at the start page, not where this one broke off."""
+    try:
+        p.stop()
+        p.start()
+        p.see("Newly added", 40)
+    except (Missing, OSError, subprocess.SubprocessError):
+        pass
+
+
 def main() -> int:
     url, shots = sys.argv[1], Path(sys.argv[2])
     p = Phone(shots)
@@ -299,6 +330,7 @@ def main() -> int:
             failed += 1
             if name == "sign in" and not by_taps(p):
                 break
+            again(p)
     return 1 if failed else 0
 
 
