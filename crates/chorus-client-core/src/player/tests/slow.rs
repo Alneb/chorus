@@ -26,5 +26,9 @@ async fn a_song_that_takes_long_to_begin_is_told_with_what_it_waited_for() {
     r.playing(62).await;
     let slow = r.snaps.borrow().slow.clone();
     assert_eq!(slow.count, 1);
-    assert!(slow.last.starts_with("a song took 5.") && slow.last.contains("5.0 s to find what plays it"), "{slow:?}");
+    // The five seconds, and the pause of a skip soon after another start.
+    assert!(
+        slow.last.starts_with("a song took 5.4 s") && slow.last.contains("5.4 s to find what plays it"),
+        "{slow:?}"
+    );
 }
