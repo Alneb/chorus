@@ -188,6 +188,36 @@ void test("so does a next one that streams", () =>
     await goesOn(page, "First Light", "Morning", ["Morning", "> Calm", "Evening", "Midnight"]);
   }));
 
+/** The connection died at a song's end, and the next one came 62 s later (2026-12-26). It is loaded: it plays, and the
+ *  server hears of it once it answers. */
+void test("the next song doesn't wait for a server that says nothing", () =>
+  flow("silent-server", DESK, async (page) => {
+    await page.addInitScript(() => {
+      const made: HTMLAudioElement[] = [];
+      const Sound = window.Audio;
+      window.Audio = new Proxy(Sound, { construct: () => { const a = new Sound(); made.push(a); return a; } });
+      window.addEventListener("to-the-end", () => { for (const a of made) if (!a.paused) a.currentTime = a.duration - 5; });
+    });
+    await openAlbum(page, "Slow");
+    await row(page, "Drift").dblclick({ position: { x: 600, y: 8 } });
+    await sounds(page);
+    await queueIs(page, ["> Drift", "Shore"]);
+    let silent = true;
+    await page.route("**/api/queue", async (route) => {
+      if (!silent) return route.continue();
+      await new Promise((done) => setTimeout(done, 12_000));
+      return route.abort();
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event("to-the-end")));
+    const bar = page.getByRole("region", { name: "Player" });
+    await bar.getByText("Shore").first().waitFor({ timeout: 10_000 });
+    await sounds(page);
+    silent = false;
+    await page.waitForTimeout(12_000);
+    await queueIs(page, ["Drift", "> Shore"]);
+    assert.equal(await bar.getByText("Shore").count() > 0, true, "it plays on");
+  }));
+
 void test("on a phone a tap on a row plays it", () =>
   flow("phone", PHONE, async (page) => {
     await openAlbum(page, "Second Wind");

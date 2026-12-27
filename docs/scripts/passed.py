@@ -32,11 +32,11 @@ def other_workflows(own):
 # What each check doesn't look at. Left out is only what is sure: a check that runs once too often costs minutes.
 EXCEPT = {
     # Its tests read the design documents and which pages the web has.
-    "rust": [KOTLIN, WALK, E2E, r"^docs/reports/", r"^web/src/.*\.(svelte|css)$", other_workflows("ci.yml")],
+    "rust": [KOTLIN, WALK, E2E, r"^docs/reports/", r"^web/src/.*\.(svelte|css|ts)$", other_workflows("ci.yml")],
     # It reads the API's description and the examples shared with the other clients.
     "web": [r"^(crates|apps)/.*\.(rs|sql|kt|kts|py|sh)$", r"^\.sqlx/", r"^extract/", PROSE, other_workflows("ci.yml")],
     "flows": [r"^apps/", RUST_TESTS, PROSE, other_workflows("image.yml")],
-    "bridge": [KOTLIN, WALK, E2E, PROSE, r"^extract/", r"^web/src/.*\.(svelte|css)$", other_workflows("android-kotlin.yml")],
+    "bridge": [KOTLIN, WALK, E2E, PROSE, r"^extract/", r"^web/src/.*\.(svelte|css|ts)$", other_workflows("android-kotlin.yml")],
     "apk": [WALK, E2E, PROSE, RUST_TESTS, r"^extract/", other_workflows("android-kotlin.yml")],
     # The app and the server together.
     "walk": [PROSE, RUST_TESTS, E2E, other_workflows("android-kotlin.yml")],

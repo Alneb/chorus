@@ -17,7 +17,7 @@ import { SystemControls } from "./mediaSession";
 import type { SoundMenu } from "./sound";
 import { chooseSound, equaliserBands, soundMenu } from "./soundMenu";
 import { waitsAfter } from "./loading";
-import { atEnd, patience, startAt } from "./onward";
+import { atEnd, patience, pauseBefore, startAt, TRIES } from "./onward";
 import { PlayLog } from "./plays";
 import { failureReason } from "../streaming.svelte";
 import { sections } from "./queue";
@@ -42,6 +42,8 @@ const REPORT_EVERY = 10_000;
 const PREPARE_BEFORE = 25_000;
 /** A start that is refused is refused at once; one that loads may take longer than the next command waits. */
 const REFUSED_WITHIN = 1500;
+/** The server's answer at a song's end is waited for this long, when the next song could play. */
+const ANSWERS_SOON = 1000;
 /** After this many songs in a row without sound the player stops. */
 const SILENT_AT_MOST = 3;
 
@@ -393,7 +395,68 @@ export class BrowserPlayer extends Queued implements Player {
   }
 
   async #edit(op: Parameters<typeof editQueue>[1], play = false): Promise<void> {
+    await this.#settle();
     this.queue = await editQueue(this.queue, op, play, (newer) => { this.queue = newer; });
+  }
+
+  /** The songs that were over when the next one began without the server's answer: its queue may still stand there. */
+  #owes: EntryId[] = [];
+
+  /** The server's queue goes on from the songs it is owed for, before anything else is asked of it. */
+  async #settle(): Promise<void> {
+    if (this.#owes.length === 0) return;
+    let queue = await readQueue();
+    for (const from of this.#owes) {
+      if (queue.current === from) queue = await editQueue(queue, { op: "advance", from }, false, () => undefined);
+    }
+    this.queue = queue;
+    this.#owes = [];
+  }
+
+  /** Until the server has heard of it; the music plays meanwhile. */
+  #settles(tries = 0): void {
+    if (tries === TRIES) return;
+    setTimeout(() => {
+      if (this.#owes.length === 0) return;
+      this.#do(async () => {
+        try {
+          await this.#settle();
+          // Somebody else moved it on meanwhile.
+          if (this.#sounding && this.#loaded !== this.queue?.current) await this.#playHere(0);
+        } catch (e) {
+          if (!away(e)) throw e;
+          this.#settles(tries + 1);
+        }
+      });
+    }, pauseBefore(tries));
+  }
+
+  /** On from `from`, which is over. A connection that died says nothing for half a minute (2026-12-26): the next song, when
+      it is loaded already, doesn't wait for that. Whether it plays then. */
+  async #onward(from: EntryId | null, mix: number): Promise<boolean> {
+    const next = this.#after;
+    const answer = this.#edit({ op: "advance", from });
+    const late = Symbol("late");
+    const first = await Promise.race([answer, new Promise<symbol>((done) => setTimeout(() => { done(late); }, ANSWERS_SOON))]);
+    const queue = this.queue;
+    const plays = first === late && this.#sounding && queue?.current === from && next !== undefined && this.#ahead.ready(next.id) !== undefined;
+    if (!plays) {
+      await answer;
+      return false;
+    }
+    // Held until it is looked at below.
+    answer.catch(() => undefined);
+    this.#gap.note("the server is late, the next song plays");
+    this.queue = { ...queue, current: next.id };
+    await this.#playHere(0, undefined, mix);
+    try {
+      await answer;
+    } catch (e) {
+      if (!away(e) || from === null) throw e;
+      this.#owes.push(from);
+      this.#settles();
+    }
+    return true;
   }
 
   /** Read until it was: nothing else might tell of the queue again. */
@@ -412,9 +475,11 @@ export class BrowserPlayer extends Queued implements Player {
   async #took(queue: Queue, resume = false): Promise<void> {
     if (!this.#afresh && queue.version <= (this.queue?.version ?? -1)) return;
     this.#afresh = false;
-    this.queue = queue;
-    if (this.#sounding && this.#loaded !== queue.current) await this.#playHere(0);
-    else await this.#show(resume || this.#loaded !== queue.current ? queue.position_ms : undefined);
+    if (this.#owes.length > 0) await this.#settle();
+    else this.queue = queue;
+    const now = this.queue ?? queue;
+    if (this.#sounding && this.#loaded !== now.current) await this.#playHere(0);
+    else await this.#show(resume || this.#loaded !== now.current ? now.position_ms : undefined);
   }
 
   /** The current song's facts on screen; nothing starts. */
@@ -598,7 +663,7 @@ export class BrowserPlayer extends Queued implements Player {
     const from = this.queue?.current ?? null;
     this.#do(async () => {
       try {
-        await this.#edit({ op: "advance", from });
+        const plays = await this.#onward(from, mix);
         this.#gap.note("the queue went on");
         if (!this.#sounding) {
           // Paused between the two.
@@ -608,7 +673,7 @@ export class BrowserPlayer extends Queued implements Player {
           this.#report();
           return;
         }
-        await this.#playHere(0, undefined, mix);
+        if (!plays || this.#loaded !== this.queue?.current) await this.#playHere(0, undefined, mix);
       } catch (e) {
         this.#gap.note(`failed: ${e instanceof Error ? e.message : "?"}`);
         // Mixed over its end, the song may not be over yet: then its own end asks again.
@@ -626,6 +691,7 @@ export class BrowserPlayer extends Queued implements Player {
     if (why instanceof WantsPress) throw why;
     if (away(why)) {
       this.#awaits(0, async () => {
+        await this.#settle();
         // The edit may have arrived though its answer didn't.
         this.queue = await readQueue();
         if ((this.queue.current ?? null) === from) await this.#edit({ op: "advance", from });
