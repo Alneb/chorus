@@ -1086,6 +1086,8 @@ Each person connects their own account, and what they bought stands in their own
   service, in FLAC where Bandcamp has it. New purchases download by themselves only if the person says so. The archive is
   unpacked in `bandcamp-spool/` beside the database, and nothing in it decides where a file goes: its songs and cover are
   handed on as uploads of that person, so tags, folders, room, limits and files that are here already are treated as there.
+- A purchase whose files here are compressed (ripped from elsewhere, say) says so on its album page, and comes from Bandcamp
+  at a press. The files that were here stay beside the new ones, which play from then on as the better copy.
 - A download that fails for now is tried six times, from an hour apart to a day; then the settings say why. When Bandcamp
   asks for patience, everything waits as long as it says.
 - A sign-in that ended stops all questions, and the settings ask for a new one. Disconnecting forgets the cookie and the
