@@ -266,7 +266,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Users (create, admin, curator, guest, disable, delete, bring back, password, log out) | web only: administration stays on the web |  |  |
 | Every user's devices (admin) | web only: administration stays on the web |  |  |
 | The extractor's automatic updates: status, history, hold, check now (admin) | web only: administration stays on the web |  |  |
-| YouTube cookies for when YouTube refuses the server: upload, remove (admin) | web only: administration stays on the web |  |  |
+| YouTube cookies for when YouTube refuses the server: upload, remove (admin) | `youtube_account`, `signed_in_at_youtube`, `connect_youtube`, `disconnect_youtube` (Settings: a sign-in on Google’s own page) |  |  |
 | The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) | `server_now` (what needs looking at, for who manages the server); the rest web only: administration stays on the web |  |  |
 | Tell that something went wrong (the apps do it by themselves too), and what was told (admin) | `report`, `crashed`, and by themselves; reading them is web only: administration stays on the web |  |  |
 | Background jobs and every user's scrobble accounts (admin) | web only: administration stays on the web |  |  |

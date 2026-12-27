@@ -73,6 +73,7 @@ fun SettingsScreen() {
         Goes("Bring in your listens", "From Spotify, Last.fm and others") { nav.go(Screen.Aside(Side.IMPORTS)) }
         OwnData()
         ToBandcamp()
+        ToYoutube()
         Goes("Loved and rated", "Hearts, stars and hidden things, with undo") { nav.go(Screen.Aside(Side.MARKS)) }
         Goes("Never played again", "Songs and artists you turned away") {
           nav.past = LEARNED

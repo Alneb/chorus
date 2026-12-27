@@ -80,5 +80,6 @@ mod wanted;
 mod which_song;
 mod who;
 mod words;
+mod youtube;
 
 uniffi::setup_scaffolding!("chorus");

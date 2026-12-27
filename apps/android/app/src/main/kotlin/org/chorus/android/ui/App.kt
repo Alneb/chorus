@@ -281,6 +281,7 @@ private fun Pages(nav: Nav) {
             Side.HOLES -> MissingSongsScreen()
             Side.WANTED -> WantedScreen()
             Side.BANDCAMP -> BandcampScreen()
+            Side.YOUTUBE -> YoutubeScreen()
             Side.WISHES -> WishesScreen()
             Side.SOUND -> SoundScreen()
             Side.GATE -> GateScreen()

@@ -206,6 +206,9 @@ the pause are in `extract/youtube-budget.json`, so a restart doesn't reset them.
   YouTube renewed is kept as after any other use. At most four requests a day; cookies it signed out are left alone.
 - **From a private window.** A browser in use renews its cookies every few minutes, and YouTube then refuses the copy.
   An upload with cookies of Google's mail, calendar or documents comes from such a browser: the page says so (`everyday`).
+- **Signed in from the phone.** The Android app opens Google's login page in its own browser, hands the cookies on and
+  forgets them without signing out ("YouTube sign-in" in its settings, for an administrator). Only the server uses that
+  sign-in afterwards. Google may refuse a login inside an app; the upload on the web stays for that.
 - **An end.** When YouTube signs the account out, the cookies aren't used again, and the Server page says so.
 - **A secret.** No answer, error or log line has any of the content.
 
