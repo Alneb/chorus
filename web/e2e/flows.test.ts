@@ -196,7 +196,13 @@ void test("the next song doesn't wait for a server that says nothing", () =>
       const made: HTMLAudioElement[] = [];
       const Sound = window.Audio;
       window.Audio = new Proxy(Sound, { construct: () => { const a = new Sound(); made.push(a); return a; } });
-      window.addEventListener("to-the-end", () => { for (const a of made) if (!a.paused) a.currentTime = a.duration - 5; });
+      // Taken by the element that plays, once it knows how long the song is.
+      window.addEventListener("to-the-end", (e) => {
+        const plays = made.find((a) => !a.paused && a.duration > 0);
+        if (plays === undefined) return;
+        plays.currentTime = plays.duration - 5;
+        e.preventDefault();
+      });
     });
     await openAlbum(page, "Slow");
     await row(page, "Drift").dblclick({ position: { x: 600, y: 8 } });
@@ -208,7 +214,7 @@ void test("the next song doesn't wait for a server that says nothing", () =>
       await new Promise((done) => setTimeout(done, 12_000));
       return route.abort();
     });
-    await page.evaluate(() => window.dispatchEvent(new Event("to-the-end")));
+    await page.waitForFunction(() => !window.dispatchEvent(new Event("to-the-end", { cancelable: true })));
     const bar = page.getByRole("region", { name: "Player" });
     await bar.getByText("Shore").first().waitFor({ timeout: 10_000 });
     await sounds(page);
