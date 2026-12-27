@@ -297,7 +297,11 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   if ((record || place is Place.Edition) && model.core.adds()) add(Choice(Glyph.DISC, "Which files play", group = Group.MORE) { menus.files(model, place, page.title) })
   // On its own page there is a button for both.
   if (arrange == null) ownChoice(page.songs) { model.own(place) }?.let(::add)
-  if (arrange == null && keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this $DEVICE" else "Download to this $DEVICE", fill = page.kept, group = Group.MAIN) { menus.keeping(place, page, model) })
+  if (arrange == null && keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this $DEVICE" else "Download to this $DEVICE", fill = page.kept, group = Group.MAIN) {
+    menus.keeping(place, page, model)
+    // A list knows only the songs of an album that have played: the others come too.
+    if (!page.kept && place is Place.Album) model.completeAlbum(place.id)
+  })
   if (record) {
     add(Choice(Glyph.HEART, if (page.starred) "Loved" else "Love", fill = page.starred, group = Group.QUICK) { model.star(place, !page.starred) })
     if (page.songs.isEmpty()) add(starsChoice(page.stars.toInt()) { model.rate(place, it) })

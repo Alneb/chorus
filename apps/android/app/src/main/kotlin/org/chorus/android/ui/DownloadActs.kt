@@ -25,6 +25,8 @@ fun Model.keepAll(places: List<Place>, n: Int) {
   awaited = SEVERAL
   said.value = if (n == 0) "They stay on this $DEVICE." else keepSays(songs(n), true, here = false, away = status.value.reached != Reached.HERE)
   attempt { core.keepAll(places) }
+  // One after the other: each has the server ask other services.
+  if (status.value.reached == Reached.HERE) attempt { for (p in places) if (p is Place.Album) core.completeAlbum(p.id) }
 }
 
 /** The answer to a press on "Download to this phone", or on what takes that back. */
@@ -55,7 +57,9 @@ fun Model.own(place: Place) = slowly(ASKING) {
 }
 
 /** The rest of an album that is kept on this phone: the server finds a place for each song, and the phone gets it then. */
-fun Model.completeAlbum(id: String) = attempt { core.completeAlbum(id) }
+fun Model.completeAlbum(id: String) {
+  if (status.value.reached == Reached.HERE) attempt { core.completeAlbum(id) }
+}
 
 /** The whole of an album: what is known of it at once, then the songs nobody played yet. */
 fun Model.ownAlbum(id: String) = slowly(ASKING) {
