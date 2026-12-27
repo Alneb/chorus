@@ -7,7 +7,9 @@ import android.provider.Settings
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -34,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -101,11 +104,11 @@ fun ForRemote(tv: Boolean, content: @Composable () -> Unit) {
 }
 
 /** A frame around what has the focus, inside its edge, so that nothing cuts it. */
-private data class FocusFrame(private val ink: Color) : IndicationNodeFactory {
-  override fun create(interactionSource: InteractionSource): DelegatableNode = FrameNode(interactionSource, ink)
+private data class FocusFrame(private val ink: Color, private val pill: Boolean = false) : IndicationNodeFactory {
+  override fun create(interactionSource: InteractionSource): DelegatableNode = FrameNode(interactionSource, ink, pill)
 }
 
-private class FrameNode(private val from: InteractionSource, private val ink: Color) : Modifier.Node(), DrawModifierNode {
+private class FrameNode(private val from: InteractionSource, private val ink: Color, private val pill: Boolean) : Modifier.Node(), DrawModifierNode {
   private var focused = false
   private var pressed = false
 
@@ -126,10 +129,32 @@ private class FrameNode(private val from: InteractionSource, private val ink: Co
   override fun ContentDrawScope.draw() {
     drawContent()
     if (!focused && !pressed) return
-    val round = CornerRadius(minOf(size.minDimension / 2, 10.dp.toPx()))
+    // What is small and square here is a round button.
+    val whole = pill || size.width == size.height && size.width <= 80.dp.toPx()
+    val round = CornerRadius(if (whole) size.minDimension / 2 else minOf(size.minDimension / 2, 10.dp.toPx()))
     if (pressed) drawRoundRect(ink.copy(alpha = 0.14f), cornerRadius = round)
     val thick = 3.dp.toPx()
     drawRoundRect(ink, Offset(thick / 2, thick / 2), Size(size.width - thick, size.height - thick), round, Stroke(thick))
+  }
+}
+
+/** The look of a press on a button with round ends. */
+@Composable
+fun pillLook(): Indication = if (LocalTv.current) FocusFrame(LocalColours.current.ink, pill = true) else LocalIndication.current
+
+/** Up and down move `text`, which has nothing to stand on, while the remote is on what this is of. */
+@Composable
+fun Modifier.moves(text: ScrollState): Modifier {
+  if (!LocalTv.current) return this
+  val scope = rememberCoroutineScope()
+  return onPreviewKeyEvent { press ->
+    val way = when (press.key) {
+      Key.DirectionUp -> -1
+      Key.DirectionDown -> 1
+      else -> return@onPreviewKeyEvent false
+    }
+    if (press.type == KeyEventType.KeyDown) scope.launch { text.animateScrollBy(way * text.viewportSize * 0.6f) }
+    true
   }
 }
 

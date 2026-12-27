@@ -79,7 +79,7 @@ fun Fill(says: String, modifier: Modifier = Modifier, glyph: Glyph? = null, enab
       .heightIn(min = 48.dp)
       .clip(RoundedCornerShape(24.dp))
       .background(if (enabled) colours.fill else colours.hover)
-      .clickable(enabled, role = Role.Button, onClick = onClick)
+      .clickable(null, pillLook(), enabled, role = Role.Button, onClick = onClick)
       .padding(horizontal = 22.dp),
     Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     Alignment.CenterVertically,

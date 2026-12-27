@@ -50,19 +50,23 @@ fun NewsOnce() {
 @Composable
 fun NewsSheet(news: WhatsNew, close: () -> Unit) =
   ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = LocalColours.current.panel, contentColor = LocalColours.current.ink) {
-    Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = GUTTER, end = GUTTER, bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
+    val text = rememberScrollState()
+    Column(Modifier.navigationBarsPadding().padding(start = GUTTER, end = GUTTER, bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Mark(30.dp)
         Text(news.title, style = Type.heading)
       }
-      Text(news.lead, color = LocalColours.current.soft)
-      for (item in news.items) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Drawn(Glyph.entries.find { it.name.equals(item.icon, ignoreCase = true) } ?: Glyph.MIX, null, size = 22.dp, tint = LocalColours.current.accent)
-        Column(Modifier.weight(1f)) {
-          Text(item.title, style = Type.strong)
-          Text(item.text, style = Type.small, color = LocalColours.current.soft)
+      Column(Modifier.weight(1f, fill = false).verticalScroll(text), Arrangement.spacedBy(if (LocalTv.current) 10.dp else 16.dp)) {
+        Text(news.lead, color = LocalColours.current.soft)
+        for (item in news.items) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+          Drawn(Glyph.entries.find { it.name.equals(item.icon, ignoreCase = true) } ?: Glyph.MIX, null, size = 22.dp, tint = LocalColours.current.accent)
+          Column(Modifier.weight(1f)) {
+            Text(item.title, style = Type.strong)
+            Text(item.text, style = Type.small, color = LocalColours.current.soft)
+          }
         }
       }
-      Box(Modifier.begins()) { Fill("Start listening", Modifier.fillMaxWidth(), onClick = close) }
+      // In sight however long the text is.
+      Box(Modifier.moves(text).begins()) { Fill("Start listening", Modifier.fillMaxWidth(), onClick = close) }
     }
   }

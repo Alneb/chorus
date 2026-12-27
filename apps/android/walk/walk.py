@@ -1845,7 +1845,7 @@ def told_what_chorus_is(p: Phone, name: str, then: str) -> None:
         if p.find("Welcome to chorus"):
             p.see("A radio you can correct")
             look(p, f"welcome-{name}")
-            p.scroll_tap("Start listening")
+            p.tap("Start listening")
             p.gone("Welcome to chorus")
             return
         if p.find(then):
