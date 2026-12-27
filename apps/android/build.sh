@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The Kotlin app's APK (docs/design/ANDROID.md): bash apps/android/build.sh [--release] [--check] [aarch64] [x86_64]
-# (the phone; the emulator; one APK holds both). Debug unless --release, which signs with the one release
+# The Kotlin app's APK (docs/design/ANDROID.md): bash apps/android/build.sh [--release] [--check] [aarch64] [armv7] [x86_64]
+# (phones; televisions, whose apps are often 32-bit; the emulator; one APK holds them all). Debug unless --release, which signs with the one release
 # key (docs/design/APP.md §6): CHORUS_KEYSTORE, CHORUS_KEYSTORE_PASSWORD, CHORUS_KEY_ALIAS (default: chorus).
 # --check also runs Kotlin's tests and lint.
 #   env: ANDROID_HOME (platforms/android-36, build-tools, ndk/<version>), JAVA_HOME (17 or 21)
@@ -30,13 +30,15 @@ if [[ $mode == release ]]; then profile=(--release); folder=release; fi
 for arch in "$@"; do
   case $arch in
     aarch64) abi=arm64-v8a ;;
+    armv7) abi=armeabi-v7a ;;
     x86_64) abi=x86_64 ;;
     *) echo "unknown phone $arch" >&2; exit 2 ;;
   esac
-  triple=$arch-linux-android
+  triple=$arch-linux-android clang=$arch-linux-android
+  if [[ $arch == armv7 ]]; then triple=armv7-linux-androideabi clang=armv7a-linux-androideabi; fi
   under=${triple//-/_}
-  export "CC_$under=$tools/$triple$min-clang" "CXX_$under=$tools/$triple$min-clang++" "AR_$under=$tools/llvm-ar" "RANLIB_$under=$tools/llvm-ranlib"
-  export "CARGO_TARGET_$(tr '[:lower:]' '[:upper:]' <<< "$under")_LINKER=$tools/$triple$min-clang"
+  export "CC_$under=$tools/$clang$min-clang" "CXX_$under=$tools/$clang$min-clang++" "AR_$under=$tools/llvm-ar" "RANLIB_$under=$tools/llvm-ranlib"
+  export "CARGO_TARGET_$(tr '[:lower:]' '[:upper:]' <<< "$under")_LINKER=$tools/$clang$min-clang"
   cargo build --locked -p chorus-android --lib --target "$triple" "${profile[@]}"
   built=$target/$triple/$folder/libchorus_android.so
   mkdir -p "gen/jniLibs/$abi"

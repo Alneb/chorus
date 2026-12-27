@@ -1,0 +1,162 @@
+package org.chorus.android.ui
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** On a television (Android TV, Fire TV): everything is reached with a remote, nothing by a finger
+ *  (docs/design/ANDROID.md §12). */
+val LocalTv = staticCompositionLocalOf { false }
+
+fun onTv(context: Context): Boolean =
+  context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION ||
+    context.packageManager.run { hasSystemFeature(PackageManager.FEATURE_LEANBACK) || hasSystemFeature("amazon.hardware.fire_tv") }
+
+/** What a remote needs on every page: a frame around what it is on. */
+@Composable
+fun ForRemote(tv: Boolean, content: @Composable () -> Unit) {
+  if (!tv) return content()
+  val ink = LocalColours.current.ink
+  CompositionLocalProvider(LocalTv provides true, LocalIndication provides remember(ink) { FocusFrame(ink) }, content = content)
+}
+
+/** A frame around what has the focus, inside its edge, so that nothing cuts it. */
+private data class FocusFrame(private val ink: Color) : IndicationNodeFactory {
+  override fun create(interactionSource: InteractionSource): DelegatableNode = FrameNode(interactionSource, ink)
+}
+
+private class FrameNode(private val from: InteractionSource, private val ink: Color) : Modifier.Node(), DrawModifierNode {
+  private var focused = false
+  private var pressed = false
+
+  override fun onAttach() {
+    coroutineScope.launch {
+      from.interactions.collect {
+        when (it) {
+          is FocusInteraction.Focus -> focused = true
+          is FocusInteraction.Unfocus -> focused = false
+          is PressInteraction.Press -> pressed = true
+          is PressInteraction.Release, is PressInteraction.Cancel -> pressed = false
+        }
+        invalidateDraw()
+      }
+    }
+  }
+
+  override fun ContentDrawScope.draw() {
+    drawContent()
+    if (!focused && !pressed) return
+    val round = CornerRadius(minOf(size.minDimension / 2, 10.dp.toPx()))
+    if (pressed) drawRoundRect(ink.copy(alpha = 0.14f), cornerRadius = round)
+    val thick = 3.dp.toPx()
+    drawRoundRect(ink, Offset(thick / 2, thick / 2), Size(size.width - thick, size.height - thick), round, Stroke(thick))
+  }
+}
+
+/** The look of a press here; a phone's own `otherwise`. */
+@Composable
+fun pressLook(otherwise: Indication?): Indication? = if (LocalTv.current) LocalIndication.current else otherwise
+
+/** The parts of the app at the left, and `content` beside them. While `covered` something lies over both, and the remote
+ *  stays there. Televisions cut the edges of the picture: nothing stands in them. */
+@Composable
+fun TvFrame(nav: Nav, covered: Boolean, content: @Composable ColumnScope.() -> Unit) {
+  val rail = remember { FocusRequester() }
+  val page = remember { FocusRequester() }
+  var depth by rememberSaveable { mutableIntStateOf(0) }
+  LaunchedEffect(Unit) { rail.enter() }
+  // What was pressed is gone with its page: the remote goes on in the new one.
+  LaunchedEffect(nav.stack.size) {
+    if (depth != 0 && depth != nav.stack.size) page.enter()
+    depth = nav.stack.size
+  }
+  Row(Modifier.focusProperties { onEnter = { if (covered) cancelFocusChange() } }.focusGroup().padding(vertical = 20.dp)) {
+    Column(
+      Modifier.width(132.dp).fillMaxHeight().padding(start = 28.dp, end = 8.dp).focusRequester(rail).focusGroup().selectableGroup(),
+      Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+    ) {
+      for ((tab, glyph, says) in TABS) Part(glyph, says, nav.tab == tab) { nav.tab(tab) }
+      Part(Glyph.SETTINGS, "Settings", nav.here == Screen.Settings) { nav.go(Screen.Settings) }
+    }
+    Column(Modifier.weight(1f).padding(end = 28.dp).focusRequester(page).focusGroup()) { content() }
+  }
+}
+
+@Composable
+private fun Part(glyph: Glyph, says: String, on: Boolean, go: () -> Unit) {
+  val colours = LocalColours.current
+  Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).selectable(on, role = Role.Tab, onClick = go).padding(horizontal = 10.dp, vertical = 10.dp),
+    Arrangement.spacedBy(8.dp),
+    Alignment.CenterVertically,
+  ) {
+    Drawn(glyph, null, size = 20.dp, tint = if (on) colours.ink else colours.soft, bold = on)
+    Text(says, style = Type.small.copy(fontWeight = if (on) FontWeight.Bold else null), color = if (on) colours.ink else colours.soft, maxLines = 1)
+  }
+}
+
+/** While it is `open` over the rest the remote goes into it and stays there. `enters`: it finds its own first place. */
+@Composable
+fun Modifier.holds(open: Boolean, enters: Boolean = true): Modifier {
+  if (!LocalTv.current) return this
+  val here = remember { FocusRequester() }
+  LaunchedEffect(open) { if (open && enters) here.enter() }
+  return focusRequester(here).focusProperties { onExit = { if (open) cancelFocusChange() } }.focusGroup()
+}
+
+/** Go into it, as soon as there is something to stand on: a page may still be read. */
+suspend fun FocusRequester.enter() {
+  repeat(30) {
+    if (runCatching { requestFocus(FocusDirection.Enter) }.getOrDefault(false)) return
+    delay(100)
+  }
+}

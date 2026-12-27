@@ -1,6 +1,10 @@
 package org.chorus.android.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Row
@@ -22,6 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key as keyOf
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -65,6 +74,8 @@ fun spokenTime(ms: Long): String {
   return listOfNotNull(of(s / 3600, "hour"), of(s / 60 % 60, "minute"), of(s % 60, "second")).joinToString(" ").ifEmpty { "0 seconds" }
 }
 
+private const val STEP_MS = 10_000f
+
 /** The position, to drag: where it is dropped is where it plays on. */
 @Composable
 fun PositionBar(heard: Heard, song: Song) {
@@ -95,11 +106,20 @@ fun PositionBar(heard: Heard, song: Song) {
     held = to
     core.seek((to * length).toLong().toULong())
   }
+  val focus = remember { MutableInteractionSource() }
   val told = toldPlace((part * length).toLong(), length)
   Canvas(
     Modifier
       .fillMaxWidth()
       .height(48.dp)
+      // With a remote or a keyboard: ten seconds each time.
+      .onKeyEvent { e ->
+        val by = when (e.keyOf) { Key.DirectionLeft -> -STEP_MS; Key.DirectionRight -> STEP_MS; else -> return@onKeyEvent false }
+        if (length > 0 && e.type == KeyEventType.KeyDown) seek(((part * length + by) / length).coerceIn(0f, 1f))
+        true
+      }
+      .focusable(interactionSource = focus)
+      .indication(focus, LocalIndication.current)
       .pointerInput(song.id, length) { if (length > 0) detectTapGestures { seek((it.x / size.width).coerceIn(0f, 1f)) } }
       .pointerInput(song.id, length) {
         if (length > 0) detectHorizontalDragGestures(

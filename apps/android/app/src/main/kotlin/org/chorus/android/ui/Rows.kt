@@ -86,7 +86,7 @@ fun Line(title: String, under: String, onClick: (() -> Unit)?, modifier: Modifie
     modifier
       .fillMaxWidth()
       .combinedClickable(
-        remember { MutableInteractionSource() }, ripple(),
+        remember { MutableInteractionSource() }, pressLook(ripple()),
         enabled = onClick != null || onHold != null,
         onLongClick = onHold?.let { hold -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); hold() } },
         onClick = onClick ?: {},

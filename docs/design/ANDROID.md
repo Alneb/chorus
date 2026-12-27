@@ -305,6 +305,21 @@ missing, or "web only" with the reason.
 | Tidy folders (playlists) | the same, under “Folders” |  |
 | “Nothing is written so, this comes close” over a search | the same |  |
 
+## 12. On a television
+
+The same APK runs on Android TV, Google TV and Fire TV (those with Fire OS; the newest sticks run Vega OS, which takes no
+Android apps). The app sees by itself that it is on one (`ui/Tv.kt`, `onTv`), and then:
+- its parts stand at the left instead of under the page, with the settings below them; nothing stands at the picture's
+  edges, which televisions cut;
+- what the remote is on has a frame. A new page takes the remote with it, and the open player, queue or lyrics hold it
+  until Back;
+- the player shows the cover at the left, the song and its buttons at the right. On the position bar, left and right go
+  ten seconds back and on;
+- holding the middle button opens a menu, as a finger does; the remote's play, pause and skip buttons work everywhere;
+- one signs in with a code, approved on a device that is signed in already.
+
+Televisions often run apps in 32 bits, whatever their processor: the APK holds the core for `armeabi-v7a` too.
+
 ## Limitations
 
 - The app is tested on emulators. Long playback with the screen off hasn't been verified on real phones [G-448].

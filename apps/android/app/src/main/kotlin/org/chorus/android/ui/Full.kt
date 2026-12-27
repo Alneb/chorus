@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -68,15 +71,19 @@ fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
     nav.open(to)
     sheets.player.go(false)
   }
-  Column(
-    Modifier
-      .fillMaxSize()
-      // What is behind must not be pressed through it.
-      .pointerInput(Unit) { detectTapGestures { } }
-      .pulls(sheets.player)
-      .systemBarsPadding()
-      .padding(horizontal = 24.dp),
-  ) {
+  // What is behind must not be pressed through it.
+  val whole = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }
+  if (LocalTv.current) Row(whole.padding(horizontal = 48.dp, vertical = 28.dp), Arrangement.spacedBy(36.dp), Alignment.CenterVertically) {
+    BoxWithConstraints(Modifier.weight(0.42f), Alignment.Center) { Cover(song.cover, song.album, min(maxWidth, maxHeight)) }
+    val steer = remember { FocusRequester() }
+    val alone = sheets.player.open && !sheets.queue.open && !sheets.words.open
+    LaunchedEffect(alone) { if (alone) steer.enter() }
+    Column(Modifier.weight(0.58f)) {
+      FullHead(song, p.from, sheets, ::leave)
+      Says(heard, song, ::leave, Modifier.focusRequester(steer).focusGroup())
+      FullFoot(p, song, sheets)
+    }
+  } else Column(whole.pulls(sheets.player).systemBarsPadding().padding(horizontal = 24.dp)) {
     FullHead(song, p.from, sheets, ::leave)
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), Alignment.Center) {
       val side = min(maxWidth, maxHeight)
@@ -85,20 +92,28 @@ fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
         Modifier.skips(shift, core::next, core::previous).graphicsLayer { translationX = shift.value; rotationZ = shift.value / size.width * 4f },
       )
     }
-    Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-      Column(Modifier.weight(1f)) {
-        Names(song, ::leave)
-        InLatin(song)
-        PlaysFrom(song, p, waits(p.waiting, song.id))
-      }
-      ServerButton(song) { model.own(Place.Song(song.id)) }
-      Press(Glyph.HEART, if (song.loved) "No longer loved" else "Love", { model.love(song) }, fill = song.loved, size = 26.dp, tint = if (song.loved) LocalColours.current.accent else LocalColours.current.ink)
-    }
-    Spacer(Modifier.height(6.dp))
-    PositionBar(heard, song)
-    Steering(p, core)
+    Says(heard, song, ::leave)
     FullFoot(p, song, sheets)
   }
+}
+
+/** What plays, where it is, and the buttons that steer it. */
+@Composable
+private fun Says(heard: Heard, song: Song, leave: (Place) -> Unit, buttons: Modifier = Modifier) {
+  val model = LocalModel.current
+  val p = heard.player
+  Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+      Names(song, leave)
+      InLatin(song)
+      PlaysFrom(song, p, waits(p.waiting, song.id))
+    }
+    ServerButton(song) { model.own(Place.Song(song.id)) }
+    Press(Glyph.HEART, if (song.loved) "No longer loved" else "Love", { model.love(song) }, fill = song.loved, size = 26.dp, tint = if (song.loved) LocalColours.current.accent else LocalColours.current.ink)
+  }
+  Spacer(Modifier.height(6.dp))
+  PositionBar(heard, song)
+  Box(buttons) { Steering(p, model.core) }
 }
 
 /** The way out, what the queue came from, and the song's menu. */
@@ -110,7 +125,7 @@ private fun FullHead(song: Song, came: String, sheets: PlayerSheets, leave: (Pla
     Press(Glyph.DOWN, "Close the player", { sheets.player.go(false) })
     val from = remember(came) { core.queuePlace() }
     val radio = rememberRadio().now
-    Text(if (radio == null) "Playing from $came" else "Radio · ${radio.name}", Modifier.weight(1f).then(if (from == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open $came") { leave(from) }).padding(vertical = 12.dp).basicMarquee(), style = Type.small, color = LocalColours.current.soft, textAlign = TextAlign.Center, maxLines = 1)
+    Text(if (radio == null) "Playing from $came" else "Radio · ${radio.name}", Modifier.weight(1f).then(if (from == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, pressLook(null), onClickLabel = "Open $came") { leave(from) }).padding(vertical = 12.dp).basicMarquee(), style = Type.small, color = LocalColours.current.soft, textAlign = TextAlign.Center, maxLines = 1)
     Press(Glyph.MORE, "More about ${song.title}", { menus.song(song) })
   }
 }
@@ -175,7 +190,7 @@ private fun FullFoot(p: Player, song: Song, sheets: PlayerSheets) {
     ) {
       val tint = if (p.on != null) colours.accent else colours.soft
       Drawn(if (p.on != null) Glyph.DEVICE else Glyph.PHONE, null, size = 20.dp, tint = tint)
-      Text(p.movingTo?.let { "Moving to $it…" } ?: p.on ?: "This phone", style = Type.small, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(p.movingTo?.let { "Moving to $it…" } ?: p.on ?: if (LocalTv.current) "This TV" else "This phone", style = Type.small, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     // The core doesn't tell of the timer: it is asked while the player is in sight.
     val rest by produceState(core.resting()) {

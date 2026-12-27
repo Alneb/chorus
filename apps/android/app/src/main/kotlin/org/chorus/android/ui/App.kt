@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -68,17 +69,21 @@ val LocalAway = staticCompositionLocalOf { false }
 @Composable
 fun App(model: Model) {
   val looks by Looks.chosen.collectAsStateWithLifecycle()
+  val context = LocalContext.current
+  val tv = remember(context) { onTv(context) }
   Look(looks) {
     CompositionLocalProvider(LocalModel provides model) {
-      Box(Modifier.fillMaxSize().background(LocalColours.current.panel)) {
-        val entry by model.entry.collectAsStateWithLifecycle()
-        if (entry !is Entry.In) LocalColours.current.panel.let { SystemBars(it, it) }
-        when (val e = entry) {
-          // A moment at most; a word only when it takes longer.
-          Entry.Starting -> Starting()
-          Entry.SignedOut -> SignIn()
-          is Entry.In -> Shell()
-          is Entry.Failed -> Message("chorus couldn’t start", e.why, "Try again") { model.resume() }
+      ForRemote(tv) {
+        Box(Modifier.fillMaxSize().background(LocalColours.current.panel)) {
+          val entry by model.entry.collectAsStateWithLifecycle()
+          if (entry !is Entry.In) LocalColours.current.panel.let { SystemBars(it, it) }
+          when (val e = entry) {
+            // A moment at most; a word only when it takes longer.
+            Entry.Starting -> Starting()
+            Entry.SignedOut -> SignIn()
+            is Entry.In -> Shell()
+            is Entry.Failed -> Message("chorus couldn’t start", e.why, "Try again") { model.resume() }
+          }
         }
       }
     }
@@ -135,7 +140,16 @@ private fun Shell() {
     BackHandler(picking.on) { picking.clear() }
     Menus {
       Box(Modifier.fillMaxSize()) {
-        Parts(cover.value, heard, sheet, status, nav)
+        if (LocalTv.current) Box(Modifier.fillMaxSize().ground(fading(coloursOf(heard.player.song?.cover, LocalTheme.current.ground()).panel))) {
+          TvFrame(nav, sheet.player.open) {
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(LocalTheme.current.panel)) {
+              Word(status, atGate = (nav.here as? Screen.Aside)?.what == Side.GATE) { nav.go(Screen.Aside(Side.GATE)) }
+              Pages(nav)
+            }
+            PickedBar()
+            MiniPlayer(heard, sheet)
+          }
+        } else Parts(cover.value, heard, sheet, status, nav)
         PlayerSheet(heard, sheet)
         Said(Modifier.align(Alignment.BottomCenter))
         NewsOnce()
@@ -277,7 +291,7 @@ private fun Pages(nav: Nav) {
 /** Lower than this it is only the bar of a keyboard that is plugged in. */
 private val KEYBOARD = 120.dp
 
-private val TABS = listOf(
+val TABS = listOf(
   Triple(Screen.Home, Glyph.HOME, "Home"),
   Triple(Screen.Search, Glyph.SEARCH, "Search"),
   Triple(Screen.Library, Glyph.ALBUMS, "Library"),

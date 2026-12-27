@@ -91,7 +91,7 @@ fun MiniPlayer(heard: Heard, sheets: PlayerSheets) {
     Modifier
       .fillMaxWidth()
       .pulls(sheets.player)
-      .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open the player") { sheets.player.go(true) },
+      .clickable(remember { MutableInteractionSource() }, pressLook(null), onClickLabel = "Open the player") { sheets.player.go(true) },
   ) {
     if (lines) Gone(heard, length)
     Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -182,14 +182,15 @@ fun PlayerSheet(heard: Heard, sheets: PlayerSheets) {
   Box(Modifier.fillMaxSize().onSizeChanged { size -> listOf(sheet, sheets.queue, sheets.words).forEach { it.fits(size) } }) {
     if (song != null && sheet.shown) {
       BackHandler(sheet.open) { sheet.go(false) }
-      Box(Modifier.follows(sheet).unread(sheets.queue).unread(sheets.words)) { Tinted(song.cover, Modifier.fillMaxSize()) { Full(heard, song, sheets) } }
+      val alone = sheet.open && !sheets.queue.open && !sheets.words.open
+      Box(Modifier.follows(sheet).unread(sheets.queue).unread(sheets.words).holds(alone, enters = false)) { Tinted(song.cover, Modifier.fillMaxSize()) { Full(heard, song, sheets) } }
       if (sheets.queue.shown) {
         BackHandler(sheets.queue.open) { sheets.queue.go(false) }
-        Box(Modifier.follows(sheets.queue)) { Tinted(song.cover, Modifier.fillMaxSize()) { QueueScreen(heard.player, sheets.queue) } }
+        Box(Modifier.follows(sheets.queue).holds(sheets.queue.open)) { Tinted(song.cover, Modifier.fillMaxSize()) { QueueScreen(heard.player, sheets.queue) } }
       }
       if (sheets.words.shown) {
         BackHandler(sheets.words.open) { sheets.words.go(false) }
-        Box(Modifier.follows(sheets.words)) { Tinted(song.cover, Modifier.fillMaxSize()) { WordsScreen(heard, song, sheets.words) } }
+        Box(Modifier.follows(sheets.words).holds(sheets.words.open)) { Tinted(song.cover, Modifier.fillMaxSize()) { WordsScreen(heard, song, sheets.words) } }
       }
     }
   }

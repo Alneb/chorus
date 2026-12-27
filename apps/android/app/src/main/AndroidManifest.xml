@@ -19,10 +19,15 @@
     android:name="android.permission.REQUEST_INSTALL_PACKAGES"
     tools:ignore="RequestInstallPackagesPolicy" />
 
+  <!-- A television has neither a finger nor, often, a microphone; a phone has no launcher for the sofa. -->
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+  <uses-feature android:name="android.software.leanback" android:required="false" />
+
   <!-- No backup: the login is this phone's own, and the rest comes from the server. -->
   <application
     android:name=".ChorusApp"
     android:allowBackup="false"
+    android:banner="@drawable/banner"
     android:dataExtractionRules="@xml/no_backup"
     android:fullBackupContent="false"
     android:icon="@mipmap/ic_launcher"
@@ -41,6 +46,7 @@
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
+        <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
       </intent-filter>
       <intent-filter>
         <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />

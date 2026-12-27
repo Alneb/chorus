@@ -113,7 +113,7 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" > /dev/null
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android, x86_64-linux-android
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
       - uses: ./.github/actions/rust-cache
         with:
           image: ubuntu-24.04
@@ -126,7 +126,7 @@ jobs:
           key: gradle-kotlin-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle/wrapper/*.properties') }}
           restore-keys: gradle-kotlin-
       - name: Build, test and lint
-        run: NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" bash apps/android/build.sh --check aarch64 x86_64
+        run: NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" bash apps/android/build.sh --check aarch64 armv7 x86_64
       # Installs beside the others (org.chorus.android.debug), to try a branch.
       - uses: actions/upload-artifact@v4
         with:
@@ -194,7 +194,7 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" > /dev/null
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android, armv7-linux-androideabi
       - name: Gradle's downloads
         uses: actions/cache/restore@v6
         with:
@@ -208,7 +208,7 @@ jobs:
           CHORUS_KEYSTORE: ${{ runner.temp }}/release.jks
           CHORUS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           CHORUS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'chorus' }}
-        run: NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" bash apps/android/build.sh --release aarch64
+        run: NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" bash apps/android/build.sh --release aarch64 armv7
       - name: Check the signature
         run: |
           apk=$(find apps/android/app/build/outputs/apk/release -name '*.apk' | head -1)
