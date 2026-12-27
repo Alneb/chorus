@@ -17,6 +17,7 @@ fn named(v: &LyricsDto) -> String {
         LyricsSource::File => "the file beside the song",
         LyricsSource::Embedded => "the song’s file",
         LyricsSource::Lrclib => "LRCLIB",
+        LyricsSource::Bandcamp => "Bandcamp",
         LyricsSource::Musixmatch => "Musixmatch",
         LyricsSource::Genius => "Genius",
         LyricsSource::Netease => "NetEase",

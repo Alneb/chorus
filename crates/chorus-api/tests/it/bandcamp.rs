@@ -79,6 +79,8 @@ fn pages(sound: String) -> Canned {
         hit.target = RemoteRef::Track { stream, kind: TrackKind::Upload };
         hit.album = Some("Tides".into());
     }
+    canned.words.about = Some("Of the sea.".into());
+    canned.words.credits = Some("Drums: Ann".into());
     canned.album = Some(RemoteAlbum {
         target: AlbumRef::Bandcamp(BandcampItemUrl::parse(ALBUM).unwrap()),
         title: "Tides".into(),
@@ -231,6 +233,10 @@ async fn a_bought_song_plays_in_its_full_sound_from_the_second_time_on() {
         "what is here is no news: {news}"
     );
     assert_eq!(get(&bobs, "/api/bandcamp/lists").await, json!({"wishes": [], "news": []}), "no account, no wishes");
+    let notes = get(&anns, &format!("/api/bandcamp/notes?at=chorus:{}", wishes[0]["ours"].as_str().unwrap())).await;
+    assert_eq!(notes, json!({"about": "Of the sea.", "credits": "Drums: Ann", "page": ALBUM}));
+    let nowhere = get(&anns, "/api/bandcamp/notes?at=chorus:00000000-0000-0000-0000-000000000007").await;
+    assert_eq!(nowhere, json!({"about": null, "credits": null, "page": null}));
     let mine = get(&anns, "/api/bandcamp").await;
     assert_eq!(mine["purchases"][0]["state"], "there", "nothing was downloaded: {mine}");
 }

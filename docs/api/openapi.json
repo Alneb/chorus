@@ -4309,6 +4309,84 @@
         ]
       }
     },
+    "/api/bandcamp/notes": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "What the artist wrote about an album on its page at Bandcamp, and whom they credit; nothing for an album without one.",
+        "operationId": "bandcamp_notes",
+        "parameters": [
+          {
+            "name": "at",
+            "in": "query",
+            "description": "`chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.\nAn artist also by `name:<artist name>`: the one page of that name, whoever has their music.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BandcampNotesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bandcamp didn't answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/batch": {
       "post": {
         "tags": [
@@ -23283,6 +23361,31 @@
           }
         }
       },
+      "BandcampNotesDto": {
+        "type": "object",
+        "description": "`GET /api/bandcamp/notes`: what the artist wrote on an album's page. Nothing where it has no page there.",
+        "properties": {
+          "about": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "credits": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who played what, and who made it, as they wrote it."
+          },
+          "page": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "BaseUrl": {
         "type": "string",
         "description": "Where an account's service answers: an `http(s)://` API root without a trailing slash\n(`scrobble_account.base_url`). Accounts are a protocol at an address,\nso this is what tells listenbrainz.org from a Koito server.",
@@ -30954,6 +31057,7 @@
           "file",
           "embedded",
           "lrclib",
+          "bandcamp",
           "musixmatch",
           "genius",
           "netease",

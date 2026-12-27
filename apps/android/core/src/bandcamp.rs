@@ -7,8 +7,8 @@ use chorus_domain::id::ReleaseUid;
 use chorus_wire::bandcamp::{BandcampDto, BandcampListsDto, PurchaseState, WishDto};
 
 use crate::app::Chorus;
-use crate::beyond::{To, here};
-use crate::live::unix_now;
+use crate::beyond::{About, To, here};
+use crate::live::{Live, unix_now};
 use crate::shelf::Shelf;
 use crate::views::{Place, Trouble};
 
@@ -96,6 +96,26 @@ impl Chorus {
         .await
     }
 
+    /// What the artist wrote about an album of the library, and whom they credit; `None` where nothing is at Bandcamp.
+    pub async fn bandcamp_notes(self: Arc<Self>, album: String) -> Result<Option<About>, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let id = album.parse().map_err(Trouble::of)?;
+            let Some(edition) = live.shelf().library.album(id).and_then(|a| a.edition) else { return Ok(None) };
+            notes(&live, &format!("chorus:{edition}")).await
+        })
+        .await
+    }
+
+    /// [`Self::bandcamp_notes`] of an album the library doesn't have, by its [`crate::beyond::Far::at`].
+    pub async fn bandcamp_notes_far(self: Arc<Self>, at: String) -> Result<Option<About>, Trouble> {
+        let live = self.signed_in()?;
+        if !at.starts_with("bandcamp:") {
+            return Ok(None);
+        }
+        self.on_core(async move { notes(&live, &at).await }).await
+    }
+
     /// Connect the account whose `cookies` Bandcamp's page left in the app's browser.
     pub async fn connect_bandcamp(self: Arc<Self>, cookies: String) -> Result<(), Trouble> {
         let live = self.signed_in()?;
@@ -130,6 +150,20 @@ impl Chorus {
         })
         .await
     }
+}
+
+async fn notes(live: &Live, at: &str) -> Result<Option<About>, Trouble> {
+    let said = live.session.client.api().bandcamp_notes(at).await.map_err(|e| Trouble::asking(&e))?;
+    let text = [said.about, said.credits].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
+    Ok((!text.is_empty()).then(|| About {
+        text,
+        from: "Bandcamp".to_owned(),
+        page: said.page,
+        links: Vec::new(),
+        discogs: None,
+        ties: Vec::new(),
+        series: Vec::new(),
+    }))
 }
 
 fn albums(shelf: &Shelf, mine: BandcampDto, lists: BandcampListsDto) -> ShopAlbums {

@@ -92,6 +92,7 @@ private fun Opened(screen: Screen.Far, page: Far, list: LazyListState, changed: 
   val playing = playingSong()
   // Asked once the page is answered: by its albums the server tells an artist from a namesake.
   val about = asked<About?>(screen, null, "about ${screen.text()}") { model.core.aboutFar(page.at, screen.album) }
+  val notes = asked<About?>(screen, null, "notes ${screen.text()}") { if (screen.album) model.core.bandcampNotesFar(page.at) else null }
   // An artist's songs take longer than the albums.
   val known = if (screen.album) null else rememberPopular(screen.at) { model.core.farSongs(screen.at) }
   val far = if (known == null) page else page.copy(songs = known.songs.orEmpty())
@@ -113,6 +114,7 @@ private fun Opened(screen: Screen.Far, page: Far, list: LazyListState, changed: 
       if (far.foot != "") item("foot") { Text(far.foot, Modifier.padding(GUTTER), style = Type.small, color = LocalColours.current.soft) }
       if (far.near.isNotEmpty()) item("near") { CardShelf(Cards("Near artists you have", far.near, true), tile) }
       about?.ties?.takeIf { it.isNotEmpty() }?.let { item("ties") { Ties(it) } }
+      notes?.let { item("notes") { AboutIt(it, far.title, title = "From the artist") } }
       about?.let { item("about") { AboutIt(it, (far.by.map { w -> w.name } + far.title).joinToString(" ")) } }
     }
   }

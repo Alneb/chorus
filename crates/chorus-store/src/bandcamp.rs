@@ -1,9 +1,9 @@
 //! People's accounts at Bandcamp and what they bought there [G-219]. The sign-in is sealed: chorus-auth opens it.
 
-use chorus_domain::entity::Track;
+use chorus_domain::entity::{Recording, Track};
 use chorus_domain::id::{Id, RecordingId, ReleaseUid, UserId};
 use chorus_domain::secret::Sealed;
-use chorus_domain::stream::{ProviderId, StreamRef};
+use chorus_domain::stream::{BandcampItemUrl, ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
 
 use crate::{Result, Store, WriteTx};
@@ -190,6 +190,35 @@ impl Store {
         .bind(user.raw())
         .fetch_optional(self.reader())
         .await?)
+    }
+
+    /// A page at Bandcamp of this album: its own where somebody bought it, else that of a song of it.
+    pub async fn bandcamp_page_of_album(&self, album: ReleaseUid) -> Result<Option<BandcampItemUrl>> {
+        let page: Option<String> = sqlx::query_scalar(
+            "SELECT page FROM (
+               SELECT s.shown_at AS page, 0 AS place FROM bandcamp_sale s WHERE s.album = ?1 AND s.shown_at IS NOT NULL
+               UNION ALL
+               SELECT c.provider_ref, 1 + c.id FROM release r JOIN track t ON t.release_id = r.id
+                 JOIN copy c ON c.recording_id = t.recording_id AND c.kind = 'remote' AND c.provider = 'bandcamp'
+                WHERE r.uuid = ?1)
+             ORDER BY place LIMIT 1",
+        )
+        .bind(album.to_string())
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(page.and_then(|p| BandcampItemUrl::parse(&p).ok()))
+    }
+
+    /// The page at Bandcamp a song streams from.
+    pub async fn bandcamp_page_of_song(&self, song: Id<Recording>) -> Result<Option<BandcampItemUrl>> {
+        let page: Option<String> = sqlx::query_scalar(
+            "SELECT provider_ref FROM copy WHERE recording_id = ? AND kind = 'remote' AND provider = 'bandcamp'
+              ORDER BY id LIMIT 1",
+        )
+        .bind(song.raw())
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(page.and_then(|p| BandcampItemUrl::parse(&p).ok()))
     }
 
     /// The songs of a purchase that stream from Bandcamp.

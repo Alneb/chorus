@@ -15,6 +15,7 @@
   import ListedSongs from "../lib/ui/ListedSongs.svelte";
   import Load from "../lib/ui/Load.svelte";
   import { foundMenu } from "../lib/ui/foundMenu";
+  import Notes from "../lib/ui/Notes.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import PlayButtons from "../lib/ui/PlayButtons.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
@@ -61,6 +62,7 @@
     <ListedSongs tracks={songs} cover={a.cover_url} />
     <p class="soft foot">{a.complete ? `Song list from ${source(a.list_from)}.` : "There may be more songs than these."}</p>
     <Load extra load={() => fullAlbum(at).then((w) => foundAlbumInfo(w.at)).catch(() => foundAlbumInfo.last(a.at))} last={() => foundAlbumInfo.last(a.at)}>{#snippet children(info)}{#if info !== undefined}<About {info} name={[...a.artists.map((w) => w.name), a.title].join(" ")} />{/if}{/snippet}</Load>
+    {#if at.startsWith("bandcamp:")}<Notes {at} />{/if}
   {/snippet}
 </Load>
 

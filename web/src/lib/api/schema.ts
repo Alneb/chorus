@@ -1027,6 +1027,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/bandcamp/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the artist wrote about an album on its page at Bandcamp, and whom they credit; nothing for an album without one. */
+        get: operations["bandcamp_notes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/batch": {
         parameters: {
             query?: never;
@@ -5662,6 +5679,13 @@ export interface components {
             /** @description The caller's wishlist, the last wish first. */
             wishes: components["schemas"]["WishDto"][];
         };
+        /** @description `GET /api/bandcamp/notes`: what the artist wrote on an album's page. Nothing where it has no page there. */
+        BandcampNotesDto: {
+            about?: string | null;
+            /** @description Who played what, and who made it, as they wrote it. */
+            credits?: string | null;
+            page?: string | null;
+        };
         /**
          * @description Where an account's service answers: an `http(s)://` API root without a trailing slash
          *     (`scrobble_account.base_url`). Accounts are a protocol at an address,
@@ -8088,7 +8112,7 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        LyricsSource: "file" | "embedded" | "lrclib" | "musixmatch" | "genius" | "netease" | "qq" | "user";
+        LyricsSource: "file" | "embedded" | "lrclib" | "bandcamp" | "musixmatch" | "genius" | "netease" | "qq" | "user";
         /** @description One timed word: its text keeps the space after it (joining the words gives the line). */
         LyricsWordDto: {
             /** Format: int64 */
@@ -11901,6 +11925,7 @@ export type SchemaAuthMode = components['schemas']['AuthMode'];
 export type SchemaBackgroundJob = components['schemas']['BackgroundJob'];
 export type SchemaBandcampDto = components['schemas']['BandcampDto'];
 export type SchemaBandcampListsDto = components['schemas']['BandcampListsDto'];
+export type SchemaBandcampNotesDto = components['schemas']['BandcampNotesDto'];
 export type SchemaBaseUrl = components['schemas']['BaseUrl'];
 export type SchemaBatch = components['schemas']['Batch'];
 export type SchemaBatchAnswerValue = components['schemas']['BatchAnswer_Value'];
@@ -15571,6 +15596,64 @@ export interface operations {
             };
             /** @description Bandcamp doesn't know that sign-in */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Bandcamp didn't answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    bandcamp_notes: {
+        parameters: {
+            query: {
+                /**
+                 * @description `chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.
+                 *     An artist also by `name:<artist name>`: the one page of that name, whoever has their music.
+                 */
+                at: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BandcampNotesDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

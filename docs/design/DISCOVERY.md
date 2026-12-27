@@ -1085,6 +1085,8 @@ Each person connects their own account, and what they bought stands in their own
 - **The wishlist, and the new releases** of the artists and labels they follow there (its feed, `fan_dash_feed_updates`),
   are read from Bandcamp when somebody looks at them (`bandcamp/wishes.rs`), and kept in memory for half an
   hour. The Bandcamp filter of the album list shows them beside what was bought. chorus changes nothing there.
+- **What the artist wrote** on an album's page, and whom they credit, stands under the album ("From the artist"), read when
+  it is looked at. A song's lyrics there are asked for after LRCLIB and before Genius (docs/design/LYRICS.md §8).
 - **Downloading** for good is for whoever may add files. An album asked for whole comes from the purchase and not from another
   service, in FLAC where Bandcamp has it. New purchases download by themselves only if the person says so. The archive is
   unpacked in `bandcamp-spool/` beside the database, and nothing in it decides where a file goes: its songs and cover are

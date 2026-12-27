@@ -91,6 +91,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("file_move", "curation: what the server does to its own files"),
     ("move_rules", "curation: what the server does to its own files"),
     ("methods", "login, before any mirror exists"),
+    ("bandcamp_notes", "a shop's page as it stands"),
     ("bandcamp_lists", "a shop's answer as it stands, read there each time"),
     ("bandcamp", "a shop's answers as they stand: what was bought and what is on its way"),
     ("me", "the account, read at login"),

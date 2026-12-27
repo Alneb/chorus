@@ -34,8 +34,8 @@ use serde_json::json;
 use super::said::Cause;
 use super::sidecar::resolve_item;
 use super::{
-    BoxFuture, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
-    StreamError, StreamProvider, Transport, page_row,
+    BoxFuture, Kinds, PageWords, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
+    SearchQuery, StreamError, StreamProvider, Transport, page_row,
 };
 use crate::extract::Extractor;
 use crate::http::{Answer, read_body};
@@ -48,6 +48,8 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 /// The stream format resolve takes (the only one Bandcamp streams).
 const FORMAT: &str = "mp3-128";
 
+/// Of a text on a page: anybody can write one.
+const MOST_CHARS: usize = 50_000;
 /// Where Bandcamp keeps its sound.
 const SOUND: &str = "bcbits.com";
 
@@ -222,6 +224,8 @@ struct Tralbum {
     url: Option<String>,
     artist: Option<String>,
     art_id: Option<u64>,
+    /// Of a song: `/album/name`.
+    album_url: Option<String>,
     current: Option<Current>,
     /// A page holds `null` for a song it plays to nobody: the others are still read. Never left out: a page without
     /// this isn't the shape known here.
@@ -236,6 +240,9 @@ struct Tralbum {
 struct Current {
     title: Option<String>,
     release_date: Option<String>,
+    about: Option<String>,
+    credits: Option<String>,
+    lyrics: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -481,6 +488,21 @@ fn artist_of(target: &ArtistRef, root: &str, html: &str) -> Result<RemoteArtist,
     })
 }
 
+/// A text somebody typed, its lines ending as here.
+fn typed(said: Option<String>) -> Option<String> {
+    let text = said?.replace("\r\n", "\n");
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.chars().take(MOST_CHARS).collect())
+}
+
+/// What is written on a page at `page`.
+fn words_of(page: &BandcampItemUrl, t: Tralbum) -> PageWords {
+    let host = page.as_str().splitn(4, '/').take(3).collect::<Vec<_>>().join("/");
+    let album = t.album_url.and_then(|to| BandcampItemUrl::parse_album(&format!("{host}{to}")).ok());
+    let Some(c) = t.current else { return PageWords { album, ..PageWords::default() } };
+    PageWords { about: typed(c.about), credits: typed(c.credits), lyrics: typed(c.lyrics), album }
+}
+
 /// A track page as a search row.
 fn song_of(stream: &StreamRef, t: &Tralbum) -> Result<RemoteHit, PageError> {
     let ti = t.trackinfo.first().filter(|_| t.item_type == "track");
@@ -560,6 +582,13 @@ impl StreamProvider for Bandcamp {
             };
             let page = self.page(url.as_str()).await.and_then(|t| song_of(r, &t));
             page.map_err(PageError::into_stream)
+        })
+    }
+
+    fn page_words<'a>(&'a self, page: &'a BandcampItemUrl) -> BoxFuture<'a, Result<PageWords, StreamError>> {
+        Box::pin(async move {
+            let read = self.page(page.as_str()).await.map_err(PageError::into_stream)?;
+            Ok(words_of(page, read))
         })
     }
 
@@ -744,5 +773,18 @@ mod tests {
     #[test]
     fn html_entities_are_decoded() {
         assert_eq!(unescape_html("a &amp; b &quot;c&quot; &#39;d&#x27; &bogus; & e"), "a & b \"c\" 'd' &bogus; & e");
+    }
+
+    #[test]
+    fn what_the_artist_wrote_is_read_from_a_page() {
+        let said = json!({"item_type": "track", "album_url": "/album/tides", "trackinfo": [],
+            "current": {"title": "High", "about": "", "credits": "Drums\r\nAnn", "lyrics": " the sea \r\n"}});
+        let page = BandcampItemUrl::parse("https://aband.bandcamp.com/track/high").unwrap();
+        let words = words_of(&page, serde_json::from_value(said).unwrap());
+        assert_eq!(
+            (words.about, words.credits.as_deref(), words.lyrics.as_deref()),
+            (None, Some("Drums\nAnn"), Some("the sea"))
+        );
+        assert_eq!(words.album.unwrap().as_str(), "https://aband.bandcamp.com/album/tides");
     }
 }

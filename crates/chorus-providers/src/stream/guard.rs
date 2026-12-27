@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chorus_domain::skip::SkipSegment;
-use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
+use chorus_domain::stream::{AlbumRef, ArtistRef, BandcampItemUrl, ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
 
 use super::breaker::ProbeTicket;
@@ -37,7 +37,7 @@ use super::invidious::{self, Mirrors};
 use super::resolve_cache::ResolveCache;
 use super::skips::SkipSource;
 use super::{
-    BoxFuture, Cause, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
+    BoxFuture, Cause, Kinds, PageWords, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
     SearchQuery, StreamError, StreamProvider,
 };
 
@@ -327,6 +327,10 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
 
     fn song<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<RemoteHit, StreamError>> {
         Box::pin(self.guard(self.shared.inner.song(r)))
+    }
+
+    fn page_words<'a>(&'a self, page: &'a BandcampItemUrl) -> BoxFuture<'a, Result<PageWords, StreamError>> {
+        Box::pin(self.guard(self.shared.inner.page_words(page)))
     }
 
     fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {

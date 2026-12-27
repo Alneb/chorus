@@ -20,6 +20,7 @@
   import Icon from "../lib/ui/Icon.svelte";
   import ListedSongs from "../lib/ui/ListedSongs.svelte";
   import Load from "../lib/ui/Load.svelte";
+  import Notes from "../lib/ui/Notes.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Shelf from "../lib/ui/Shelf.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
@@ -133,6 +134,7 @@
       {#snippet children(p)}
         <Editions edition={p.edition} />
         <Load extra load={() => groupInfo(p.edition.group)} last={() => groupInfo.last(p.edition.group)}>{#snippet children(info)}<About {info} name={`${a.artist} ${a.name}`} />{/snippet}</Load>
+        <Notes at={`chorus:${id}`} />
       {/snippet}
     </Load>
     {#if by !== null && by !== undefined}

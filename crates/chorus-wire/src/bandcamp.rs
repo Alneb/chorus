@@ -100,6 +100,16 @@ pub struct WishDto {
     pub ours: Option<ReleaseUid>,
 }
 
+/// `GET /api/bandcamp/notes`: what the artist wrote on an album's page. Nothing where it has no page there.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct BandcampNotesDto {
+    pub about: Option<String>,
+    /// Who played what, and who made it, as they wrote it.
+    pub credits: Option<String>,
+    pub page: Option<String>,
+}
+
 /// How far a purchase is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

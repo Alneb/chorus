@@ -9,6 +9,7 @@ const FROM: Record<Version["source"], string> = {
   embedded: "the song’s file",
   lrclib: "LRCLIB",
   musixmatch: "Musixmatch",
+  bandcamp: "Bandcamp",
   genius: "Genius",
   netease: "NetEase",
   qq: "QQ Music",
