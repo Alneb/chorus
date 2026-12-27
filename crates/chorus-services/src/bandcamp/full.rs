@@ -160,22 +160,27 @@ impl FullSound {
         let here = self.clone();
         tokio::spawn(async move {
             match here.bring(user, &sale).await {
-                Ok(songs) => {
+                Ok((songs, all)) => {
                     info!(stage = "bandcamp", songs, "a bought album is here in its full sound");
-                    // One that made room meanwhile can come again.
-                    here.0.asked.lock().unwrap_or_else(PoisonError::into_inner).remove(&(user, sale));
+                    // One that made room meanwhile can come again. One with a song that has no file here would come
+                    // again at each play of that song.
+                    if all {
+                        here.0.asked.lock().unwrap_or_else(PoisonError::into_inner).remove(&(user, sale));
+                    }
                 }
                 Err(e) => warn!(stage = "bandcamp", "a bought album can't be had in its full sound: {}", e.why),
             }
         });
     }
 
-    /// Fetch an album and put its songs here; how many. Those that can't be told apart go on as they were.
-    async fn bring(&self, user: UserId, sale: &str) -> Result<usize, Failed> {
+    /// Fetch an album and put its songs here; how many, and whether these are all. Those that can't be told apart go
+    /// on as they were.
+    async fn bring(&self, user: UserId, sale: &str) -> Result<(usize, bool), Failed> {
         let _one = self.0.turn.lock().await;
         let songs = self.0.store.bandcamp_songs(user, sale).await?;
-        if songs.iter().all(|s| self.holds(&s.stream).is_some()) {
-            return Ok(songs.len());
+        let all_here = || songs.iter().all(|s| self.holds(&s.stream).is_some());
+        if all_here() {
+            return Ok((songs.len(), true));
         }
         if !has_room(&self.0.dir, ROOM) {
             return Err(Failed::now("the disk is nearly full"));
@@ -191,8 +196,9 @@ impl FullSound {
             put += n;
             bytes += b;
         }
+        let all = all_here();
         self.0.budget.added(bytes).await;
-        if put == 0 { Err(Failed::for_good("none of its files is one of the album's songs")) } else { Ok(put) }
+        if put == 0 { Err(Failed::for_good("none of its files is one of the album's songs")) } else { Ok((put, all)) }
     }
 }
 

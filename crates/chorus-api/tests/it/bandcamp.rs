@@ -7,10 +7,12 @@ use chorus_api::mode::Deployment;
 use chorus_api::{ApiState, router, testutil};
 use chorus_auth::register_device;
 use chorus_domain::device::DeviceKind;
+use chorus_domain::id::UserId;
 use chorus_domain::stream::{AlbumRef, BandcampItemUrl, ProviderId, RemoteRef, StreamRef, TrackKind};
 use chorus_domain::user::UserName;
 use chorus_services::bandcamp::full::FullSound;
 use chorus_services::discover::{Canned, Discover, RemoteAlbum};
+use chorus_store::Store;
 use chorus_store::testutil::store;
 use serde_json::{Value, json};
 
@@ -158,16 +160,72 @@ async fn what_was_bought_stands_in_the_library_and_streams() {
     }
 }
 
-/// The two songs without a loss, packed.
-fn archive(dir: &std::path::Path) -> Vec<u8> {
+/// Songs without a loss and their seconds, packed.
+fn archive(dir: &std::path::Path, songs: [(&str, u32); 2]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let song = dir.join("song.wav");
-    for (name, seconds) in [("A Band - Tides - 01 High.wav", 200), ("A Band - Tides - 02 Low.wav", 264)] {
+    for (name, seconds) in songs {
         chorus_services::testutil::wav_of(&song, seconds * 1000);
         zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
         std::io::copy(&mut std::fs::File::open(&song).unwrap(), &mut zip).unwrap();
     }
     zip.finish().unwrap().into_inner()
+}
+
+/// `ann` bought the album, which Bandcamp sends as `album`, and it is in the library.
+async fn buyer(store: &Store, dir: &std::path::Path, ann: UserId, album: Vec<u8>) -> (Arc<ApiState>, FullSound) {
+    let mut state = common::state(store.clone(), dir, Deployment::local(), false);
+    let (sound, _) = crate::discover::cdn(dir).await;
+    state.discover = Discover::new(vec![Arc::new(pages(sound))], None);
+    let bandcamp = testutil::purchases(store, &state.uploads, &state.key, dir, &shop(album).await);
+    let full = FullSound::new(store.clone(), bandcamp.clone(), dir.join("full"), 1_000_000_000).unwrap();
+    state.discover.play_full(full.clone());
+    let state = Arc::new(ApiState { bandcamp, ..state });
+    state.bandcamp.connect(ann, SIGN_IN).await.unwrap();
+    state.bandcamp.pass().await.unwrap();
+    let whole = state.svc().whole(&state.discover, None, &state.art, &state.key);
+    assert!(state.bandcamp.show(&whole, chorus_services::scrobble::now()).await.unwrap());
+    (state, full)
+}
+
+async fn until_here(full: &FullSound, files: u64) {
+    for tries in 0.. {
+        if full.cache().usage().await.files == files {
+            return;
+        }
+        assert!(tries < 200, "the album never came");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
+/// An album with a song that none of its files is comes once, not at every play of that song.
+#[tokio::test]
+async fn a_bought_album_with_a_song_that_has_no_file_is_not_fetched_at_every_play() {
+    let (store, dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let ann = tx.create_user(&UserName::parse("ann").unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let album = archive(dir.path(), [("A Band - Tides - 01 High.wav", 200), ("A Band - Tides - 02 Other.wav", 100)]);
+    let (state, full) = buyer(&store, dir.path(), ann, album).await;
+    let app = router(state);
+    let key = common::session(&store, ann).await;
+    let get = async |uri: &str| json_of(&common::call(&app, req("GET", uri, &key, None)).await.1);
+    let songs = get("/api/library/tracks?all=true").await["items"].clone();
+    let low = songs.as_array().unwrap().iter().find(|s| s["title"] == "Low").unwrap();
+    let low = format!("/api/library/tracks/{}", low["id"].as_str().unwrap());
+    let play = async || {
+        let url = get(&low).await["stream_url"].as_str().unwrap().to_owned();
+        let answer = tower::ServiceExt::oneshot(app.clone(), req("GET", &url, &key, None)).await.unwrap();
+        assert!(answer.status().is_success(), "{}", answer.status());
+    };
+    play().await;
+    until_here(&full, 1).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    // Were the album fetched again, this would be back.
+    full.cache().empty().await;
+    play().await;
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    assert_eq!(full.cache().usage().await.files, 0);
 }
 
 /// A bought song streams plain the first time. Its album comes meanwhile without a word, and the next play has it in full;
@@ -179,20 +237,10 @@ async fn a_bought_song_plays_in_its_full_sound_from_the_second_time_on() {
     let ann = tx.create_user(&UserName::parse("ann").unwrap(), false).await.unwrap();
     let bob = tx.create_user(&UserName::parse("bob").unwrap(), false).await.unwrap();
     tx.commit().await.unwrap();
-    let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
-    let (sound, _) = crate::discover::cdn(dir.path()).await;
-    state.discover = Discover::new(vec![Arc::new(pages(sound.clone()))], None);
-    let at = shop(archive(dir.path())).await;
-    let bandcamp = testutil::purchases(&store, &state.uploads, &state.key, dir.path(), &at);
-    let full = FullSound::new(store.clone(), bandcamp.clone(), dir.path().join("full"), 1_000_000_000).unwrap();
-    state.discover.play_full(full.clone());
-    let state = Arc::new(ApiState { bandcamp, ..state });
-    let app = router(state.clone());
+    let album = archive(dir.path(), [("A Band - Tides - 01 High.wav", 200), ("A Band - Tides - 02 Low.wav", 264)]);
+    let (state, full) = buyer(&store, dir.path(), ann, album).await;
+    let app = router(state);
     let (anns, bobs) = (common::session(&store, ann).await, common::session(&store, bob).await);
-    state.bandcamp.connect(ann, SIGN_IN).await.unwrap();
-    state.bandcamp.pass().await.unwrap();
-    let whole = state.svc().whole(&state.discover, None, &state.art, &state.key);
-    assert!(state.bandcamp.show(&whole, chorus_services::scrobble::now()).await.unwrap());
     let get = async |key: &str, uri: &str| json_of(&common::call(&app, req("GET", uri, key, None)).await.1);
     let songs = get(&anns, "/api/library/tracks?all=true").await["items"].clone();
     let id = songs[0]["id"].as_str().unwrap().to_owned();
@@ -207,13 +255,7 @@ async fn a_bought_song_plays_in_its_full_sound_from_the_second_time_on() {
         answer.headers()["content-type"] == "audio/wav"
     };
     assert!(!plays(&anns, 0).await, "at once, as it streams");
-    for tries in 0.. {
-        if full.cache().usage().await.files == 2 {
-            break;
-        }
-        assert!(tries < 200, "the album never came");
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
+    until_here(&full, 2).await;
     assert!(!plays(&anns, 500).await, "the play that began goes on as it was");
     assert!(plays(&anns, 0).await, "the next one");
     assert!(plays(&anns, 500).await, "and it goes on so");
