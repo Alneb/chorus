@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -23,8 +24,25 @@ env:
   RUST_BACKTRACE: short
 
 jobs:
+  # What passed already with the very files a check looks at isn't run again (docs/scripts/passed.py).
+  known:
+    name: What passed already
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      names: ${{ steps.passed.outputs.names }}
+      passed: ${{ steps.passed.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: passed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 docs/scripts/passed.py rust web
+
   rust:
     name: Gate (Rust)
+    needs: known
+    if: ${{ !contains(fromJSON(needs.known.outputs.passed), 'rust') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -57,6 +75,8 @@ jobs:
           git add -A
           git diff --cached --binary > "$RUNNER_TEMP/generated.patch"
           wc -c "$RUNNER_TEMP/generated.patch"
+          # What was tested is not what was pushed, then: it doesn't count as passed.
+          [ -s "$RUNNER_TEMP/generated.patch" ] && echo "STALE=1" >> "$GITHUB_ENV" || true
       - uses: actions/upload-artifact@v4
         if: startsWith(github.ref, 'refs/heads/work/')
         with:
@@ -76,9 +96,15 @@ jobs:
         env:
           GATE_ALL: ${{ startsWith(github.ref, 'refs/heads/work/') && '1' || '' }}
         run: node docs/scripts/ci-annotate.mjs bash docs/scripts/gate.sh rust
+      - uses: ./.github/actions/passed
+        if: env.STALE != '1'
+        with:
+          name: ${{ fromJSON(needs.known.outputs.names)['rust'] }}
 
   web:
     name: Gate (web)
+    needs: known
+    if: ${{ !contains(fromJSON(needs.known.outputs.passed), 'web') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -92,6 +118,9 @@ jobs:
         run: npm --prefix web ci --no-audit --no-fund
       - name: Gate
         run: node docs/scripts/ci-annotate.mjs bash docs/scripts/gate.sh web
+      - uses: ./.github/actions/passed
+        with:
+          name: ${{ fromJSON(needs.known.outputs.names)['web'] }}
 
   docs:
     # the gap registry and the debt ratchet: python stdlib plus jscpd, pinned in

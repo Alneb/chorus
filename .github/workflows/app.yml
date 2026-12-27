@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: app-${{ github.ref }}
@@ -26,8 +27,25 @@ env:
   RUST_BACKTRACE: short
 
 jobs:
+  # What passed already with the very files a check looks at isn't run again (docs/scripts/passed.py).
+  known:
+    name: What passed already
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      names: ${{ steps.passed.outputs.names }}
+      passed: ${{ steps.passed.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: passed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 docs/scripts/passed.py desktop phone
+
   desktop:
     name: App (Linux)
+    needs: known
+    if: ${{ !contains(fromJSON(needs.known.outputs.passed), 'desktop') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -60,9 +78,14 @@ jobs:
       - name: Tests
         if: success() || failure()
         run: node docs/scripts/ci-annotate.mjs cargo test --manifest-path apps/chorus/Cargo.toml
+      - uses: ./.github/actions/passed
+        with:
+          name: ${{ fromJSON(needs.known.outputs.names)['desktop'] }}
 
   phone:
     name: App (Android, unsigned)
+    needs: known
+    if: ${{ !contains(fromJSON(needs.known.outputs.passed), 'phone') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -99,3 +122,6 @@ jobs:
         with:
           name: chorus-debug-apk
           path: apps/chorus/gen/android/app/build/outputs/apk/**/*.apk
+      - uses: ./.github/actions/passed
+        with:
+          name: ${{ fromJSON(needs.known.outputs.names)['phone'] }}

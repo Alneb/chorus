@@ -33,6 +33,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: android-kotlin-${{ github.ref }}-${{ github.event_name }}
@@ -43,8 +44,34 @@ env:
   RUST_BACKTRACE: short
 
 jobs:
+  # What passed already with the very files a check looks at isn't run again (docs/scripts/passed.py).
+  known:
+    name: What passed already
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      names: ${{ steps.passed.outputs.names }}
+      passed: ${{ steps.passed.outputs.passed }}
+      walks: ${{ steps.walks.outputs.walks }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: passed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 docs/scripts/passed.py bridge apk "walk 1/6" "walk 2/6" "walk 3/6" "walk 4/6" "walk 5/6" "walk 6/6"
+      # Of the walk's parts, those to walk; by hand, those asked for.
+      - id: walks
+        env:
+          ASKED: ${{ github.event_name == 'workflow_dispatch' && inputs.parts || '' }}
+          PASSED: ${{ steps.passed.outputs.passed }}
+        run: |
+          left=$(jq -cn --argjson passed "$PASSED" '[range(1; 7) | "\(.)/6"] - [$passed[] | select(startswith("walk ")) | ltrimstr("walk ")]')
+          echo "walks=${ASKED:-$left}" | tee -a "$GITHUB_OUTPUT"
+
   bridge:
     name: Rust bridge
+    needs: known
+    if: ${{ !contains(fromJSON(needs.known.outputs.passed), 'bridge') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -65,9 +92,15 @@ jobs:
       - name: Tests
         if: success() || failure()
         run: node docs/scripts/ci-annotate.mjs cargo test --manifest-path apps/android/Cargo.toml
+      - uses: ./.github/actions/passed
+        with:
+          name: ${{ fromJSON(needs.known.outputs.names)['bridge'] }}
 
   apk:
     name: App (debug, tests, lint)
+    needs: known
+    # A walk needs the APK.
+    if: ${{ !contains(fromJSON(needs.known.outputs.passed), 'apk') || (!inputs.signed && needs.known.outputs.walks != '[]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -99,6 +132,9 @@ jobs:
         with:
           name: chorus-kotlin-debug-apk
           path: apps/android/app/build/outputs/apk/**/*.apk
+      - uses: ./.github/actions/passed
+        with:
+          name: ${{ fromJSON(needs.known.outputs.names)['apk'] }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -113,9 +149,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.parts || '["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]') }}
-    if: ${{ !inputs.signed }}
-    needs: apk
+        part: ${{ fromJSON(needs.known.outputs.walks) }}
+    if: ${{ !inputs.signed && needs.known.outputs.walks != '[]' }}
+    needs: [known, apk]
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -129,10 +165,16 @@ jobs:
         with:
           apk: ${{ runner.temp }}/chorus.apk
           part: ${{ matrix.part }}
+      # Steps picked by hand are no part, and an older server's walk says nothing of this commit.
+      - uses: ./.github/actions/passed
+        if: ${{ fromJSON(needs.known.outputs.names)[format('walk {0}', matrix.part)] && env.WALK_OLDER != '1' }}
+        with:
+          name: ${{ fromJSON(needs.known.outputs.names)[format('walk {0}', matrix.part)] }}
 
   signed:
     name: App (signed)
-    if: inputs.signed
+    # Either may be left out as passed already; a failure still stops it.
+    if: ${{ inputs.signed && !failure() && !cancelled() }}
     needs: [bridge, apk]
     runs-on: ubuntu-24.04
     timeout-minutes: 90

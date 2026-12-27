@@ -1,0 +1,17 @@
+name: Passed
+description: Note that a check passed with the files it looks at (docs/scripts/passed.py), so that it isn't run with them again
+inputs:
+  name:
+    description: the check's name for these files
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/passed"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ runner.temp }}/passed
+        overwrite: true
+        retention-days: 60

@@ -49,6 +49,8 @@ if [[ "$only" == all || "$only" == docs ]]; then
     'python3 "$here/normal.py" --self-test; python3 "$here/normal.py" --check'
   check "metadata report: its numbers, its aggregates-only output, its policy mirror (MD1.9)" \
     'python3 "$here/test_metadata_report.py" -q'
+  check "what GitHub leaves out as passed already: which files count for which check" \
+    'python3 "$here/passed.py" --self-test'
   check "the map of music: its update, on made-up data" \
     'python3 -m unittest docs/scripts/test_music_map.py'
   check "debt ratchet: no debt number may rise above docs/reports/debt-baseline.json" \

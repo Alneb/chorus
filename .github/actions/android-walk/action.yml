@@ -37,7 +37,10 @@ runs:
           sleep 30
         done
         [ -n "$of" ] || { image=$repo:edge; docker pull -q "$image"; }
-        [ "$of" = "$GITHUB_SHA" ] || echo "::warning::the walk's server is of ${of:-main}, not of this commit"
+        if [ "$of" != "$GITHUB_SHA" ]; then
+          echo "::warning::the walk's server is of ${of:-main}, not of this commit"
+          echo "WALK_OLDER=1" >> "$GITHUB_ENV"
+        fi
         echo "WALK_IMAGE=$image" >> "$GITHUB_ENV"
     - name: Wait for the emulator
       shell: bash

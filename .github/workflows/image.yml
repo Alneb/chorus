@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   packages: write
 
 concurrency:
@@ -22,6 +23,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # What passed already with the very files a check looks at isn't run again (docs/scripts/passed.py).
+  known:
+    name: What passed already
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      names: ${{ steps.passed.outputs.names }}
+      passed: ${{ steps.passed.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: passed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 docs/scripts/passed.py flows
+
   image:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -133,7 +149,8 @@ jobs:
 
   # The web's main flows in a real browser against the image just built (web/e2e/run.sh) [G-452].
   flows:
-    needs: image
+    needs: [known, image]
+    if: ${{ !contains(fromJSON(needs.known.outputs.passed), 'flows') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -151,6 +168,9 @@ jobs:
       - run: npm --prefix web ci --no-audit --no-fund
       - run: npx --prefix web playwright install --with-deps --only-shell chromium
       - run: bash web/e2e/run.sh "${{ needs.image.outputs.image }}"
+      - uses: ./.github/actions/passed
+        with:
+          name: ${{ fromJSON(needs.known.outputs.names)['flows'] }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
