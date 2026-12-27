@@ -549,14 +549,12 @@ impl Radio<'_> {
     /// The queue and the radio in it as they belong together. A radio that chooses other songs writes both at once: read
     /// one before that and one after, the songs it took out itself would be ones the user refused.
     async fn at_once(&self, user: UserId) -> Result<(Queue, Option<Running>)> {
-        let mut queue = self.store.queue(user).await?.queue;
         loop {
+            let queue = self.store.queue(user).await?.queue;
             let running = self.running(user, &queue).await?;
-            let now = self.store.queue(user).await?.queue;
-            if now.version() == queue.version() {
+            if self.store.queue(user).await?.queue.version() == queue.version() {
                 return Ok((queue, running));
             }
-            queue = now;
         }
     }
 
@@ -743,8 +741,7 @@ impl Radio<'_> {
                 .then_with(|| a.name.cmp(&b.name))
         });
         let mut genres: BTreeMap<String, GenreWent> = BTreeMap::new();
-        let (queue, running) = self.at_once(user).await?;
-        if let Some(running) = running {
+        if let (queue, Some(running)) = self.at_once(user).await? {
             let start = self.start_of(&running).await?;
             if let Some(here) = self.around(map, user, &start, now).await? {
                 let plays = self.store.played_through(user, running.since).await?;
