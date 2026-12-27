@@ -202,6 +202,7 @@ narrow!(LyricsSource {
     Embedded => FileTag,
     Lrclib => Lrclib,
     Musixmatch => Musixmatch,
+    Bandcamp => Bandcamp,
     Genius => Genius,
     Netease => Netease,
     Qq => Qq,
