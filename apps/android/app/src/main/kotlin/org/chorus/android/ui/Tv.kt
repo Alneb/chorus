@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -60,11 +63,13 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.chorus.android.BuildConfig
 
@@ -201,8 +206,26 @@ fun Modifier.holds(open: Boolean, enters: Boolean = true): Modifier {
 fun Modifier.begins(): Modifier {
   if (!LocalTv.current) return this
   val here = remember { FocusRequester() }
-  LaunchedEffect(Unit) { here.enter() }
-  return focusRequester(here).focusGroup()
+  val sight = remember { BringIntoViewRequester() }
+  val window = LocalWindowInfo.current
+  var inside by remember { mutableStateOf(false) }
+  LaunchedEffect(Unit) {
+    snapshotFlow { window.isWindowFocused }.first { it }
+    // A window that still slides in loses it again, and doesn't scroll: only what lasts counts.
+    var lasts = 0
+    repeat(30) {
+      if (inside) lasts++ else {
+        lasts = 0
+        runCatching { here.requestFocus(FocusDirection.Enter) }
+      }
+      if (lasts == 4) {
+        sight.bringIntoView()
+        return@LaunchedEffect
+      }
+      delay(100)
+    }
+  }
+  return bringIntoViewRequester(sight).onFocusChanged { inside = it.hasFocus }.focusRequester(here).focusGroup()
 }
 
 /** Of a field to write in: up and down leave it, and OK opens the keyboard. Android does this for some remotes only. */

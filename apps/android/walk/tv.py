@@ -156,7 +156,10 @@ def by_taps(p: Phone) -> bool:
         if p.find("Password"):
             p.tap("Sign in", last=True)
             time.sleep(4)
-        told_what_chorus_is(p, "owner", "Newly added")
+        try:
+            told_what_chorus_is(p, "owner", "Newly added")
+        except Missing:
+            Remote(p).press(BACK, rest=2)
         p.see("Newly added", 20)
     except (Missing, TimeoutError, subprocess.SubprocessError):
         return False
@@ -278,6 +281,14 @@ def main() -> int:
         except (Missing, TimeoutError, OSError, ValueError, subprocess.SubprocessError) as e:
             why = str(e) or type(e).__name__
             look(p, f"FAILED-{name}")
+            try:
+                r = Remote(p)
+                first = r.on()
+                r.press(DOWN)
+                why += f" (the frame was around “{first}”, after a press down around “{r.on()}”)"
+                look(p, f"FAILED-{name}-then-down")
+            except (Missing, OSError, subprocess.SubprocessError):
+                pass
         if crash := p.crash():
             (shots / f"CRASH-{name}.txt").write_text(crash)
             why = f"{why}; the app crashed: " + " | ".join(crash.strip().splitlines()[2:6])
