@@ -3,6 +3,7 @@ package org.chorus.android.ui
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.provider.Settings
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
@@ -11,10 +12,12 @@ import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -24,14 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
@@ -47,26 +48,40 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.chorus.android.BuildConfig
 
 /** On a television (Android TV, Fire TV): everything is reached with a remote, nothing by a finger
  *  (docs/design/ANDROID.md §12). */
 val LocalTv = staticCompositionLocalOf { false }
 
+/** Seen from a sofa, not from a hand. */
+private const val LARGER = 1.15f
+
 fun onTv(context: Context): Boolean =
+  // The walk's emulator has no television to offer (apps/android/walk/tv.py).
+  BuildConfig.DEBUG && Settings.Global.getInt(context.contentResolver, "chorus_tv", 0) == 1 ||
   context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION ||
     context.packageManager.run { hasSystemFeature(PackageManager.FEATURE_LEANBACK) || hasSystemFeature("amazon.hardware.fire_tv") }
 
-/** What a remote needs on every page: a frame around what it is on. */
+/** What a remote needs on every page: a frame around what it is on, and all of it larger. */
 @Composable
 fun ForRemote(tv: Boolean, content: @Composable () -> Unit) {
   if (!tv) return content()
   val ink = LocalColours.current.ink
-  CompositionLocalProvider(LocalTv provides true, LocalIndication provides remember(ink) { FocusFrame(ink) }, content = content)
+  val near = LocalDensity.current
+  CompositionLocalProvider(
+    LocalTv provides true,
+    LocalIndication provides remember(ink) { FocusFrame(ink) },
+    LocalDensity provides Density(near.density * LARGER, near.fontScale),
+    content = content,
+  )
 }
 
 /** A frame around what has the focus, inside its edge, so that nothing cuts it. */
@@ -111,14 +126,7 @@ fun pressLook(otherwise: Indication?): Indication? = if (LocalTv.current) LocalI
 @Composable
 fun TvFrame(nav: Nav, covered: Boolean, content: @Composable ColumnScope.() -> Unit) {
   val rail = remember { FocusRequester() }
-  val page = remember { FocusRequester() }
-  var depth by rememberSaveable { mutableIntStateOf(0) }
   LaunchedEffect(Unit) { rail.enter() }
-  // What was pressed is gone with its page: the remote goes on in the new one.
-  LaunchedEffect(nav.stack.size) {
-    if (depth != 0 && depth != nav.stack.size) page.enter()
-    depth = nav.stack.size
-  }
   Row(Modifier.focusProperties { onEnter = { if (covered) cancelFocusChange() } }.focusGroup().padding(vertical = 20.dp)) {
     Column(
       Modifier.width(132.dp).fillMaxHeight().padding(start = 28.dp, end = 8.dp).focusRequester(rail).focusGroup().selectableGroup(),
@@ -127,8 +135,31 @@ fun TvFrame(nav: Nav, covered: Boolean, content: @Composable ColumnScope.() -> U
       for ((tab, glyph, says) in TABS) Part(glyph, says, nav.tab == tab) { nav.tab(tab) }
       Part(Glyph.SETTINGS, "Settings", nav.here == Screen.Settings) { nav.go(Screen.Settings) }
     }
-    Column(Modifier.weight(1f).padding(end = 28.dp).focusRequester(page).focusGroup()) { content() }
+    Column(Modifier.weight(1f).padding(end = 28.dp).focusGroup()) { content() }
   }
+}
+
+/** A page: what was pressed is gone with the page it was on, so the remote goes on in this one, and after Back where it
+ *  was on it. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun TvPage(nav: Nav, content: @Composable () -> Unit) {
+  if (!LocalTv.current) return content()
+  val here = remember { FocusRequester() }
+  DisposableEffect(here) {
+    val leaves = { runCatching { here.saveFocusedChild() }; Unit }
+    nav.leaves = leaves
+    onDispose { if (nav.leaves === leaves) nav.leaves = {} }
+  }
+  LaunchedEffect(Unit) {
+    if (!nav.walked) return@LaunchedEffect
+    repeat(8) {
+      if (runCatching { here.restoreFocusedChild() }.getOrDefault(false)) return@LaunchedEffect
+      delay(50)
+    }
+    here.enter()
+  }
+  Box(Modifier.fillMaxSize().focusRequester(here).focusGroup()) { content() }
 }
 
 @Composable

@@ -24,7 +24,7 @@ on:
       parts:
         description: what to walk, as a JSON list of parts or of steps with commas between
         type: string
-        default: '["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]'
+        default: '["1/6", "2/6", "3/6", "4/6", "5/6", "6/6", "tv"]'
   workflow_call:
     inputs:
       signed:
@@ -58,14 +58,14 @@ jobs:
       - id: passed
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 docs/scripts/passed.py bridge apk "walk 1/6" "walk 2/6" "walk 3/6" "walk 4/6" "walk 5/6" "walk 6/6"
+        run: python3 docs/scripts/passed.py bridge apk "walk 1/6" "walk 2/6" "walk 3/6" "walk 4/6" "walk 5/6" "walk 6/6" "walk tv"
       # Of the walk's parts, those to walk; by hand, those asked for.
       - id: walks
         env:
           ASKED: ${{ github.event_name == 'workflow_dispatch' && inputs.parts || '' }}
           PASSED: ${{ steps.passed.outputs.passed }}
         run: |
-          left=$(jq -cn --argjson passed "$PASSED" '[range(1; 7) | "\(.)/6"] - [$passed[] | select(startswith("walk ")) | ltrimstr("walk ")]')
+          left=$(jq -cn --argjson passed "$PASSED" '[(range(1; 7) | "\(.)/6"), "tv"] - [$passed[] | select(startswith("walk ")) | ltrimstr("walk ")]')
           echo "walks=${ASKED:-$left}" | tee -a "$GITHUB_OUTPUT"
 
   bridge:

@@ -71,7 +71,7 @@ fun App(model: Model) {
   val looks by Looks.chosen.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val tv = remember(context) { onTv(context) }
-  Look(looks) {
+  Look(looks, tv) {
     CompositionLocalProvider(LocalModel provides model) {
       ForRemote(tv) {
         Box(Modifier.fillMaxSize().background(LocalColours.current.panel)) {
@@ -250,38 +250,40 @@ private fun Pages(nav: Nav) {
     val here = stack.last()
     // Each page keeps its place in its list while others are open over it.
     states.SaveableStateProvider(pageName(tab, stack.size, here)) {
-      when (here) {
-        Screen.Home -> HomeScreen()
-        Screen.Library -> LibraryScreen()
-        Screen.Search -> SearchScreen()
-        Screen.Settings -> SettingsScreen()
-        Screen.History -> HistoryScreen()
-        is Screen.Far -> FarScreen(here)
-        is Screen.Discogs -> DiscogsScreen(here.at)
-        is Screen.Open -> PageScreen(here.place)
-        is Screen.Aside -> when (here.what) {
-          Side.DETAILS -> DetailsScreen(here.id)
-          Side.SHARING -> SharingScreen(here.id)
-          Side.LISTENBRAINZ -> OnListenBrainzScreen(here.id)
-          Side.RULES -> RulesScreen(here.id)
-          Side.CHANGES -> PlaylistChangesScreen(here.id)
-          Side.UNKNOWN -> UnknownScreen(here.id)
-          Side.DELETED -> DeletedScreen()
-          Side.SCROBBLERS -> ScrobblersScreen()
-          Side.MARKS -> MyChangesScreen()
-          Side.HOME -> ShelvesScreen()
-          Side.IMPORTS -> ImportsScreen()
-          Side.BRING -> BringScreen()
-          Side.DOWNLOADS -> DownloadsScreen()
-          Side.OWN_MUSIC -> OwnMusicScreen()
-          Side.HOLES -> MissingSongsScreen()
-          Side.WANTED -> WantedScreen()
-          Side.BANDCAMP -> BandcampScreen()
-          Side.SOUND -> SoundScreen()
-          Side.GATE -> GateScreen()
-          Side.MORE -> MoreSettingsScreen()
-          Side.CORRECT -> CorrectScreen(here.id)
-          Side.SERVER -> ServerScreen()
+      TvPage(nav) {
+        when (here) {
+          Screen.Home -> HomeScreen()
+          Screen.Library -> LibraryScreen()
+          Screen.Search -> SearchScreen()
+          Screen.Settings -> SettingsScreen()
+          Screen.History -> HistoryScreen()
+          is Screen.Far -> FarScreen(here)
+          is Screen.Discogs -> DiscogsScreen(here.at)
+          is Screen.Open -> PageScreen(here.place)
+          is Screen.Aside -> when (here.what) {
+            Side.DETAILS -> DetailsScreen(here.id)
+            Side.SHARING -> SharingScreen(here.id)
+            Side.LISTENBRAINZ -> OnListenBrainzScreen(here.id)
+            Side.RULES -> RulesScreen(here.id)
+            Side.CHANGES -> PlaylistChangesScreen(here.id)
+            Side.UNKNOWN -> UnknownScreen(here.id)
+            Side.DELETED -> DeletedScreen()
+            Side.SCROBBLERS -> ScrobblersScreen()
+            Side.MARKS -> MyChangesScreen()
+            Side.HOME -> ShelvesScreen()
+            Side.IMPORTS -> ImportsScreen()
+            Side.BRING -> BringScreen()
+            Side.DOWNLOADS -> DownloadsScreen()
+            Side.OWN_MUSIC -> OwnMusicScreen()
+            Side.HOLES -> MissingSongsScreen()
+            Side.WANTED -> WantedScreen()
+            Side.BANDCAMP -> BandcampScreen()
+            Side.SOUND -> SoundScreen()
+            Side.GATE -> GateScreen()
+            Side.MORE -> MoreSettingsScreen()
+            Side.CORRECT -> CorrectScreen(here.id)
+            Side.SERVER -> ServerScreen()
+          }
         }
       }
     }

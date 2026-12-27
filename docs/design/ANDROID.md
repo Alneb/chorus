@@ -311,14 +311,18 @@ The same APK runs on Android TV, Google TV and Fire TV (those with Fire OS; the 
 Android apps). The app sees by itself that it is on one (`ui/Tv.kt`, `onTv`), and then:
 - its parts stand at the left instead of under the page, with the settings below them; nothing stands at the picture's
   edges, which televisions cut;
-- what the remote is on has a frame. A new page takes the remote with it, and the open player, queue or lyrics hold it
+- what the remote is on has a frame. A new page takes the remote with it, Back puts it where it was, and the open player, queue or lyrics hold it
   until Back;
 - the player shows the cover at the left, the song and its buttons at the right. On the position bar, left and right go
   ten seconds back and on;
+- everything is 15 % larger, and dark unless a look is chosen in the settings;
 - holding the middle button opens a menu, as a finger does; the remote's play, pause and skip buttons work everywhere;
 - one signs in with a code, approved on a device that is signed in already.
 
 Televisions often run apps in 32 bits, whatever their processor: the APK holds the core for `armeabi-v7a` too.
+
+`apps/android/walk/tv.py` uses it with nothing but a remote's buttons, on an emulator as large as a television, and
+photographs every page. A place the remote can't reach, or a frame that is nowhere, fails it.
 
 ## Limitations
 

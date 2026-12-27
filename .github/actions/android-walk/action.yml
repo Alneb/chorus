@@ -60,7 +60,7 @@ runs:
       shell: bash
       env:
         PART: ${{ inputs.part }}
-      run: case $PART in */*) n=${PART%/*} ;; pictures) n=pictures ;; *) n=changed ;; esac; echo "WALK_PART=$n" >> "$GITHUB_ENV"
+      run: case $PART in */*) n=${PART%/*} ;; pictures|tv) n=$PART ;; *) n=changed ;; esac; echo "WALK_PART=$n" >> "$GITHUB_ENV"
     - if: always()
       uses: actions/upload-artifact@v4
       with:

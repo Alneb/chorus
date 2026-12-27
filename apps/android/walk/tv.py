@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""tv.py: use the Kotlin app from a sofa: on a screen as large as a television's, with a remote's buttons only.
+
+    tv.py SERVER_URL SHOTS_DIR
+
+A name is reached by steering towards it, as a person does by looking. What can't be reached, or a frame that is nowhere,
+fails the step; the next one goes on. Every page's picture is kept in SHOTS_DIR.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from xml.etree import ElementTree
+
+from phone import Missing, Phone
+from walk import look, playing, sign_in
+
+UP, DOWN, LEFT, RIGHT, OK, BACK, PAUSE, NEXT = 19, 20, 21, 22, 23, 4, 85, 87
+
+
+@dataclass(frozen=True)
+class Box:
+    x0: int
+    y0: int
+    x1: int
+    y1: int
+
+    def holds(self, o: Box) -> bool:
+        return self.x0 <= (o.x0 + o.x1) // 2 <= self.x1 and self.y0 <= (o.y0 + o.y1) // 2 <= self.y1
+
+
+class Remote:
+    def __init__(self, phone: Phone) -> None:
+        self.phone = phone
+
+    def press(self, *keys: int, rest: float = 0.35) -> None:
+        for key in keys:
+            self.phone.shell(f"input keyevent {key}")
+            time.sleep(rest)
+
+    def hold(self, key: int) -> None:
+        self.phone.shell(f"input keyevent --longpress {key}")
+        time.sleep(1)
+
+    def screen(self) -> tuple[Box | None, list[tuple[str, Box]]]:
+        """Where the frame is, and everything that says something."""
+        for _ in range(5):
+            xml = self.phone.adb("exec-out", "uiautomator dump /dev/tty")
+            if (end := xml.rfind("</hierarchy>")) > 0:
+                break
+            time.sleep(0.5)
+        else:
+            raise Missing("the screen can't be read")
+        framed, says = [], []
+        for e in ElementTree.fromstring(xml[xml.find("<") : end + len("</hierarchy>")]).iter("node"):
+            m = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", e.get("bounds", ""))
+            if not m:
+                continue
+            box = Box(*map(int, m.groups()))
+            if e.get("focused") == "true":
+                framed.append(box)
+            if text := e.get("text") or e.get("content-desc"):
+                says.append((text, box))
+        smallest = min(framed, key=lambda b: (b.x1 - b.x0) * (b.y1 - b.y0), default=None)
+        # The whole window has the focus when nothing in it does.
+        return (smallest if smallest and (smallest.x1 - smallest.x0) < 1800 else None), says
+
+    def on(self) -> str:
+        """What the frame is around, in its words."""
+        frame, says = self.screen()
+        return " | ".join(t for t, b in says if frame and frame.holds(b))
+
+    def framed(self, wait: float = 6) -> str:
+        until = time.monotonic() + wait
+        while time.monotonic() < until:
+            if said := self.on():
+                return said
+            time.sleep(0.4)
+        raise Missing("the frame is nowhere")
+
+    def to(self, label: str, presses: int = 30) -> None:
+        """Steer to it."""
+        been: list[tuple[Box, int]] = []
+        for _ in range(presses):
+            frame, says = self.screen()
+            hits = [b for t, b in says if t == label] or [b for t, b in says if label in t]
+            if frame is None:
+                self.press(DOWN)
+                continue
+            if any(frame.holds(b) for b in hits):
+                return
+            if not hits:
+                # Further down the page.
+                self.press(DOWN)
+                continue
+            fx, fy = (frame.x0 + frame.x1) // 2, (frame.y0 + frame.y1) // 2
+            b = min(hits, key=lambda h: abs((h.x0 + h.x1) // 2 - fx) + abs((h.y0 + h.y1) // 2 - fy))
+            dx, dy = (b.x0 + b.x1) // 2 - fx, (b.y0 + b.y1) // 2 - fy
+            along, across = (RIGHT if dx > 0 else LEFT), (DOWN if dy > 0 else UP)
+            ways = [across, along] if not frame.y0 <= (b.y0 + b.y1) // 2 <= frame.y1 else [along, across]
+            way = next((w for w in ways if (frame, w) not in been), ways[0])
+            been.append((frame, way))
+            self.press(way)
+        raise Missing(f"“{label}” can't be reached; the frame is around “{self.on()}”")
+
+    def open(self, label: str) -> None:
+        self.to(label)
+        self.press(OK, rest=1.2)
+
+    def side(self, part: str) -> None:
+        """A part at the left, from anywhere."""
+        for _ in range(12):
+            frame, _ = self.screen()
+            if frame and frame.x1 < 320:
+                break
+            self.press(LEFT)
+        self.open(part)
+
+
+def start_page(r: Remote) -> None:
+    r.framed()
+    look(r.phone, "tv-home")
+    r.press(RIGHT)
+    r.framed()
+    r.press(DOWN, DOWN, DOWN)
+    r.framed()
+    look(r.phone, "tv-home-further")
+
+
+def albums(r: Remote) -> None:
+    r.side("Library")
+    look(r.phone, "tv-library")
+    r.open("Albums")
+    look(r.phone, "tv-albums")
+    r.open("Long Road")
+    r.phone.see("More about Long Road")
+    r.framed()
+    look(r.phone, "tv-album")
+    r.press(BACK, rest=1.5)
+    if "Long Road" not in (said := r.framed()):
+        raise Missing(f"Back leads to “{said}”, not to the album one was on")
+    look(r.phone, "tv-albums-after-back")
+
+
+def plays(r: Remote) -> None:
+    r.open("Long Road")
+    r.open("Harbour")
+    playing(r.phone)
+    look(r.phone, "tv-playing-small")
+    r.press(NEXT, rest=2)
+    r.phone.see("Signal")
+
+
+def menu(r: Remote) -> None:
+    r.to("Lantern")
+    r.hold(OK)
+    r.phone.see("Play next")
+    r.press(DOWN)
+    r.framed()
+    look(r.phone, "tv-menu")
+    r.press(BACK, rest=1)
+    r.framed()
+
+
+def player(r: Remote) -> None:
+    for _ in range(25):
+        frame, _ = r.screen()
+        if frame and frame.y0 > 880:
+            break
+        r.press(DOWN)
+    look(r.phone, "tv-small-player")
+    r.press(OK, rest=1.5)
+    r.phone.see("Close the player")
+    r.framed()
+    look(r.phone, "tv-player")
+    r.press(PAUSE, rest=1.5)
+    before = r.phone.paused_at()
+    r.press(UP)
+    look(r.phone, "tv-player-position")
+    r.press(RIGHT, RIGHT, rest=1)
+    after = r.phone.paused_at()
+    if before is None or after is None or not 15_000 < after - before < 25_000:
+        raise Missing(f"twice to the right goes twenty seconds on, not from {before} to {after}")
+    r.open("Queue")
+    r.framed()
+    look(r.phone, "tv-queue")
+    r.press(BACK, rest=1)
+    r.phone.see("Close the player")
+    r.framed()
+    r.open("Lyrics")
+    look(r.phone, "tv-lyrics")
+    r.press(BACK, BACK, rest=1)
+    r.phone.gone("Close the player")
+    r.framed()
+
+
+def search(r: Remote) -> None:
+    r.side("Search")
+    look(r.phone, "tv-search")
+    r.press(RIGHT)
+    r.framed()
+    r.press(OK)
+    r.phone.shell("input text 'rust'")
+    time.sleep(2)
+    look(r.phone, "tv-search-found")
+    r.open("Tin Orchard")
+    r.framed()
+    look(r.phone, "tv-found")
+
+
+def others(r: Remote) -> None:
+    for part in ("History", "Settings"):
+        r.side(part)
+        look(r.phone, f"tv-{part.lower()}")
+        r.press(RIGHT, DOWN, DOWN)
+        r.framed()
+        look(r.phone, f"tv-{part.lower()}-further")
+
+
+def main() -> int:
+    url, shots = sys.argv[1], Path(sys.argv[2])
+    p = Phone(shots)
+    p.crash()
+    p.log()
+    failed = 0
+    steps = [("sign in", lambda r: sign_in(r.phone, url))]
+    steps += [(f.__name__, f) for f in (start_page, albums, plays, menu, player, search, others)]
+    for name, f in steps:
+        why = ""
+        try:
+            f(Remote(p))
+        except (Missing, TimeoutError, OSError, ValueError, subprocess.SubprocessError) as e:
+            why = str(e) or type(e).__name__
+            look(p, f"FAILED-{name}")
+        if crash := p.crash():
+            (shots / f"CRASH-{name}.txt").write_text(crash)
+            why = f"{why}; the app crashed: " + " | ".join(crash.strip().splitlines()[2:6])
+        print(f"{'FAILED' if why else 'ok':6} {name}{': ' + why if why else ''}", flush=True)
+        if why:
+            print(f"::error title=TV walk::{name}: {why[:300]}", flush=True)
+            failed += 1
+            if name == "sign in":
+                break
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

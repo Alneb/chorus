@@ -122,8 +122,9 @@ private val WORDS by lazy {
 }
 
 @Composable
-fun Look(looks: Looks, content: @Composable () -> Unit) {
-  val dark = when (looks.hours) { Hours.SYSTEM -> isSystemInDarkTheme(); Hours.DARK -> true; Hours.LIGHT -> false }
+fun Look(looks: Looks, tv: Boolean = false, content: @Composable () -> Unit) {
+  // A television stands in a room of the evening, and rarely says which hour it is.
+  val dark = when (looks.hours) { Hours.SYSTEM -> tv || isSystemInDarkTheme(); Hours.DARK -> true; Hours.LIGHT -> false }
   val colours = if (dark) looks.theme.night else looks.theme.day
   // Material's parts (sheets, ripples, fields) in our colours; its own look isn't used (STYLE.md §2).
   val base: ColorScheme = if (dark) darkColorScheme() else lightColorScheme()

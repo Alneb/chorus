@@ -60,4 +60,9 @@ for album in "Paper Birds" Kites; do adb push "$work/own/$album" /data/local/tmp
 export WALK_SERVER="$engine $name"
 # Where a step writes what a streaming service would have led to (found.py).
 export WALK_DB="$work/data/chorus.db"
-python3 "$here/walk.py" "http://10.0.2.2:$port" "$here/shots" "$@"
+walk=walk.py
+if [ "${1:-}" = tv ]; then
+  walk=tv.py; shift
+  adb shell wm size 1920x1080; adb shell wm density 320; adb shell settings put global chorus_tv 1
+fi
+python3 "$here/$walk" "http://10.0.2.2:$port" "$here/shots" "$@"

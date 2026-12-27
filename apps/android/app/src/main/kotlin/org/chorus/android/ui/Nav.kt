@@ -114,7 +114,15 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen) {
   val pages: Set<String> get() = TABS.flatMap { t -> (stacks[t] ?: listOf(t)).mapIndexed { i, page -> pageName(t, i + 1, page) } }.toSet()
   val deep: Boolean get() = stack.size > 1 || tab != TABS.first()
 
+  /** On a television: the page notes where the remote is on it (Tv.kt). */
+  var leaves: () -> Unit = {}
+  /** The page came from another one, not from the parts at the side. */
+  var walked = false
+    private set
+
   fun go(to: Screen) {
+    leaves()
+    walked = true
     if (to != here) stacks = stacks + (tab to stack + to)
   }
 
@@ -126,6 +134,7 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen) {
   }
 
   fun back() {
+    walked = true
     if (stack.size > 1) stacks = stacks + (tab to stack.dropLast(1)) else tab = TABS.first()
   }
 
@@ -135,6 +144,8 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen) {
 
   /** The tab one is on already goes back to its first page, and there to the top. */
   fun tab(to: Screen) {
+    leaves()
+    walked = false
     if (to != tab) tab = to else if (stack.size > 1) stacks = stacks + (to to listOf(to)) else tops++
   }
 
