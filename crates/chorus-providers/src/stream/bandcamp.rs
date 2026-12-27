@@ -102,8 +102,15 @@ impl Bandcamp {
         Ok(Self { http, base: base.trim_end_matches('/').to_owned(), x })
     }
 
-    async fn search_rows(&self, q: &str) -> Result<Vec<SearchRow>, PageError> {
-        let body = json!({ "search_text": q, "search_filter": "", "full_page": false, "fan_id": null });
+    /// At most 50 rows, of everything together: asked for one kind, nothing else takes their places.
+    async fn search_rows(&self, q: &str, kinds: Kinds) -> Result<Vec<SearchRow>, PageError> {
+        let filter = match (kinds.tracks, kinds.albums, kinds.artists) {
+            (true, false, false) => "t",
+            (false, true, false) => "a",
+            (false, false, true) => "b",
+            _ => "",
+        };
+        let body = json!({ "search_text": q, "search_filter": filter, "full_page": false, "fan_id": null });
         let resp = self
             .http
             .post(format!("{}{SEARCH_PATH}", self.base))
@@ -556,7 +563,7 @@ impl StreamProvider for Bandcamp {
 
     fn search<'a>(&'a self, q: &'a SearchQuery, kinds: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
         Box::pin(async move {
-            let rows = self.search_rows(q.text()).await.map_err(PageError::into_stream)?;
+            let rows = self.search_rows(q.text(), kinds).await.map_err(PageError::into_stream)?;
             let limit = usize::from(q.limit());
             let (mut tracks, mut albums, mut artists) = (0, 0, 0);
             Ok(rows
