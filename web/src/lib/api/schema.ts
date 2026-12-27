@@ -5698,7 +5698,7 @@ export interface components {
          * @description chorus's disk caches; each can be emptied at any time (it is filled again on demand).
          * @enum {string}
          */
-        CacheName: "streams" | "transcodes" | "art";
+        CacheName: "streams" | "bought" | "transcodes" | "art";
         CacheUse: {
             /** Format: int64 */
             bytes: number;

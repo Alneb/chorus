@@ -1075,9 +1075,14 @@ Each person connects their own account, and what they bought stands in their own
 - **In the library:** the public page of each purchase is read, a few at a time, and its songs become streams. An album is
   saved for that person, a single gets a star, and a song bought alone a heart. That heart stays here: it isn't sent to
   Last.fm or ListenBrainz. An album that is here already is only linked.
-- **Playing:** the songs stream like any other of Bandcamp's, in 128 kbps, and the apps fetch them there themselves
-  ([Look-ups in the app](CLIENT-LOOKUPS.md)).
-- **Downloading** is for whoever may add files. An album asked for whole comes from the purchase and not from another
+- **Playing:** the first time, a song streams like any other of Bandcamp's, in 128 kbps, and the apps fetch it there
+  themselves ([Look-ups in the app](CLIENT-LOOKUPS.md)). Meanwhile the server fetches the purchase without a word, in FLAC
+  where Bandcamp has it, and keeps its songs in `bandcamp-full/` beside the database (`bandcamp/full.rs`). From the next
+  play on, whoever bought it hears that, made into their stream quality like any file. To the person the album is still
+  one that streams: it isn't in the downloads, and the format shown is the stream's. All of them take 20 GB at most, and
+  the songs played longest ago make room. A play that began with the plain stream ends with it: players ask for a song in
+  parts. An album that couldn't be had is tried again after six hours at the earliest, when it plays.
+- **Downloading** for good is for whoever may add files. An album asked for whole comes from the purchase and not from another
   service, in FLAC where Bandcamp has it. New purchases download by themselves only if the person says so. The archive is
   unpacked in `bandcamp-spool/` beside the database, and nothing in it decides where a file goes: its songs and cover are
   handed on as uploads of that person, so tags, folders, room, limits and files that are here already are treated as there.

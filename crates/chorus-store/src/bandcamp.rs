@@ -1,7 +1,9 @@
 //! People's accounts at Bandcamp and what they bought there [G-219]. The sign-in is sealed: chorus-auth opens it.
 
+use chorus_domain::entity::Track;
 use chorus_domain::id::{Id, RecordingId, ReleaseUid, UserId};
 use chorus_domain::secret::Sealed;
+use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
 
 use crate::{Result, Store, WriteTx};
@@ -61,6 +63,15 @@ pub struct Sale {
     pub album: Option<ReleaseUid>,
     /// It will stand in the library soon.
     pub to_come: bool,
+}
+
+/// A song of a purchase, as it streams.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoughtSong {
+    pub stream: StreamRef,
+    pub title: String,
+    pub position: Option<u32>,
+    pub duration_ms: Option<u64>,
 }
 
 type AccountRow = (i64, String, Vec<u8>, bool, Option<i64>, Option<i64>, Option<String>);
@@ -166,6 +177,39 @@ impl Store {
             of.1.push(Id::from_raw(song));
         }
         Ok(sales.into_iter().filter(|(_, (all, _))| *all).map(|(sale, (_, songs))| (sale, songs)).collect())
+    }
+
+    /// The purchase of `user` that has the song of `track`.
+    pub async fn bandcamp_sale_of(&self, user: UserId, track: Id<Track>) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT s.sale FROM track t JOIN track o ON o.recording_id = t.recording_id
+               JOIN release r ON r.id = o.release_id JOIN bandcamp_sale s ON s.album = r.uuid
+              WHERE t.id = ? AND s.user_id = ? ORDER BY s.sale LIMIT 1",
+        )
+        .bind(track.raw())
+        .bind(user.raw())
+        .fetch_optional(self.reader())
+        .await?)
+    }
+
+    /// The songs of a purchase that stream from Bandcamp.
+    pub async fn bandcamp_songs(&self, user: UserId, sale: &str) -> Result<Vec<BoughtSong>> {
+        let rows: Vec<(String, String, Option<u32>, Option<i64>)> = sqlx::query_as(
+            "SELECT c.provider_ref, t.title, t.position, COALESCE(c.duration_ms, t.duration_ms)
+               FROM bandcamp_sale s JOIN release r ON r.uuid = s.album JOIN track t ON t.release_id = r.id
+               JOIN copy c ON c.recording_id = t.recording_id AND c.kind = 'remote' AND c.provider = 'bandcamp'
+              WHERE s.user_id = ? AND s.sale = ? ORDER BY t.position, c.id",
+        )
+        .bind(user.raw())
+        .bind(sale)
+        .fetch_all(self.reader())
+        .await?;
+        let song = |(key, title, position, ms): (String, String, Option<u32>, Option<i64>)| {
+            let stream = StreamRef::parse(ProviderId::Bandcamp, &key).ok()?;
+            let duration_ms = ms.and_then(|ms| u64::try_from(ms).ok()).filter(|ms| *ms > 0);
+            Some(BoughtSong { stream, title, position, duration_ms })
+        };
+        Ok(rows.into_iter().filter_map(song).collect())
     }
 
     /// The purchase whose album is to be put into its person's library next.

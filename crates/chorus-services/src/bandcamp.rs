@@ -30,6 +30,8 @@ use crate::services::Services;
 use crate::uploads::{Sent, State, UploadError, Uploads};
 use crate::whole::Whole;
 
+pub mod full;
+
 const HOUR_MS: i64 = 3_600_000;
 /// How often a list is read again.
 const LOOK_MS: i64 = 12 * HOUR_MS;
@@ -246,13 +248,37 @@ impl Purchases {
         Ok(())
     }
 
-    async fn serve(&self, account: &BandcampAccount) -> Result<(), ProviderError> {
-        let ours = |e: StoreError| ProviderError::transient(e.to_string());
+    fn session(&self, account: &BandcampAccount) -> Result<Session, ProviderError> {
         let secret = self.0.sealer.open_server(&sealed_as(account.user), &account.sealed);
-        let session = secret
+        secret
             .ok()
             .and_then(|s| Session::parse(s.expose()))
-            .ok_or_else(|| ProviderError::auth("the sign-in can't be read any more: connect the account again"))?;
+            .ok_or_else(|| ProviderError::auth("the sign-in can't be read any more: connect the account again"))
+    }
+
+    /// The files of one purchase, unpacked; each folder goes with its guard.
+    async fn unpacked(&self, user: UserId, sale: &str) -> Result<Vec<(tempfile::TempDir, Vec<Unpacked>)>, Failed> {
+        // Signed out or asked for patience: `pass` says when there is more to be had.
+        let account = self.0.store.bandcamp_account(user).await?.filter(|a| a.failure.is_none());
+        let account = account.ok_or_else(|| Failed::now("Bandcamp can't be asked now"))?;
+        let session = self.session(&account)?;
+        let fan = self.0.shop.who(&session).await?;
+        let bought = self.0.shop.bought(&session, &fan).await?;
+        let bought = bought.iter().find(|b| b.key == sale);
+        let bought = bought.ok_or_else(|| Failed::for_good("Bandcamp doesn't list it any more"))?;
+        tokio::fs::create_dir_all(&self.0.spool).await?;
+        let mut all = Vec::new();
+        for offer in self.0.shop.offers(&session, bought).await? {
+            let work = tempfile::Builder::new().prefix("bandcamp-").tempdir_in(&self.0.spool)?;
+            let files = self.fetched(&session, &offer, work.path()).await?;
+            all.push((work, files));
+        }
+        Ok(all)
+    }
+
+    async fn serve(&self, account: &BandcampAccount) -> Result<(), ProviderError> {
+        let ours = |e: StoreError| ProviderError::transient(e.to_string());
+        let session = self.session(account)?;
         let fan = self.0.shop.who(&session).await?;
         let bought = self.0.shop.bought(&session, &fan).await?;
         let listed: Vec<_> = bought.iter().map(listed).collect();

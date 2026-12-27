@@ -199,7 +199,7 @@ pub(crate) async fn stream(
 async fn hls(app: &JellyfinState, call: &Call, device: &DeviceRow, t: &TrackRow) -> Result<Response, Refused> {
     let kbps = kbps(call).unwrap_or(320);
     let mp3 = wish(device, Some("mp3"), Some(kbps));
-    let playing = app.svc().library().playing(t.id, Some(device.user.id), mp3).await?;
+    let playing = app.svc().library().playing(&app.discover, t.id, Some(device.user.id), mp3).await?;
     let millis = t.duration_ms.unwrap_or(0);
     let made = playing.is_some_and(|p| p.quality.is_some());
     let lengths = if made { pieces::lengths(millis) } else { vec![millis.max(1)] };

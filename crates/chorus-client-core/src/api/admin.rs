@@ -45,6 +45,7 @@ impl Api {
         use chorus_wire::status::CacheName;
         let name = match cache {
             CacheName::Streams => "streams",
+            CacheName::Bought => "bought",
             CacheName::Transcodes => "transcodes",
             CacheName::Art => "art",
         };

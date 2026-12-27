@@ -26,6 +26,7 @@ use thiserror::Error;
 use tokio::sync::mpsc;
 use tracing::{info, warn};
 
+use crate::bandcamp::full::{Full, Play};
 use crate::discover::identify::add_library_names;
 use crate::discover::{
     ByteRange, Cause, Discover, FetchError, Kept, LookUpClient, Resolved, StreamAudio, StreamError, Transport, stand_in,
@@ -184,6 +185,11 @@ pub async fn plan(
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
     let source = store.best_source(track, user, wish.network).await?.ok_or(PlaybackError::NotFound)?;
+    if let (PlaySource::Stream(s), Some(user), Some(full)) = (&source, user, media.discover.full_sound())
+        && let Some(full) = full.of(Play { user, device: wish.device, track }, &s.stream, wish.at_start).await?
+    {
+        return in_full(store, media, full, user, wish).await;
+    }
     if let (PlaySource::Stream(s), Some(user)) = (&source, user)
         && let Some(file) = store.others_file(track).await?
         && let Some(planned) = instead(store, media, (track, file), s, user, wish).await?
@@ -272,6 +278,20 @@ async fn send(
     result.map(|planned| planned.on_board(watch))
 }
 
+/// A bought song from its file here, sent as any of the listener's files is.
+async fn in_full(
+    store: &Store,
+    media: Media<'_>,
+    full: Full,
+    user: UserId,
+    wish: StreamWish<'_>,
+) -> Result<Planned, PlaybackError> {
+    let delivery = choose(full.codec, full.kbps, &wish, preset(store, Some(user), &wish).await?);
+    let name = full.kept.path.to_string_lossy().into_owned();
+    let key = SourceKey { path: &name, size: 0, mtime_ms: 0 };
+    of_file(media, full.kept, key, delivery, wish.offset_secs).await
+}
+
 /// What an app may fetch by itself (docs/design/CLIENT-LOOKUPS.md).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LookUp {
@@ -296,6 +316,11 @@ pub async fn look_up(
         return Ok(None);
     };
     if discover.kept(&s.stream).is_some() {
+        return Ok(None);
+    }
+    if let Some(full) = discover.full_sound()
+        && full.of(Play { user, device, track }, &s.stream, true).await?.is_some()
+    {
         return Ok(None);
     }
     if !matches!(s.stream.provider(), ProviderId::YtMusic | ProviderId::YouTube | ProviderId::Bandcamp) {
@@ -347,12 +372,20 @@ impl Playing {
 /// What [`plan`] would play of `track` with the same `user` and `wish`.
 pub async fn playing(
     store: &Store,
+    discover: &Discover,
     track: Id<Track>,
     user: Option<UserId>,
     wish: StreamWish<'_>,
 ) -> Result<Option<Playing>, StoreError> {
     let Some(source) = store.best_source(track, user, wish.network).await? else { return Ok(None) };
-    let (codec, bitrate_kbps) = (source.codec(), source.bitrate_kbps());
+    let full = match (&source, user, discover.full_sound()) {
+        (PlaySource::Stream(s), Some(user), Some(full)) => {
+            full.would_play(Play { user, device: wish.device, track }, &s.stream).await?
+        }
+        _ => None,
+    };
+    let sent = full.as_ref().map_or((source.codec(), source.bitrate_kbps()), |f| (f.codec, f.kbps));
+    let (codec, bitrate_kbps) = sent;
     let preset = preset(store, user, &wish).await?;
     let quality = match choose(codec, bitrate_kbps, &wish, preset) {
         Delivery::Original => None,
@@ -362,7 +395,10 @@ pub async fn playing(
     let container = match &source {
         PlaySource::File(_) if is_part => "flac".to_owned(),
         PlaySource::File(f) => f.at.abs().extension().unwrap_or_default().to_string_lossy().into_owned(),
-        PlaySource::Stream(s) => s.stream.provider().container().to_owned(),
+        PlaySource::Stream(s) => {
+            let here = full.as_ref().and_then(|f| f.kept.path.extension()).map(|e| e.to_string_lossy().into_owned());
+            here.unwrap_or_else(|| s.stream.provider().container().to_owned())
+        }
     };
     let copies = match store.track(track).await? {
         Some(t) => store.recording_copies(t.recording, HiddenRows::Include, user).await?,

@@ -23321,6 +23321,7 @@
         "description": "chorus's disk caches; each can be emptied at any time (it is filled again on demand).",
         "enum": [
           "streams",
+          "bought",
           "transcodes",
           "art"
         ]

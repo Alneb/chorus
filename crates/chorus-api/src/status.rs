@@ -186,6 +186,7 @@ pub async fn empty_cache(
 fn cache_of(state: &ApiState, cache: CacheName) -> Option<&Budget> {
     match cache {
         CacheName::Streams => state.discover.stream_cache().map(chorus_services::discover::StreamCache::cache),
+        CacheName::Bought => state.discover.full_sound().map(chorus_services::bandcamp::full::FullSound::cache),
         CacheName::Transcodes => Some(state.transcoder.cache()),
         CacheName::Art => Some(state.art.cache()),
     }
@@ -194,7 +195,7 @@ fn cache_of(state: &ApiState, cache: CacheName) -> Option<&Budget> {
 async fn storage_of(state: &ApiState) -> Result<Storage, ApiError> {
     let db = state.svc().settings().database_file().await.map_err(service_err)?;
     let mut caches = Vec::new();
-    for name in [CacheName::Streams, CacheName::Transcodes, CacheName::Art] {
+    for name in [CacheName::Streams, CacheName::Bought, CacheName::Transcodes, CacheName::Art] {
         let (bytes, files, limit_bytes) = match cache_of(state, name) {
             Some(b) => {
                 let u = b.usage().await;

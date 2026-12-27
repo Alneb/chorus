@@ -9,6 +9,7 @@ use chorus_auth::register_device;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::stream::{AlbumRef, BandcampItemUrl, ProviderId, RemoteRef, StreamRef, TrackKind};
 use chorus_domain::user::UserName;
+use chorus_services::bandcamp::full::FullSound;
 use chorus_services::discover::{Canned, Discover, RemoteAlbum};
 use chorus_store::testutil::store;
 use serde_json::{Value, json};
@@ -20,6 +21,14 @@ const ALBUM: &str = "https://aband.bandcamp.com/album/tides";
 
 /// The home page, which names the account of whoever is signed in, and its page with one album.
 async fn home() -> String {
+    shop(Vec::new()).await
+}
+
+/// The same with `album`, the archive it sends a buyer.
+async fn shop(album: Vec<u8>) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let at = base.clone();
     let page = |id: &str, data: Value| {
         let data = data.to_string().replace('"', "&quot;");
         format!(r#"<div id="{id}" data-blob="{data}"></div>"#)
@@ -27,21 +36,22 @@ async fn home() -> String {
     let answer = move |uri: Uri, headers: HeaderMap| {
         let known = headers.get("cookie").is_some_and(|c| c.as_bytes() == format!("identity={SIGN_IN}").as_bytes());
         let who = known.then(|| json!({"isLoggedIn": true, "fanUsername": "some-one"}));
+        let file = json!({"title": "Tides", "artist": "A Band", "downloads": {"flac": {"url": format!("{at}/file")}}});
         std::future::ready(match uri.path() {
+            "/file" => return std::future::ready(album.clone()),
+            "/download" => page("pagedata", json!({"digital_items": [file]})),
             "/some-one" => {
                 let sale = json!({"sale_item_type": "p", "sale_item_id": 1, "band_name": "A Band", "item_title": "Tides",
                     "item_url": ALBUM});
                 page(
                     "pagedata",
                     json!({"fan_data": {"fan_id": 77, "is_own_page": true}, "item_cache": {"collection": {"77-1": sale}},
-                        "collection_data": {"redownload_urls": {"p1": "https://bandcamp.com/download?id=1"}}}),
+                        "collection_data": {"redownload_urls": {"p1": format!("{at}/download?id=1")}}}),
                 )
             }
             _ => page("HomepageApp", json!({"pageContext": {"identity": who}})),
-        })
+        }.into_bytes())
     };
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
     let app = axum::Router::new().fallback(answer);
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     base
@@ -133,6 +143,72 @@ async fn what_was_bought_stands_in_the_library_and_streams() {
             assert_eq!(ask("POST", "/api/bandcamp/fetch", Some(json!({}))).await.0, StatusCode::FORBIDDEN);
         }
     }
+}
+
+/// The two songs without a loss, packed.
+fn archive(dir: &std::path::Path) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let song = dir.join("song.wav");
+    for (name, seconds) in [("A Band - Tides - 01 High.wav", 200), ("A Band - Tides - 02 Low.wav", 264)] {
+        chorus_services::testutil::wav_of(&song, seconds * 1000);
+        zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::copy(&mut std::fs::File::open(&song).unwrap(), &mut zip).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+/// A bought song streams plain the first time. Its album comes meanwhile without a word, and the next play has it in full;
+/// a play that goes on stays with what it began with, and who didn't buy it hears the plain stream.
+#[tokio::test]
+async fn a_bought_song_plays_in_its_full_sound_from_the_second_time_on() {
+    let (store, dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let ann = tx.create_user(&UserName::parse("ann").unwrap(), false).await.unwrap();
+    let bob = tx.create_user(&UserName::parse("bob").unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    let (sound, _) = crate::discover::cdn(dir.path()).await;
+    state.discover = Discover::new(vec![Arc::new(pages(sound.clone()))], None);
+    let at = shop(archive(dir.path())).await;
+    let bandcamp = testutil::purchases(&store, &state.uploads, &state.key, dir.path(), &at);
+    let full = FullSound::new(store.clone(), bandcamp.clone(), dir.path().join("full"), 1_000_000_000).unwrap();
+    state.discover.play_full(full.clone());
+    let state = Arc::new(ApiState { bandcamp, ..state });
+    let app = router(state.clone());
+    let (anns, bobs) = (common::session(&store, ann).await, common::session(&store, bob).await);
+    state.bandcamp.connect(ann, SIGN_IN).await.unwrap();
+    state.bandcamp.pass().await.unwrap();
+    let whole = state.svc().whole(&state.discover, None, &state.art, &state.key);
+    assert!(state.bandcamp.show(&whole, chorus_services::scrobble::now()).await.unwrap());
+    let get = async |key: &str, uri: &str| json_of(&common::call(&app, req("GET", uri, key, None)).await.1);
+    let songs = get(&anns, "/api/library/tracks?all=true").await["items"].clone();
+    let id = songs[0]["id"].as_str().unwrap().to_owned();
+    let look_up = format!("/api/library/tracks/{id}/look-up");
+    // What a player gets: whether it is the whole sound.
+    let plays = async |key: &str, from: u32| {
+        let url = get(key, &format!("/api/library/tracks/{id}")).await["stream_url"].as_str().unwrap().to_owned();
+        let mut asked = req("GET", &url, key, None);
+        asked.headers_mut().insert("range", format!("bytes={from}-").parse().unwrap());
+        let answer = tower::ServiceExt::oneshot(app.clone(), asked).await.unwrap();
+        assert!(answer.status().is_success(), "{}", answer.status());
+        answer.headers()["content-type"] == "audio/wav"
+    };
+    assert!(!plays(&anns, 0).await, "at once, as it streams");
+    for tries in 0.. {
+        if full.cache().usage().await.files == 2 {
+            break;
+        }
+        assert!(tries < 200, "the album never came");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(!plays(&anns, 500).await, "the play that began goes on as it was");
+    assert!(plays(&anns, 0).await, "the next one");
+    assert!(plays(&anns, 500).await, "and it goes on so");
+    assert_eq!(get(&anns, &look_up).await["sound"], Value::Null, "the app asks the server for it");
+    assert!(!plays(&bobs, 0).await, "nobody else's");
+    assert_eq!(get(&anns, "/api/library/tracks?all=true").await["items"][0]["streamed"], "bandcamp", "still a stream");
+    let mine = get(&anns, "/api/bandcamp").await;
+    assert_eq!(mine["purchases"][0]["state"], "there", "nothing was downloaded: {mine}");
 }
 
 #[tokio::test]

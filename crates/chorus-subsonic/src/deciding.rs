@@ -285,7 +285,8 @@ pub async fn decision(
     let body = axum::body::to_bytes(req.into_body(), MOST_BODY).await.map_err(|e| wrong(format!("the body: {e}")))?;
     let client: ClientInfo =
         serde_json::from_slice(&body).map_err(|e| wrong(format!("the body is not a ClientInfo: {e}")))?;
-    let playing = app.svc().library().playing(id, who.map(|w| w.0), wish(who)).await.map_err(|e| internal(&e))?;
+    let playing =
+        app.svc().library().playing(&app.discover, id, who.map(|w| w.0), wish(who)).await.map_err(|e| internal(&e))?;
     let playing = playing.ok_or_else(|| SubsonicError::not_found("file"))?;
     Ok(ok(f, Some("transcodeDecision"), Some(to_value(&client.decide(&playing))?)))
 }

@@ -169,11 +169,12 @@ impl Library<'_> {
     /// What [`Self::plan_stream`] would play of `track`, for an app that says what it can play.
     pub async fn playing(
         &self,
+        discover: &Discover,
         track: Id<Track>,
         user: Option<UserId>,
         wish: StreamWish<'_>,
     ) -> Result<Option<Playing>> {
-        Ok(playback::playing(self.store, track, user, wish).await?)
+        Ok(playback::playing(self.store, discover, track, user, wish).await?)
     }
 
     /// Plan the delivery of one chosen copy (the format selector).

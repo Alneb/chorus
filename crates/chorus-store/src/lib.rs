@@ -183,7 +183,7 @@ pub use auth::{
 };
 pub use background_run::BackgroundRun;
 pub use bandcamp::{
-    BandcampAccount, Listed as BandcampListed, Sale as BandcampSale, SaleState, ToShow as BandcampToShow,
+    BandcampAccount, BoughtSong, Listed as BandcampListed, Sale as BandcampSale, SaleState, ToShow as BandcampToShow,
 };
 pub use bookmark::Bookmark;
 pub use browse::{

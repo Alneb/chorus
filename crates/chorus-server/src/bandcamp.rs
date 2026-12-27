@@ -8,6 +8,7 @@ use chorus_api::ApiState;
 use chorus_auth::seal::Sealer;
 use chorus_providers::stream::budget::{self, Who};
 use chorus_services::background::Job;
+use chorus_services::bandcamp::full::{self, FullSound};
 use chorus_services::bandcamp::{BandcampBuys, Purchases};
 use chorus_services::scans::Scans;
 use chorus_services::uploads::Uploads;
@@ -25,6 +26,12 @@ pub fn taking_in(store: &Store, scans: &Scans, sealer: Sealer, db: &Path) -> any
     let uploads = Uploads::new(store.clone(), scans.clone());
     let purchases = Purchases::new(store.clone(), uploads.clone(), BandcampBuys::new(HOME, PACE)?, sealer, spool);
     Ok((uploads, purchases))
+}
+
+/// The full sound of what people bought, in a cache beside the database.
+pub fn in_full(store: &Store, purchases: &Purchases, db: &Path) -> std::io::Result<FullSound> {
+    let dir = db.parent().unwrap_or_else(|| Path::new(".")).join("bandcamp-full");
+    FullSound::new(store.clone(), purchases.clone(), dir, full::LIMIT)
 }
 
 pub fn bringing(purchases: &Purchases) -> Job {

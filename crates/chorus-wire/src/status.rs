@@ -80,6 +80,8 @@ pub struct Storage {
 pub enum CacheName {
     /// Songs played from the streaming services.
     Streams,
+    /// Albums bought at Bandcamp, in their full sound.
+    Bought,
     /// Songs converted for a device's sound quality.
     Transcodes,
     /// Covers and artist pictures.

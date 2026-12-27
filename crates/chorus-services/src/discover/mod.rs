@@ -90,6 +90,8 @@ struct Inner {
     audio: OnceLock<fetch::Client>,
     /// Who tells what else a song is called; unset: nobody.
     names: OnceLock<Arc<dyn readings::SongNames>>,
+    /// The full sound of what people bought at Bandcamp; unset: nobody's.
+    full: OnceLock<crate::bandcamp::full::FullSound>,
     /// Where played songs are kept; unset: nowhere.
     kept: OnceLock<StreamCache>,
     /// Resolve each search's top song in the background, so a
@@ -223,6 +225,7 @@ impl Discover {
                 shops: OnceLock::new(),
                 audio: OnceLock::new(),
                 names: OnceLock::new(),
+                full: OnceLock::new(),
                 kept: OnceLock::new(),
                 pre_resolve: std::sync::atomic::AtomicBool::new(false),
                 saves: Arc::default(),
@@ -263,6 +266,15 @@ impl Discover {
     /// The played songs' cache, when this server keeps them.
     pub fn stream_cache(&self) -> Option<&StreamCache> {
         self.inner.kept.get()
+    }
+
+    /// Play what people bought at Bandcamp in its full sound (once, when the server starts).
+    pub fn play_full(&self, full: crate::bandcamp::full::FullSound) {
+        let _ = self.inner.full.set(full);
+    }
+
+    pub fn full_sound(&self) -> Option<&crate::bandcamp::full::FullSound> {
+        self.inner.full.get()
     }
 
     /// A song played before, if it is still here.

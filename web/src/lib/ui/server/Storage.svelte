@@ -9,6 +9,7 @@
   type Cache = Schemas["CacheUse"];
   const NAMES: Record<Schemas["CacheName"], [string, string]> = {
     streams: ["Played streams", "Songs played from the streaming services, so they start at once next time. Songs people keep aren't in it."],
+    bought: ["Bought at Bandcamp", "Albums people bought there, in their full sound. They come while a bought song first plays."],
     transcodes: ["Converted songs", "Songs converted for an app's sound quality."],
     art: ["Pictures", "Covers and artist pictures, in the sizes the apps ask for."],
   };

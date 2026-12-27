@@ -114,7 +114,8 @@ mod tests {
             heard.extend(samples(&path));
         }
         assert!(heard == whole, "{} bytes of {}", heard.len(), whole.len());
-        let playing = playback::playing(&store, tracks[1].id, None, StreamWish::default()).await.unwrap().unwrap();
+        let playing =
+            playback::playing(&store, &discover, tracks[1].id, None, StreamWish::default()).await.unwrap().unwrap();
         assert_eq!(playing.container, "flac");
 
         let album = Archive::of((&store, &transcoder), None, "Untrue", &tracks, Numbers::Album).await.unwrap();
