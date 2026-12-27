@@ -5,6 +5,7 @@
 use std::fmt::Write;
 use std::sync::Arc;
 
+use chorus_client_core::api::Admission;
 use chorus_client_core::format::plural;
 use chorus_wire::discover::YoutubeCookies;
 
@@ -18,6 +19,8 @@ const YEAR_S: i64 = 365 * 24 * 3600;
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct YoutubeAccount {
+    /// This phone may manage the server. An administrator's may not until they let it, in the browser.
+    pub allowed: bool,
     /// There is one, and YouTube still accepts it.
     pub works: bool,
     /// There was one, and YouTube signed it out.
@@ -43,7 +46,11 @@ impl Chorus {
             if !api.me().await.map_err(|e| Trouble::asking(&e))?.admin {
                 return Ok(None);
             }
-            let it = api.admin_extractor().await.map_err(|e| Trouble::asking(&e))?;
+            let it = match api.admin_extractor().await {
+                Ok(it) => it,
+                Err(e) if e.admission() == Admission::HoldForCredentials => return Ok(Some(not_allowed())),
+                Err(e) => return Err(Trouble::asking(&e)),
+            };
             Ok(it.extractor.is_some().then(|| stands(it.youtube_cookies.as_ref())))
         })
         .await
@@ -70,6 +77,12 @@ async fn connect(live: &Live, cookies: &str) -> Result<YoutubeAccount, Trouble> 
     Ok(stands(it.youtube_cookies.as_ref()))
 }
 
+/// The person is an administrator, and this phone's key is not one's.
+fn not_allowed() -> YoutubeAccount {
+    let says = "This device may not manage the server yet".to_owned();
+    YoutubeAccount { allowed: false, works: false, ended: false, says }
+}
+
 fn stands(cookies: Option<&YoutubeCookies>) -> YoutubeAccount {
     let (works, ended, says) = match cookies {
         None => (false, false, "Not signed in".to_owned()),
@@ -80,7 +93,7 @@ fn stands(cookies: Option<&YoutubeCookies>) -> YoutubeAccount {
             (true, false, format!("Signed in. It worked {} of {} times.", c.used.saturating_sub(c.failed), c.used))
         }
     };
-    YoutubeAccount { works, ended, says }
+    YoutubeAccount { allowed: true, works, ended, says }
 }
 
 /// Name and value of each cookie of a `Cookie` header.
