@@ -171,7 +171,9 @@ impl Whole<'_> {
         let as_guest = self.store.has_guest_album(save.user, &save.at).await?;
         let first = parts.here.is_none() || as_guest;
         let (release, songs) = self.place(&album, &parts, save.user, first).await?;
-        if let Some(own) = save.own.filter(|_| !songs.is_empty()) {
+        // Asked now, not when the search began: it takes minutes, and somebody may have pressed "download" since.
+        let own = self.store.album_save_own(save.user, &save.at).await?;
+        if let Some(own) = own.filter(|_| !songs.is_empty()) {
             let mut tx = self.store.write().await?;
             let asked = tx.ask_downloads(save.user, &songs, own.format).await?;
             tx.commit().await?;

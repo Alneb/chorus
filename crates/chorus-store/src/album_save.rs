@@ -143,6 +143,17 @@ impl Store {
         }))
     }
 
+    /// Whether what is found of this album is to be downloaded, as `user` wants it by now.
+    pub async fn album_save_own(&self, user: UserId, at: &str) -> Result<Option<Own>> {
+        let format: Option<Option<String>> =
+            sqlx::query_scalar("SELECT format FROM album_save WHERE user_id = ? AND at = ? AND owns = 1")
+                .bind(user.raw())
+                .bind(at)
+                .fetch_optional(self.reader())
+                .await?;
+        Ok(format.map(|f| Own { format: f.as_deref().and_then(DownloadFormat::parse) }))
+    }
+
     /// What the search for this album's songs has to say to `user`.
     pub async fn album_save_state(&self, user: UserId, at: &str) -> Result<Option<SaveState>> {
         let user = user.raw();
@@ -211,6 +222,13 @@ mod tests {
         tx.album_save_done(&save, false).await.unwrap();
         tx.look_for_album(user, "catalogue:1", None).await.unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(store.next_album_save(far).await.unwrap().unwrap().own, None, "the earlier wish ended");
+        let save = store.next_album_save(far).await.unwrap().unwrap();
+        assert_eq!(save.own, None, "the earlier wish ended");
+        // Asked for as files while the search for it goes on: what it finds is downloaded.
+        assert_eq!(store.album_save_own(user, &save.at).await.unwrap(), None);
+        let mut tx = store.write().await.unwrap();
+        tx.look_for_album(user, "catalogue:1", own).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.album_save_own(user, &save.at).await.unwrap(), own);
     }
 }
