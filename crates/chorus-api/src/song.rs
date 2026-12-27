@@ -9,7 +9,7 @@ use chorus_domain::id::{Id, RecordingUid};
 use chorus_domain::link::StreamLookup;
 use chorus_domain::time::UnixMs;
 use chorus_services::discover::hits::kept_hits;
-use chorus_services::model::KeptGuess;
+use chorus_services::model::{KeptGuess, TrackRow};
 use chorus_wire::library::TrackDto;
 use chorus_wire::song::SongIs;
 
@@ -35,8 +35,11 @@ pub(crate) async fn tracks_for(
     urls: &Urls,
     recordings: &[Id<Recording>],
 ) -> Result<HashMap<Id<Recording>, TrackDto>, ApiError> {
-    let rows = state.svc().playlists().playable_tracks(recordings).await.map_err(service_err)?;
-    Ok(rows.into_iter().map(|(r, t)| (r, track_dto(state, urls, &t))).collect())
+    Ok(dtos(state, urls, state.svc().playlists().playable_tracks(recordings).await.map_err(service_err)?))
+}
+
+fn dtos(state: &ApiState, urls: &Urls, rows: HashMap<Id<Recording>, TrackRow>) -> HashMap<Id<Recording>, TrackDto> {
+    rows.into_iter().map(|(r, t)| (r, track_dto(state, urls, &t))).collect()
 }
 
 /// The same for songs this person loves or lists: one that only another library has a file of plays too. Not for a song
@@ -44,10 +47,9 @@ pub(crate) async fn tracks_for(
 pub(crate) async fn kept_tracks_for(
     state: &ApiState,
     urls: &Urls,
-    recordings: &[Id<Recording>],
+    kept: &[Id<Recording>],
 ) -> Result<HashMap<Id<Recording>, TrackDto>, ApiError> {
-    let rows = state.svc().playlists().kept_tracks(recordings).await.map_err(service_err)?;
-    Ok(rows.into_iter().map(|(r, t)| (r, track_dto(state, urls, &t))).collect())
+    Ok(dtos(state, urls, state.svc().playlists().kept_tracks(kept).await.map_err(service_err)?))
 }
 
 impl<'a> Songs<'a> {
@@ -57,11 +59,7 @@ impl<'a> Songs<'a> {
         urls: &Urls,
         recordings: impl IntoIterator<Item = Id<Recording>>,
     ) -> Result<Self, ApiError> {
-        let mut named: Vec<Id<Recording>> = recordings.into_iter().collect();
-        named.sort_unstable();
-        named.dedup();
-        let tracks = tracks_for(state, urls, &named).await?;
-        Self::with(state, named, tracks).await
+        Self::of_kept(state, urls, &[], recordings).await
     }
 
     /// [`Self::of`] for rows of `kept` songs ([`kept_tracks_for`]), with the `guessed` ones beside them.
@@ -73,18 +71,12 @@ impl<'a> Songs<'a> {
     ) -> Result<Self, ApiError> {
         let mut named: Vec<Id<Recording>> = guessed.into_iter().collect();
         let mut tracks = tracks_for(state, urls, &named).await?;
-        tracks.extend(kept_tracks_for(state, urls, kept).await?);
+        if !kept.is_empty() {
+            tracks.extend(kept_tracks_for(state, urls, kept).await?);
+        }
         named.extend(kept);
         named.sort_unstable();
         named.dedup();
-        Self::with(state, named, tracks).await
-    }
-
-    async fn with(
-        state: &'a ApiState,
-        named: Vec<Id<Recording>>,
-        tracks: HashMap<Id<Recording>, TrackDto>,
-    ) -> Result<Self, ApiError> {
         let silent: Vec<_> = named.iter().copied().filter(|r| !tracks.contains_key(r)).collect();
         let uids = uid_map(state, &silent).await?;
         Ok(Self { state, tracks, uids, now: UnixMs(crate::now_ms()) })

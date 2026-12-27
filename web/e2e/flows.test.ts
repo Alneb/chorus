@@ -1162,7 +1162,7 @@ void test("a guest brings a playlist and what they heard out of Spotify's file",
   }, "friend"));
 
 void test("a guest's day: a shared playlist, their own, what they hear", async () => {
-  // Shared by the owner: songs of files, which the guest is never told of.
+  // Shared by the owner: songs of files, which play for the guest as streams, and nothing says that somebody has them.
   await flow("share with a guest", DESK, async (page) => {
     const post = async (method: "post" | "put", path: string, data: object): Promise<{ id: string }> => {
       const answer = await page.context().request[method](path, { data });
@@ -1182,8 +1182,9 @@ void test("a guest's day: a shared playlist, their own, what they hear", async (
     await page.goto("/playlists");
     await page.getByRole("main").getByRole("link", { name: /For a guest/ }).first().click();
     await page.getByRole("heading", { level: 1, name: "For a guest" }).waitFor();
-    await page.getByText(/Not looked for yet|No answer yet/).first().waitFor();
-    assert.equal(await page.getByText(/file is gone/).count(), 0);
+    assert.equal(await page.getByText(/Not looked for yet|No answer yet|file is gone/).count(), 0);
+    await page.locator(".song-row").first().dblclick({ position: { x: 400, y: 8 } });
+    await sounds(page);
 
     await page.goto("/playlists");
     await page.getByRole("main").getByRole("button", { name: "New playlist" }).click();

@@ -23,15 +23,15 @@ pub(crate) async fn library_kept_to(conn: &mut sqlx::SqliteConnection, user: i64
     Ok(sqlx::query_scalar(library).bind(user).fetch_optional(conn).await?)
 }
 
+/// A question that answers with the id of a copy.
+type CopyQuery<'q> = sqlx::query::QueryScalar<'q, sqlx::Sqlite, i64, sqlx::sqlite::SqliteArguments>;
+
 impl Store {
     /// The file of another library that may play in the place of `track`'s stream, where the person asking has only the
     /// stream [G-041], a guest too: as long as the stream is said to be, or it may be another version.
     pub async fn others_file(&self, track: Id<Track>) -> Result<Option<PlayableFile>> {
-        if crate::current_library().is_none() {
-            return Ok(None);
-        }
-        crate::own_library::over_all(async {
-            let copy: Option<i64> = sqlx::query_scalar(
+        self.file_elsewhere(
+            sqlx::query_scalar(
                 "SELECT c.id FROM track t
                  JOIN copy s ON s.id = (SELECT o.id FROM copy o WHERE o.recording_id = t.recording_id AND o.playable = 1
                                            AND o.kind IN ('cached', 'remote') AND o.duration_ms <= ?3
@@ -42,11 +42,8 @@ impl Store {
             )
             .bind(track.raw())
             .bind(SAME_LENGTH_MS.cast_signed())
-            .bind(LONGEST_FILE_MS)
-            .fetch_optional(self.reader())
-            .await?;
-            self.file_of(copy).await
-        })
+            .bind(LONGEST_FILE_MS),
+        )
         .await
     }
 
@@ -66,19 +63,13 @@ impl Store {
     /// The file of another library that plays `track` for somebody who keeps the song while nothing else plays it for them:
     /// no stream of it is known yet, or none was found [G-041].
     pub async fn only_others_file(&self, track: Id<Track>) -> Result<Option<PlayableFile>> {
-        if crate::current_library().is_none() {
-            return Ok(None);
-        }
-        crate::own_library::over_all(async {
-            let copy: Option<i64> = sqlx::query_scalar(
+        self.file_elsewhere(
+            sqlx::query_scalar(
                 "SELECT c.id FROM track t JOIN copy c ON c.recording_id = t.recording_id AND c.kind = 'local' AND c.playable = 1
                  WHERE t.id = ? ORDER BY c.pick_rank DESC, c.id LIMIT 1",
             )
-            .bind(track.raw())
-            .fetch_optional(self.reader())
-            .await?;
-            self.file_of(copy).await
-        })
+            .bind(track.raw()),
+        )
         .await
     }
 
@@ -91,12 +82,19 @@ impl Store {
         Ok(files < FEW_FILES)
     }
 
-    async fn file_of(&self, copy: Option<i64>) -> Result<Option<PlayableFile>> {
-        let Some(copy) = copy else { return Ok(None) };
-        Ok(match self.copy_source(Id::<Copy>::from_raw(copy)).await? {
-            Some(PlaySource::File(file)) => Some(file),
-            Some(PlaySource::Stream(_)) | None => None,
+    /// The file of the copy `query` names among those of all libraries; `None` for whoever isn't kept to one.
+    async fn file_elsewhere(&self, query: CopyQuery<'_>) -> Result<Option<PlayableFile>> {
+        if crate::current_library().is_none() {
+            return Ok(None);
+        }
+        crate::own_library::over_all(async {
+            let Some(copy) = query.fetch_optional(self.reader()).await? else { return Ok(None) };
+            Ok(match self.copy_source(Id::<Copy>::from_raw(copy)).await? {
+                Some(PlaySource::File(file)) => Some(file),
+                Some(PlaySource::Stream(_)) | None => None,
+            })
         })
+        .await
     }
 }
 
