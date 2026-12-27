@@ -5,6 +5,7 @@
 //!
 //! A play that began with the plain stream ends with it: a player asks for a song in parts, and they must be of one file.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -16,7 +17,7 @@ use chorus_domain::id::{DeviceId, Id, UserId};
 use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_store::{BoughtSong, Store, StoreError};
 use lofty::file::{AudioFile as _, TaggedFileExt as _};
-use lofty::tag::Accessor as _;
+use lofty::tag::Accessor;
 use tracing::{info, warn};
 
 use super::{Failed, Purchases, Unpacked};
@@ -113,7 +114,7 @@ impl FullSound {
     pub async fn would_play(&self, play: Play, stream: &StreamRef) -> Result<Option<Full>, StoreError> {
         let Some(full) = self.holds(stream) else { return Ok(None) };
         let bought = self.0.store.bandcamp_sale_of(play.user, play.track).await?.is_some();
-        Ok(Some(full).filter(|_| bought && !self.is_plain(play)))
+        Ok((bought && !self.is_plain(play)).then_some(full))
     }
 
     /// The song for `play`, if its listener bought it and it is here; if it isn't, its album is fetched for the next
@@ -207,8 +208,8 @@ fn says(file: &Unpacked) -> Option<Says> {
     let ms = u64::try_from(read.properties().duration().as_millis()).ok()?;
     let tag = read.primary_tag().or_else(|| read.first_tag());
     let (number, title) = named(&file.name);
-    let number = tag.and_then(|t| t.track()).or(number);
-    let title = tag.and_then(|t| t.title().map(|t| t.into_owned())).unwrap_or(title);
+    let number = tag.and_then(Accessor::track).or(number);
+    let title = tag.and_then(|t| t.title().map(Cow::into_owned)).unwrap_or(title);
     Some(Says { number, title, ms })
 }
 
