@@ -20,7 +20,9 @@
         <form onsubmit={go}>
           <Dialog.Title level={2} class="ask-title">{q.title}</Dialog.Title>
           {#if q.text !== undefined}<p>{q.text}</p>{/if}
-          {#if q.name !== undefined}
+          {#if q.long === true}
+            <textarea aria-label={q.what ?? "Name"} bind:value={typed} maxlength="2000" rows="6"></textarea>
+          {:else if q.name !== undefined}
             <input aria-label={q.what ?? "Name"} bind:value={typed} maxlength="200" autocomplete="off" onfocus={(e) => { e.currentTarget.select(); }} />
           {/if}
           <div class="acts">
@@ -65,6 +67,15 @@
     border-radius: var(--radius-control);
     background: var(--hover);
     font-size: 16px;
+  }
+  textarea {
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    background: var(--hover);
+    font-size: 16px;
+    line-height: 1.5;
+    resize: vertical;
   }
   .acts {
     display: flex;

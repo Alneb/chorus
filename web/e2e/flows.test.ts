@@ -940,6 +940,23 @@ void test("what was bought at Bandcamp is marked in the library, and the account
     assert.equal(await page.getByRole("main").getByText("Bandcamp", { exact: true }).count(), 1);
   }));
 
+void test("a problem somebody writes down is on the Server page, with what happened before it", () =>
+  flow("report", DESK, async (page) => {
+    await openAlbum(page, "First Light");
+    await page.getByRole("button", { name: "tester", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Report a problem" }).click();
+    await page.getByRole("textbox", { name: "What went wrong" }).fill("The bar went away");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByText("Thank you.").waitFor();
+    await page.goto("/server/activity");
+    const row = page.getByRole("listitem").filter({ hasText: "The bar went away" });
+    await row.getByText("tester wrote").waitFor();
+    await row.getByText("What happened before").click();
+    await row.getByText("At /album/").waitFor();
+    await row.getByRole("button", { name: "Dealt with" }).click();
+    await row.waitFor({ state: "detached" });
+  }));
+
 void test("a heart given on another device shows on the open list of loved songs, and goes again", () =>
   flow("loved elsewhere", DESK, async (page) => {
     const { items } = await ask<{ items: { title: string; recording: string }[] }>(page, "/api/library/tracks?limit=50");

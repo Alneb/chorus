@@ -2,6 +2,7 @@
 
 use chorus_wire::alerts::Alerts;
 use chorus_wire::login::Me;
+use chorus_wire::reports::NewReport;
 use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
 use reqwest::Method;
 
@@ -26,6 +27,11 @@ impl Api {
     /// What needs the user now (online only; a `Change::Alerts` says when to ask again) [G-033].
     pub async fn alerts(&self) -> Result<Alerts, Failure> {
         self.get("api/alerts").await
+    }
+
+    /// Tell the server that something went wrong here.
+    pub async fn report(&self, new: &NewReport) -> Result<(), Failure> {
+        self.send_empty(Method::POST, "api/reports", Some(new)).await
     }
 
     /// Sign this app out: the server revokes the key it calls with.

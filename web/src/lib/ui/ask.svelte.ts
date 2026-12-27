@@ -8,6 +8,8 @@ interface Question {
   name?: string;
   /** What is typed, when that isn't a name. */
   what?: string;
+  /** It takes more than a line. */
+  long?: boolean;
 }
 
 class Ask {

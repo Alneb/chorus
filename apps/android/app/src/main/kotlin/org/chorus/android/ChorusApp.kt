@@ -23,6 +23,7 @@ class ChorusApp : Application(), SingletonImageLoader.Factory {
     Shelves.read(this)
     Searched.read(this)
     model = Model(this)
+    watchForCrashes(this, model.core)
   }
 
   override fun newImageLoader(context: PlatformContext): ImageLoader =

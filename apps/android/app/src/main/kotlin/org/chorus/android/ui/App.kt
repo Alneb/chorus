@@ -127,6 +127,7 @@ private fun Shell() {
   val away = status.reached != Reached.HERE
   val picking = remember { Picking() }
   val cover = remember { mutableStateOf<String?>(null) }
+  LaunchedEffect(nav.here) { model.core.step("page: ${nav.here}") }
   CompositionLocalProvider(LocalNav provides nav, LocalAway provides away, LocalPicking provides picking, LocalPageCover provides cover) {
     BackHandler(nav.deep) { nav.back() }
     AskToNotify(status.left > 0u)

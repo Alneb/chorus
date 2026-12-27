@@ -1,4 +1,5 @@
 // The address bar is the only state of where the user is. Places, not screens (STYLE.md §5).
+import { step } from "./steps";
 import { menu } from "./ui/menu.svelte";
 import type { Schemas } from "./api/client";
 import { motionOf, moved } from "./motion";
@@ -160,6 +161,7 @@ class Router {
   go(to: Route | string): void {
     const path = typeof to === "string" ? to : href(to);
     if (path === this.path) return;
+    step(`to ${path}`);
     this.#remember();
     this.#entry = crypto.randomUUID();
     history.pushState({ entry: this.#entry }, "", path);

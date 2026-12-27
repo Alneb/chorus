@@ -88,6 +88,9 @@ fun SettingsScreen() {
     }
     Subject("Everything else") {
       if (corrects) Goes("Server", "What needs looking at, and a scan for new music") { nav.go(Screen.Aside(Side.SERVER)) }
+      if (account != null) Does("Report a problem") {
+        menus.ask(Question.Name("Report a problem", "Send", "", "What went wrong", long = true, says = "What the app did just before goes along. It is sent to your chorus server only.") { model.report(it) })
+      }
       WhatIsNew()
       Goes("More settings", "Hidden music, weekly playlists, about chorus") { nav.go(Screen.Aside(Side.MORE)) }
     }

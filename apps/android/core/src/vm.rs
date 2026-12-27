@@ -21,6 +21,7 @@ pub struct Logcat;
 impl Write for Logcat {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         const INFO: i32 = 4;
+        crate::reports::step(&String::from_utf8_lossy(bytes));
         if let Ok(text) = CString::new(bytes.trim_ascii_end()) {
             // SAFETY: both are C strings that outlive the call, which only reads them.
             unsafe { __android_log_write(INFO, c"chorus".as_ptr(), text.as_ptr()) };

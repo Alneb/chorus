@@ -87,6 +87,8 @@ const NO_COMMAND: &[(&str, &str)] = &[
     ("admin_overview", "the running server's state; a new process has none"),
     ("admin_sources", "what the running server heard from outside services"),
     ("admin_log", "the running server's log: the shell reads the log itself"),
+    ("admin_reports", "read on the Server page, beside the log"),
+    ("admin_finish_report", "goes with `admin_reports`"),
     ("admin_background", "what the running server does by itself, and how it went"),
     ("admin_discs", "what the running server's CD drives do now"),
     ("admin_copy_disc_again", "putting the disc in again, and the running server's drives"),

@@ -388,6 +388,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything that was reported and is still kept, the last first. */
+        get: operations["admin_reports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/reports/{report}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One was dealt with; the same trouble later is a new one. */
+        post: operations["admin_finish_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/scans": {
         parameters: {
             query?: never;
@@ -4256,6 +4290,23 @@ export interface paths {
         post?: never;
         /** Clear a rating. */
         delete: operations["unrate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tell that something went wrong. The same trouble told again is counted. */
+        post: operations["report"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8379,6 +8430,16 @@ export interface components {
             name: string;
             rules?: components["schemas"]["SmartRules"] | null;
         };
+        /** @description `POST /api/reports`. */
+        NewReport: {
+            /** @description Which app and version, on what: "Android 1.0.4, Pixel 8a". */
+            app: string;
+            /** @description What the app did just before, line by line. */
+            detail?: string;
+            kind: components["schemas"]["ReportKind"];
+            /** @description What went wrong, in a sentence or a few. */
+            what: string;
+        };
         /** @description `POST /api/uploads`: a file to send. */
         NewUpload: {
             /**
@@ -9684,6 +9745,29 @@ export interface components {
         };
         /** @enum {string} */
         Repeat: "off" | "all" | "one";
+        /** @description One of `GET /api/admin/reports`. */
+        ReportDto: {
+            app: string;
+            detail: string;
+            done_at?: components["schemas"]["UnixMs"] | null;
+            first_at: components["schemas"]["UnixMs"];
+            /** Format: int64 */
+            id: number;
+            kind: components["schemas"]["ReportKind"];
+            last_at: components["schemas"]["UnixMs"];
+            /** @description The server's own warnings of the minutes before. */
+            server: string;
+            /**
+             * Format: int32
+             * @description How often the same thing happened.
+             */
+            times: number;
+            /** @description Whose app; `None`: the server itself. */
+            user?: string | null;
+            what: string;
+        };
+        /** @enum {string} */
+        ReportKind: "auto" | "person";
         /**
          * Format: int64
          * @description A Request id (chorus's own; not interchangeable with other kinds).
@@ -12055,6 +12139,7 @@ export type SchemaNewFolder = components['schemas']['NewFolder'];
 export type SchemaNewLibrary = components['schemas']['NewLibrary'];
 export type SchemaNewLibraryDir = components['schemas']['NewLibraryDir'];
 export type SchemaNewPlaylist = components['schemas']['NewPlaylist'];
+export type SchemaNewReport = components['schemas']['NewReport'];
 export type SchemaNewUpload = components['schemas']['NewUpload'];
 export type SchemaNewUser = components['schemas']['NewUser'];
 export type SchemaNoSongs = components['schemas']['NoSongs'];
@@ -12171,6 +12256,8 @@ export type SchemaRemoteHitDto = components['schemas']['RemoteHitDto'];
 export type SchemaRemoteKind = components['schemas']['RemoteKind'];
 export type SchemaRemoveEntries = components['schemas']['RemoveEntries'];
 export type SchemaRepeat = components['schemas']['Repeat'];
+export type SchemaReportDto = components['schemas']['ReportDto'];
+export type SchemaReportKind = components['schemas']['ReportKind'];
 export type SchemaRequestId = components['schemas']['RequestId'];
 export type SchemaResolution = components['schemas']['Resolution'];
 export type SchemaResolveOut = components['schemas']['ResolveOut'];
@@ -13518,6 +13605,86 @@ export interface operations {
                 };
             };
             /** @description no such folder in the library, or no such owner */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_finish_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the report */
+                report: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -23697,6 +23864,53 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewReport"];
+            };
+        };
+        responses: {
+            /** @description kept */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description nothing was said */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

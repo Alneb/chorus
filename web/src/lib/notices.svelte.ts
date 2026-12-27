@@ -1,5 +1,6 @@
 // Short messages at the bottom of the window, gone after a few seconds.
 import { messageOf } from "./data";
+import { step } from "./steps";
 
 export interface Offer {
   label: string;
@@ -11,9 +12,12 @@ class Notices {
   /** What can still be done about it: "Undo". */
   offer: Offer | undefined = $state.raw();
   #timer: ReturnType<typeof setTimeout> | undefined;
+  /** Hears what failed beside the person (report.ts). */
+  failed: (e: unknown) => void = () => undefined;
   readonly #sending = new WeakSet<HTMLFormElement>();
 
   say(text: string, offer?: Offer): void {
+    step(`said: ${text}`);
     this.text = text;
     this.offer = offer;
     this.go();
@@ -47,6 +51,7 @@ class Notices {
     const timer = waits === undefined ? undefined : setTimeout(() => { this.say(waits); this.stay(); }, 300);
     what.catch((e: unknown) => {
       this.say(messageOf(e));
+      this.failed(e);
     }).finally(() => {
       clearTimeout(timer);
       if (waits !== undefined && this.text === waits) this.clear();

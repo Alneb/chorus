@@ -477,6 +477,7 @@ fn metadata_sweeps(
 ) -> Vec<Job> {
     let (every, catalogue) = (secs(musicbrainz.musicbrainz_sweep_secs), sources.catalogue.is_some());
     let mut sweeps = Vec::new();
+    sweeps.push(chorus_server::log_ring::reporting(scrobbles.store().clone(), chorus_server::log_ring::LOG.clone()));
     sweeps.extend(chorus_server::metadata::naming(scrobbles.store().clone(), map, every));
     if let Some(client) = mb_client {
         // The listen resolver and the release matching, both on MusicBrainz's one client: they
@@ -702,6 +703,7 @@ async fn run() -> anyhow::Result<()> {
             .with(tracing_subscriber::fmt::layer().with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout())))
             .with(chorus_server::log_ring::Copy(chorus_server::log_ring::LOG.clone()))
             .init();
+        chorus_server::log_ring::log_panics();
     }
     let args = chorus_server::config_file::read(Cli::command(), std::env::args_os())?.get_matches();
     let cli = Cli::from_arg_matches(&args).unwrap_or_else(|e| e.exit());

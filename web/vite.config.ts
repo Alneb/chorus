@@ -28,7 +28,7 @@ function compressed(): Plugin {
 
 export default defineConfig({
   // Answers kept on a device (src/lib/lasting.ts) are read only by the build that wrote them.
-  define: { __BUILD__: JSON.stringify(new Date().toISOString()) },
+  define: { __BUILD__: JSON.stringify(new Date().toISOString()), __VERSION__: JSON.stringify(process.env["npm_package_version"] ?? "") },
   plugins: [svelte(), compressed()],
   server: { proxy: { "/api": { target: server, ws: true }, "/rest": server, "/stream": server, "/cover": server, "/artist-image": server, "/auth": server } },
 });

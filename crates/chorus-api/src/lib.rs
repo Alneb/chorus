@@ -60,6 +60,7 @@ pub mod ports;
 pub mod queue;
 pub mod radio;
 pub mod recommend;
+mod reports;
 mod romanise;
 mod series;
 mod service_call;
@@ -458,6 +459,9 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(uploads::send, uploads::give_up))
         .routes(routes!(status::sources))
         .routes(routes!(status::log))
+        .routes(routes!(reports::add))
+        .routes(routes!(reports::list))
+        .routes(routes!(reports::finish))
         .routes(routes!(status::background))
         .routes(routes!(status::run_background))
         .routes(routes!(status::stop_background))

@@ -27,6 +27,9 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let me = live.session.client.api().me().await.map_err(Trouble::of)?;
+            // The server is there.
+            let told = live.clone();
+            tokio::spawn(async move { told.reports.send(&told).await });
             let newer = me.version.as_deref().and_then(|v| newer_than(v.to_owned(), app));
             Ok(Who { newer, corrects: me.curate, adds: me.adds || me.curate })
         })

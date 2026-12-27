@@ -11,6 +11,7 @@
   import Health from "../lib/ui/server/Health.svelte";
   import Jobs from "../lib/ui/server/Jobs.svelte";
   import Log from "../lib/ui/server/Log.svelte";
+  import Reports from "../lib/ui/server/Reports.svelte";
   import Options from "../lib/ui/server/Options.svelte";
   import Overview from "../lib/ui/server/Overview.svelte";
   import Storage from "../lib/ui/server/Storage.svelte";
@@ -41,6 +42,7 @@
   {:else}
     <Work />
     <Jobs />
+    <Reports />
     <Log />
   {/if}
 </Sections>

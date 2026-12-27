@@ -79,6 +79,16 @@ impl Api {
         self.with_query::<(), _>(Method::GET, "api/admin/log", &q, None).await
     }
 
+    /// What went wrong, told by the apps, the server and people (admins).
+    pub async fn admin_reports(&self) -> Result<Vec<chorus_wire::reports::ReportDto>, Failure> {
+        self.get("api/admin/reports").await
+    }
+
+    /// One report was dealt with (admins).
+    pub async fn admin_finish_report(&self, id: i64) -> Result<(), Failure> {
+        self.send_empty::<()>(Method::POST, &format!("api/admin/reports/{id}/done"), None).await
+    }
+
     /// What the server does by itself, and how each job last went (admins) [G-456].
     pub async fn admin_background(&self) -> Result<Vec<chorus_wire::status::BackgroundJob>, Failure> {
         self.get("api/admin/background").await

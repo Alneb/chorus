@@ -1,9 +1,15 @@
 //! A tracing layer that copies chorusd's warnings and errors into the Server page's log
 //! (`chorus_api::status::LogRing`), so the admin can read them without a shell on the server.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
+use std::time::Duration;
 
 use chorus_api::status::LogRing;
+use chorus_domain::time::UnixMs;
+use chorus_services::background::Job;
+use chorus_services::reports::Told;
+use chorus_store::Store;
 use chorus_wire::status::{LogLevel, LogLine};
 use tracing::field::{Field, Visit};
 use tracing::{Event, Level, Subscriber};
@@ -61,9 +67,70 @@ impl Visit for Fields {
     }
 }
 
+/// Errors are looked for so often.
+const LOOKED: Duration = Duration::from_secs(120);
+
+/// A crash of one task goes to the log like any error, so that it is reported too.
+pub fn log_panics() {
+    std::panic::set_hook(Box::new(|info| {
+        let at = info.location().map(ToString::to_string).unwrap_or_default();
+        tracing::error!(at, "crashed: {}", info.payload_as_str().unwrap_or("no reason given"));
+    }));
+}
+
+/// The server reports its own errors [as the apps do theirs](chorus_services::reports).
+pub fn reporting(store: Store, log: LogRing) -> Job {
+    Job::new("own errors", LOOKED, move || {
+        let (store, log) = (store.clone(), log.clone());
+        async move {
+            report(&store, &log).await?;
+            Ok(false)
+        }
+    })
+}
+
+/// Each error since the last report, once however often it came.
+async fn report(store: &Store, log: &LogRing) -> anyhow::Result<()> {
+    let reports = chorus_services::Services::new(store).reports();
+    let since = reports.server_reported().await?.unwrap_or(UnixMs(0));
+    let lines = log.lines();
+    let mut told = BTreeSet::new();
+    for line in lines.iter().filter(|l| l.level == LogLevel::Error && l.at > since) {
+        if !told.insert((&line.target, &line.message)) {
+            continue;
+        }
+        let what = format!("{} ({})", line.message, line.target);
+        let app = concat!("Server ", env!("CARGO_PKG_VERSION"));
+        let one = Told { by_person: false, app, what: &what, detail: &line.fields, server: "" };
+        reports.add(None, one).await?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn an_error_is_reported_once_and_a_warning_never() {
+        let (store, _dir) = chorus_store::testutil::store().await;
+        let log = LogRing::default();
+        let line = |level, message: &str| LogLine {
+            at: chorus_services::scrobble::now(),
+            level,
+            target: "t".into(),
+            message: message.into(),
+            fields: String::new(),
+        };
+        for l in [line(LogLevel::Error, "crashed"), line(LogLevel::Error, "crashed"), line(LogLevel::Warn, "slow")] {
+            log.push(l);
+        }
+        report(&store, &log).await.unwrap();
+        report(&store, &log).await.unwrap();
+        let all = chorus_services::Services::new(&store).reports().reports().await.unwrap();
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert_eq!((all[0].what.as_str(), all[0].times), ("crashed (t)", 1));
+    }
     use tracing_subscriber::layer::SubscriberExt;
 
     #[test]

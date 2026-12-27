@@ -44,6 +44,7 @@ mod playlists;
 mod plays;
 mod radio;
 mod recommend;
+mod reports;
 mod scopes;
 mod settings;
 mod sync;

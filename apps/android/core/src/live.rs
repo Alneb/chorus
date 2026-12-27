@@ -30,6 +30,7 @@ use tokio::task::AbortHandle;
 
 use crate::latest::Starts;
 use crate::orders::{self, Orders};
+use crate::reports::Reports;
 use crate::rest::{self, Rest};
 use crate::shelf::{Group, Shelf, count};
 use crate::steer::{self, Ask};
@@ -85,6 +86,8 @@ pub struct Live {
     pub rest: Rest,
     /// Where the app's files are.
     pub files: PathBuf,
+    /// What went wrong here, for the server.
+    pub(crate) reports: Reports,
 }
 
 impl Live {
@@ -99,6 +102,7 @@ impl Live {
         music: Option<PathBuf>,
         audio: Audio,
         listener: Arc<dyn Listener>,
+        reports: Reports,
     ) -> anyhow::Result<Self> {
         let began = Instant::now();
         let options = Options { audio, connect: true, data_dir: files.clone(), music_dir: music };
@@ -120,6 +124,7 @@ impl Live {
             heard_at: Arc::default(),
             rest: Rest::default(),
             files,
+            reports,
         };
         sound_choice::restore(&live.session.sound, &live.files);
         // Before anything is drawn: the library is there with the first frame, with or without the server.
@@ -130,6 +135,7 @@ impl Live {
         live.put_heard(Heard::kept(&live.session.mirror_path));
         live.change(|s| s.sorts = Arc::new(orders::kept(&live.files)));
         live.follow(refusals(live.listener.clone(), problems));
+        live.follow(crate::reports::follow(live.clone(), live.snapshots.clone()));
         let (here, mut pushes) = (live.clone(), live.session.pushes());
         let (fetched, fetches) = watch::channel(());
         live.follow(owning(live.clone(), fetches));
@@ -556,6 +562,20 @@ async fn refusals(told: Arc<dyn Listener>, mut problems: mpsc::UnboundedReceiver
     }
 }
 
+/// Songs that couldn't be brought here and weren't told yet, as one trouble.
+fn tell_missed(live: &Live, before: &Shelf, failed: &[(TrackUid, String)]) {
+    if live.away() {
+        return;
+    }
+    let known = |t: &TrackUid| before.library.track(*t).is_some_and(|t| before.missed.contains(&t.recording));
+    let new: Vec<_> = failed.iter().filter(|(t, _)| !known(t)).collect();
+    if let Some((track, why)) = new.first() {
+        let title = before.song(*track).map_or_else(|| "A song".to_owned(), |s| s.title);
+        let what = format!("“{title}” couldn't be downloaded to the phone ({} in all): {why}", new.len());
+        live.reports.trouble(live, &what);
+    }
+}
+
 /// What is on this phone.
 async fn kept(live: Live) {
     let mut view = live.session.offline.view();
@@ -572,6 +592,7 @@ async fn kept(live: Live) {
         // One's own songs that are in no library have their names from the server, kept with the folder.
         live.know(live.session.own_files.names());
         // A switch moves on the screen also where nothing is kept yet that would come or go with it.
+        tell_missed(&live, &before, &failed);
         let switched = std::mem::replace(&mut settings, chosen) != chosen;
         if switched || before.here != here || *before.pins != pins || *before.missed != missed {
             live.mark(|s| {

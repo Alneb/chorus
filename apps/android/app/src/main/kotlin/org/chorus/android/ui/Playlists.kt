@@ -1,5 +1,6 @@
 package org.chorus.android.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -35,7 +36,7 @@ import uniffi.chorus.Place
 sealed interface Question {
   /** The playlist the songs of `place` go into. */
   data class Which(val what: String, val place: Place) : Question
-  data class Name(val title: String, val does: String, val now: String, val label: String = "Name", val empty: Boolean = false, val act: (String) -> Unit) : Question
+  data class Name(val title: String, val does: String, val now: String, val label: String = "Name", val empty: Boolean = false, val long: Boolean = false, val says: String = "", val act: (String) -> Unit) : Question
   /** Which song something is; `says`: what is known of it, `words`: to search with, `pick`: what the chosen one is for. */
   data class Song(val says: String, val words: String, val pick: suspend (title: String, play: String) -> Unit) : Question
   data class Sure(val title: String, val text: String, val does: String, val act: () -> Unit) : Question
@@ -105,14 +106,21 @@ private fun Name(question: Question.Name, close: () -> Unit) {
     dismissButton = { TextButton(close) { Text("Cancel") } },
     title = { Text(question.title, style = Type.heading) },
     text = {
-      OutlinedTextField(
-        text, { text = it },
-        Modifier.focusRequester(focus),
-        label = { Text(question.label) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(capitalization = if (question.label == "Name") KeyboardCapitalization.Sentences else KeyboardCapitalization.None, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { done() }),
-      )
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (question.says != "") Text(question.says)
+        OutlinedTextField(
+          text, { text = it },
+          Modifier.focusRequester(focus),
+          label = { Text(question.label) },
+          singleLine = !question.long,
+          minLines = if (question.long) 4 else 1,
+          keyboardOptions = KeyboardOptions(
+            capitalization = if (question.long || question.label == "Name") KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
+            imeAction = if (question.long) ImeAction.Default else ImeAction.Done,
+          ),
+          keyboardActions = KeyboardActions(onDone = { done() }),
+        )
+      }
       LaunchedEffect(Unit) { focus.requestFocus() }
     },
   )

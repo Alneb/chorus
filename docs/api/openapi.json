@@ -1668,6 +1668,120 @@
         ]
       }
     },
+    "/api/admin/reports": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Everything that was reported and is still kept, the last first.",
+        "operationId": "admin_reports",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReportDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/reports/{report}/done": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "One was dealt with; the same trouble later is a new one.",
+        "operationId": "admin_finish_report",
+        "parameters": [
+          {
+            "name": "report",
+            "in": "path",
+            "description": "the report",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/scans": {
       "get": {
         "tags": [
@@ -17593,6 +17707,68 @@
         ]
       }
     },
+    "/api/reports": {
+      "post": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Tell that something went wrong. The same trouble told again is counted.",
+        "operationId": "report",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "kept"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "nothing was said",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/reviews": {
       "get": {
         "tags": [
@@ -31828,6 +32004,32 @@
           }
         }
       },
+      "NewReport": {
+        "type": "object",
+        "description": "`POST /api/reports`.",
+        "required": [
+          "kind",
+          "what",
+          "app"
+        ],
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Which app and version, on what: \"Android 1.0.4, Pixel 8a\"."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What the app did just before, line by line."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReportKind"
+          },
+          "what": {
+            "type": "string",
+            "description": "What went wrong, in a sentence or a few."
+          }
+        }
+      },
       "NewUpload": {
         "type": "object",
         "description": "`POST /api/uploads`: a file to send.",
@@ -36212,6 +36414,80 @@
           "off",
           "all",
           "one"
+        ]
+      },
+      "ReportDto": {
+        "type": "object",
+        "description": "One of `GET /api/admin/reports`.",
+        "required": [
+          "id",
+          "kind",
+          "app",
+          "what",
+          "detail",
+          "server",
+          "times",
+          "first_at",
+          "last_at"
+        ],
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "done_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "When somebody dealt with it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReportKind"
+          },
+          "last_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "server": {
+            "type": "string",
+            "description": "The server's own warnings of the minutes before."
+          },
+          "times": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often the same thing happened.",
+            "minimum": 0
+          },
+          "user": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose app; `None`: the server itself."
+          },
+          "what": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportKind": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "person"
         ]
       },
       "RequestId": {

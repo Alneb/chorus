@@ -1,6 +1,7 @@
 // What is the person's own: settings, this device's music, signing out. The side bar's name opens
 // it; a phone has no side bar, so there it also holds the places the four tabs leave out.
 import { notices } from "../notices.svelte";
+import { reportProblem } from "../report";
 import { offline } from "../offline.svelte";
 import { router, type SettingsTab } from "../router.svelte";
 import { adds, signOut, type Me } from "../session";
@@ -26,6 +27,7 @@ export function yourItems(me: Me, phone: boolean): Item[] {
   return [
     ...places,
     ...mine.map((m, i) => (i === 0 && places.length > 0 ? { ...m, split: true } : m)),
+    { label: "Report a problem", icon: "info", split: true, act: () => { notices.attempt(reportProblem()); } },
     { label: "Sign out", split: true, act: () => { notices.attempt(signOut()); } },
   ];
 }

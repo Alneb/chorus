@@ -456,6 +456,9 @@ async fn call_admin(server: &support::Server, api: &chorus_client_core::api::Api
     seen.note(&granted.admin_copy_disc_again(1).await);
     seen.note(&granted.admin_sources().await);
     seen.note(&granted.admin_log(Some(chorus_wire::status::LogLevel::Error)).await);
+    seen.note(&granted.report(&de(json!({"kind": "auto", "what": "it crashed", "app": "test"}))).await);
+    seen.note(&granted.admin_reports().await);
+    seen.note(&granted.admin_finish_report(1).await);
     seen.note(&granted.admin_background().await);
     seen.note(&granted.admin_run_background("housekeeping").await);
     seen.note(&granted.admin_stop_background("housekeeping").await);

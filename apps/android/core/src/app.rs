@@ -24,6 +24,7 @@ use crate::browse::Sorting;
 use crate::kept;
 use crate::live::Live;
 use crate::marks;
+use crate::reports::Reports;
 use crate::shelf::{self, cover_of};
 use crate::sign_in;
 use crate::steer::{self, Ask, entry};
@@ -49,6 +50,7 @@ pub struct Chorus {
     signing: Mutex<Option<AbortHandle>>,
     /// How the last songs queued or taken out of the queue are taken back.
     undo: Mutex<Option<Undo>>,
+    pub(crate) reports: Reports,
 }
 
 #[uniffi::export]
@@ -69,9 +71,12 @@ impl Chorus {
             .enable_all()
             .build()
             .map_err(Trouble::of)?;
+        let files = PathBuf::from(files);
+        let reports = Reports::new(&files);
+        reports.watch_for_crashes();
         Ok(Arc::new(Self {
             runtime,
-            files: files.into(),
+            files,
             music: music.map(Into::into),
             audio: audio.parse().map_err(Trouble::of)?,
             listener,
@@ -79,6 +84,7 @@ impl Chorus {
             starting: Arc::default(),
             signing: Mutex::default(),
             undo: Mutex::default(),
+            reports,
         }))
     }
 
@@ -197,6 +203,7 @@ impl Chorus {
                 }
                 live.stop().await;
             }
+            me.reports.forget();
             // Those who told of the music and the downloads are gone: without this the phone would stay awake
             // for them, and show the song on its lock screen.
             me.listener.now(Now { title: "Chorus".to_owned(), speed: 100, volume: 100, ..Now::default() });
@@ -558,9 +565,16 @@ impl Chorus {
     }
 
     async fn start(&self, account: &chorus_client_core::session::Account) -> Result<(), Trouble> {
-        let live = Live::start(account, self.files.clone(), self.music.clone(), self.audio, self.listener.clone())
-            .await
-            .map_err(|e| Trouble::of(format!("{e:#}")))?;
+        let live = Live::start(
+            account,
+            self.files.clone(),
+            self.music.clone(),
+            self.audio,
+            self.listener.clone(),
+            self.reports.clone(),
+        )
+        .await
+        .map_err(|e| Trouble::of(format!("{e:#}")))?;
         let old = self.live.write().unwrap_or_else(PoisonError::into_inner).replace(live);
         if let Some(old) = old {
             old.stop().await;

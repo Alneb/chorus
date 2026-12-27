@@ -123,7 +123,7 @@ private const val WHO_EVERY = 6 * 60 * 60 * 1000L
 /** Holds the core, and turns its news into what the screens follow. Nothing here waits on the main thread. */
 class Model(private val context: Context) : Listener {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-  val core = Chorus(context.filesDir.path, downloadsFolder(), "device", this)
+  val core = Chorus(context.filesDir.path, downloadsFolder(), "device", this).also { it.describe("Android ${BuildConfig.VERSION_NAME}, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}") }
   /** This phone's own music on its way into the library. */
   val uploads = Uploads(context, scope, core) { said.value = it }
 
@@ -261,6 +261,7 @@ class Model(private val context: Context) : Listener {
 
   init {
     resume()
+    scope.launch { said.collect { text -> text?.let { core.step("said: $it") } } }
     val networks = context.getSystemService(ConnectivityManager::class.java)
     // Without one the callback stays silent.
     current = networks.activeNetwork
@@ -367,6 +368,12 @@ class Model(private val context: Context) : Listener {
   fun update() {
     val version = updates.newer.value?.version ?: return
     scope.launch { updates.get(version)?.let { said.value = it } }
+  }
+
+  /** What the person says went wrong, for whoever runs the server. */
+  fun report(what: String) = attempt {
+    core.report(what)
+    said.value = "Thank you. Whoever runs the server can read it."
   }
 
   /** Something that may fail: the person hears why. */

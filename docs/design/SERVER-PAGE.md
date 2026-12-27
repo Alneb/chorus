@@ -52,6 +52,8 @@ All routes are under `/api/admin/` and need the `admin` scope.
 | `POST background/run` | `[BackgroundJob]` | runs a job now; the body names it (`{"name": "…"}`) |
 | `POST background/stop` | `[BackgroundJob]` | stops the round a job is in; it runs again at its next time |
 | `GET log?level=` | `[LogLine]` | the newest warnings and errors first |
+| `GET reports` | `[ReportDto]` | what went wrong, the last first |
+| `POST reports/{report}/done` | | one was dealt with |
 
 ### Caches
 
@@ -91,6 +93,21 @@ One runtime runs every recurring job (`background.rs` in `chorus-services`).
 - A panic ends only the round it happens in, and is logged.
 - A job that asks other services counts its period over a restart. After a failed round or an update it runs at once.
 - A round can be stopped when its job says so (`can_stop`). The one that writes playlist files can't.
+
+### Reported problems
+
+What went wrong, in the table `report`, until somebody pressed "Dealt with" (owner, 2026-12-27). Told by
+
+* the apps by themselves (`POST /api/reports`, kind `auto`): a mistake of the program nobody caught, a song that
+  couldn't be played or didn't come to the phone, and on Android a crash or a hang, told at the next start;
+* a player over the event socket (`Trouble`, `CouldNotPlay`): a slow beginning, a handover that failed;
+* the server: its own errors, looked for in its log every two minutes, a crashed task among them;
+* a person: "Report a problem" in the web's menu under their name, and in the Android app's settings.
+
+With each go the last things the app did, and the server's warnings of the ten minutes before. An automatic one that
+comes again is counted: names in quotes, numbers and the app's version don't tell two apart. What a person wrote always
+stands by itself. 500 are kept, those dealt with going first. Nothing leaves the person's own server; an app without the
+network keeps its reports (Android) or drops them (web).
 
 ### Log
 

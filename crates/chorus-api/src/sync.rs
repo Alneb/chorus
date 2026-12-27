@@ -508,7 +508,7 @@ async fn received(
         Some(Ok(Message::Close(_))) => Err(LEFT),
         Some(Err(_)) | None => Err("connection broke"),
         Some(Ok(Message::Text(text))) => {
-            if let Err(message) = client_message(state, who, endpoint, &text) {
+            if let Err(message) = client_message(state, who, endpoint, &text).await {
                 send(socket, &Push::Sync(SyncPush::Error { message })).await?;
             }
             Ok(())
@@ -544,11 +544,14 @@ impl Curation {
 
 /// A Connect message from the client. Controlling playback needs the `playlists` scope (the
 /// queue's scope); merely watching (the socket itself) needs only `library`.
-fn client_message(state: &ApiState, who: &Principal, endpoint: EndpointId, text: &str) -> Result<(), String> {
+async fn client_message(state: &ApiState, who: &Principal, endpoint: EndpointId, text: &str) -> Result<(), String> {
     if !who.allows(Scope::Playlists) {
         return Err("this credential lacks the `playlists` scope needed for Chorus Connect".into());
     }
     let msg: ClientMsg = serde_json::from_str(text).map_err(|e| format!("unreadable message: {e}"))?;
+    if let Some(what) = crate::reports::trouble(&msg) {
+        crate::reports::keep(state, who, &what).await;
+    }
     let user = who.user().id;
     let save = state.connect.handle(user, endpoint, msg, now()).map_err(|e| e.to_string())?;
     state.connect.save_later(state.svc(), user, save);

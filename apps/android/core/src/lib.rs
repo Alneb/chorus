@@ -26,6 +26,7 @@
 //! * [`bandcamp`]: what was bought there, and bringing it here;
 //! * [`wanted`]: the music to get, and who is followed;
 //! * [`words`]: a song's words, line by line;
+//! * [`reports`]: what went wrong here, told to the server;
 //! * [`sign_in`]: the stored login, and a new one.
 
 pub mod app;
@@ -60,6 +61,7 @@ mod page_link;
 mod past;
 mod playlists;
 mod radio;
+mod reports;
 mod rest;
 mod server_now;
 mod shelf;
