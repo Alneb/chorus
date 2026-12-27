@@ -169,9 +169,14 @@ class Model(private val context: Context) : Listener {
   /** The albums that stream from the person's account at Bandcamp. */
   val bought = MutableStateFlow<Set<String>>(emptySet())
 
+  /** An account is connected there. */
+  val atBandcamp = MutableStateFlow(false)
+
   private suspend fun readBought() {
     try {
-      bought.value = core.bandcamp()?.albums.orEmpty().toSet()
+      val mine = core.bandcamp()
+      atBandcamp.value = mine != null
+      bought.value = mine?.albums.orEmpty().toSet()
     } catch (e: Trouble) {
       note("what was bought at Bandcamp: ${e.said()}")
     }
@@ -359,6 +364,7 @@ class Model(private val context: Context) : Listener {
     corrects.value = false
     who.value = null
     bought.value = emptySet()
+    atBandcamp.value = false
     askedWho = 0
     _player.value = Heard(QUIET, 0)
     _entry.value = Entry.SignedOut

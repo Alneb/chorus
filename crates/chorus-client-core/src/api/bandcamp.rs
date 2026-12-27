@@ -1,6 +1,6 @@
 //! What the account's person bought on Bandcamp. Online only.
 
-use chorus_wire::bandcamp::{BandcampDto, ConnectBandcamp, FetchPurchases, SetBandcamp};
+use chorus_wire::bandcamp::{BandcampDto, ConnectBandcamp, FetchPurchases, SetBandcamp, WishDto};
 use reqwest::Method;
 
 use super::{Api, Failure};
@@ -9,6 +9,11 @@ impl Api {
     /// The account there and its purchases; [`Failure`] "not found" when none is connected.
     pub async fn bandcamp(&self) -> Result<BandcampDto, Failure> {
         self.get("api/bandcamp").await
+    }
+
+    /// What the person wishes for there; nothing when no account is connected.
+    pub async fn bandcamp_wishlist(&self) -> Result<Vec<WishDto>, Failure> {
+        self.get("api/bandcamp/wishlist").await
     }
 
     pub async fn connect_bandcamp(&self, cookie: String) -> Result<BandcampDto, Failure> {

@@ -4241,6 +4241,77 @@
         ]
       }
     },
+    "/api/bandcamp/wishlist": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "What the caller wishes for at Bandcamp, the last wish first; nothing when no account is connected.",
+        "operationId": "bandcamp_wishlist",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WishDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Bandcamp doesn't know that sign-in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bandcamp didn't answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/batch": {
       "post": {
         "tags": [
@@ -34575,6 +34646,13 @@
           "artist": {
             "type": "string"
           },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That album's cover. A server before 1.0.5 doesn't say."
+          },
           "id": {
             "type": "string"
           },
@@ -42727,6 +42805,52 @@
           "familiar",
           "new"
         ]
+      },
+      "WishDto": {
+        "type": "object",
+        "description": "Something on the caller's wishlist there.",
+        "required": [
+          "url",
+          "artist",
+          "title"
+        ],
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The same for `/api/discover/album`; `null` for a song alone."
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its cover, served by chorusd."
+          },
+          "ours": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseUid",
+                "description": "The album in the library."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Its page at Bandcamp."
+          }
+        }
       },
       "YearDto": {
         "type": "object",

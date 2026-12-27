@@ -45,7 +45,7 @@ export function provider(id: keyof typeof PROVIDERS): string {
 /** "FLAC", "Opus 160": how a song sounds, whether its file is here or it streams. */
 export function format(t: Track): string {
   const name = t.codec.length <= 4 ? t.codec.toUpperCase() : t.codec.charAt(0).toUpperCase() + t.codec.slice(1);
-  const lossless = ["flac", "alac", "wav", "aiff", "wavpack", "ape"].includes(t.codec);
+  const lossless = LOSSLESS.has(t.codec);
   const rate = t.bitrate_kbps;
   return lossless || rate === null || rate === undefined || rate === 0 ? name : `${name} ${String(rate)}`;
 }
@@ -131,3 +131,7 @@ export function spelt(id: string): string {
 
 /** What stands in a picture's place: the name's first letter or digit, whatever signs come before it. */
 export const initial = (name: string): string => (/[\p{L}\p{N}]/u.exec(name)?.[0] ?? "♪").toUpperCase();
+
+const LOSSLESS: ReadonlySet<string> = new Set(["flac", "alac", "wav", "aiff", "wavpack", "ape", "tta", "pcm", "truehd", "dts_hd_ma", "dsd", "wma_lossless"]);
+/** It is here as a file that lost sound when it was made. What only streams is no file. */
+export const lossy = (t: { codec: string; streamed?: string | null | undefined }): boolean => (t.streamed ?? null) === null && !LOSSLESS.has(t.codec);

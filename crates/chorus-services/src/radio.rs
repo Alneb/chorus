@@ -546,6 +546,17 @@ impl Radio<'_> {
         Ok(begun.or(kept.running).filter(|r| r.plays_in(queue)))
     }
 
+    /// The queue and its radio, both from before a change or both after it: else what it took out itself looks refused.
+    async fn at_once(&self, user: UserId) -> Result<(Queue, Option<Running>)> {
+        loop {
+            let queue = self.store.queue(user).await?.queue;
+            let running = self.running(user, &queue).await?;
+            if self.store.queue(user).await?.queue.version() == queue.version() {
+                return Ok((queue, running));
+            }
+        }
+    }
+
     /// Keep `running` as the one that runs. One planned meanwhile waits for the app to play it.
     async fn taken_up(&self, user: UserId, mut running: Running) -> Result<Running> {
         self.change(user, |kept| kept.take_up(&mut running)).await?;
@@ -729,8 +740,7 @@ impl Radio<'_> {
                 .then_with(|| a.name.cmp(&b.name))
         });
         let mut genres: BTreeMap<String, GenreWent> = BTreeMap::new();
-        let queue = self.store.queue(user).await?.queue;
-        if let Some(running) = self.running(user, &queue).await? {
+        if let (queue, Some(running)) = self.at_once(user).await? {
             let start = self.start_of(&running).await?;
             if let Some(here) = self.around(map, user, &start, now).await? {
                 let plays = self.store.played_through(user, running.since).await?;
@@ -763,8 +773,7 @@ impl Radio<'_> {
         .await
     }
 
-    /// Start again with everybody, and with what was set by hand. The plays stay in the history, and what was turned
-    /// away stays away.
+    /// Start again with everybody, and with what was set by hand. The plays stay, and so does what was turned away.
     pub async fn forget_all(&self, user: UserId, now: UnixMs) -> Result<()> {
         let all: Vec<_> = leans(self.store, user, now).await?.into_keys().collect();
         write(self.store, async |tx| {

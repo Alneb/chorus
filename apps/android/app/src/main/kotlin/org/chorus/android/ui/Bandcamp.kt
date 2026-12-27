@@ -3,8 +3,11 @@ package org.chorus.android.ui
 import android.webkit.CookieManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,11 +16,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import org.chorus.android.said
 import uniffi.chorus.Bandcamp
+import uniffi.chorus.ShopAlbum
 import uniffi.chorus.Trouble
 import uniffi.chorus.signedInAtBandcamp
 
@@ -59,7 +64,10 @@ fun BandcampScreen() {
       val adds = model.core.adds()
       val how = "The albums you bought there appear in your library, and stream right away." +
         if (adds) " You can download them to the server from their menu." else ""
-      if (account.mine == null) LaunchedEffect(Unit) { model.bought.value = emptySet() }
+      LaunchedEffect(account.mine == null) {
+        model.atBandcamp.value = account.mine != null
+        if (account.mine == null) model.bought.value = emptySet()
+      }
       val mine = account.mine ?: return@Answered Message("Bandcamp isn’t connected", how, "Sign in at Bandcamp") { signIn = true }
       LaunchedEffect(mine.albums) { model.bought.value = mine.albums.toSet() }
       LaunchedEffect(mine.busy) {
@@ -86,6 +94,38 @@ fun BandcampScreen() {
       }
     }
   }
+}
+
+/** What was bought there and what is wished for, as the web's list of albums shows it under "Bandcamp". */
+@Composable
+fun WishesScreen() {
+  val model = LocalModel.current
+  Column(Modifier.fillMaxSize()) {
+    Top("Bandcamp")
+    Answered({ model.core.bandcampAlbums() }, "Reading your list at Bandcamp…", keep = "wishes") { all, _ ->
+      if (all.bought.isEmpty() && all.wished.isEmpty()) return@Answered Message("Nothing here yet", "What you buy at Bandcamp and what you put on your wishlist there appears here.", null) {}
+      LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (all.wished.isNotEmpty()) item("wished") { Section("Wishlist") }
+        items(all.wished) { Wish(it) }
+        if (all.bought.isNotEmpty()) item("bought") { Section("Bought") }
+        items(all.bought) { Wish(it) }
+      }
+    }
+  }
+}
+
+@Composable
+private fun Wish(a: ShopAlbum) {
+  val model = LocalModel.current
+  val nav = LocalNav.current
+  val pages = LocalUriHandler.current
+  Line(a.title, a.by, {
+    when (val to = a.to) {
+      // A song alone has no page here.
+      null -> runCatching { pages.openUri(a.page) }.onFailure { model.said.value = "No browser opened." }
+      else -> nav.follow(to)
+    }
+  }, lead = { Cover(a.cover, a.title, 52.dp) })
 }
 
 /** Bandcamp's own login page; it closes by itself once somebody is signed in there. */

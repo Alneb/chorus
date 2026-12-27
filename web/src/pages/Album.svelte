@@ -11,6 +11,7 @@
   import { href } from "../lib/router.svelte";
   import { openMenu } from "../lib/ui/actions";
   import About from "../lib/ui/About.svelte";
+  import BoughtBetter from "../lib/ui/BoughtBetter.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Fetch from "../lib/ui/Fetch.svelte";
   import Editions from "../lib/ui/Editions.svelte";
@@ -102,6 +103,7 @@
       {/snippet}
       {#snippet views()}<SortBy view="album" />{/snippet}
     </PageHead>
+    <BoughtBetter {id} {tracks} />
     {#snippet here()}<SongTable {tracks} numbered={sorts.usual("album")} columns={mixed ? ["artist", "format"] : ["format"]} play={(i) => { from(ids, i); }} {...sorts.usual("album") ? { discs: discHeads(tracks), playDisc: (disc: number) => { player.play({ kind: "album", id }, tracks.filter((t) => (t.disc ?? 1) === disc).map((t) => t.id), 0); } } : {}} />{/snippet}
     {#snippet asking()}{@render here()}<p class="rest" role="status">Checking whether songs of it are missing here…</p>{/snippet}
     <Load on={changes.library} load={full} last={fullBefore} meanwhile={asking}>
