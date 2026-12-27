@@ -3,11 +3,14 @@
 
 use std::sync::Arc;
 
-use chorus_wire::bandcamp::{BandcampDto, PurchaseState};
+use chorus_domain::id::ReleaseUid;
+use chorus_wire::bandcamp::{BandcampDto, PurchaseState, WishDto};
 
 use crate::app::Chorus;
+use crate::beyond::{To, here};
 use crate::live::unix_now;
-use crate::views::Trouble;
+use crate::shelf::Shelf;
+use crate::views::{Place, Trouble};
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Bandcamp {
@@ -37,6 +40,24 @@ pub struct Purchase {
     pub why: String,
 }
 
+/// What is bought there and stands in the library, and what is wished for and isn't bought.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ShopAlbums {
+    pub bought: Vec<ShopAlbum>,
+    pub wished: Vec<ShopAlbum>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ShopAlbum {
+    pub title: String,
+    pub by: String,
+    pub cover: Option<String>,
+    /// `None`: a song alone, which only `page` shows.
+    pub to: Option<To>,
+    /// Its page at Bandcamp; empty for what is here.
+    pub page: String,
+}
+
 /// Whether a page's cookies hold Bandcamp's sign-in.
 #[uniffi::export]
 pub fn signed_in_at_bandcamp(cookies: &str) -> bool {
@@ -54,6 +75,22 @@ impl Chorus {
                 Err(e) if e.is_not_found() => Ok(None),
                 Err(e) => Err(Trouble::asking(&e)),
             }
+        })
+        .await
+    }
+
+    /// Empty when no account is connected.
+    pub async fn bandcamp_albums(self: Arc<Self>) -> Result<ShopAlbums, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let api = live.session.client.api();
+            let mine = match api.bandcamp().await {
+                Ok(mine) => mine,
+                Err(e) if e.is_not_found() => return Ok(ShopAlbums { bought: Vec::new(), wished: Vec::new() }),
+                Err(e) => return Err(Trouble::asking(&e)),
+            };
+            let wishes = api.bandcamp_wishlist().await.map_err(|e| Trouble::asking(&e))?;
+            Ok(albums(&live.shelf(), mine, wishes))
         })
         .await
     }
@@ -92,6 +129,25 @@ impl Chorus {
         })
         .await
     }
+}
+
+fn albums(shelf: &Shelf, mine: BandcampDto, wishes: Vec<WishDto>) -> ShopAlbums {
+    let place = |edition: ReleaseUid| here(shelf, edition).map(|place: Place| To::Here { place });
+    let has: Vec<ReleaseUid> = mine.purchases.iter().filter_map(|p| p.album).collect();
+    let bought = mine.purchases.into_iter().filter_map(|p| {
+        let edition = p.album?;
+        let to = Some(place(edition)?);
+        Some(ShopAlbum { title: p.title, by: p.artist, cover: Some(edition.to_string()), to, page: String::new() })
+    });
+    let wished = wishes.into_iter().filter(|w| w.ours.is_none_or(|edition| !has.contains(&edition)));
+    let wished = wished.map(|w| ShopAlbum {
+        to: w.ours.and_then(place).or(w.at.map(|at| To::Album { at })),
+        cover: w.ours.map(|edition| edition.to_string()).or(w.cover_url),
+        title: w.title,
+        by: w.artist,
+        page: w.url,
+    });
+    ShopAlbums { bought: bought.collect(), wished: wished.collect() }
 }
 
 /// The words are the web's (`settings/Bandcamp.svelte`).
@@ -146,6 +202,7 @@ mod tests {
             artist: "Somebody".into(),
             title: String::new(),
             album: None,
+            cover_url: None,
             state,
             reason: reason.map(Into::into),
             next_try_at: None,

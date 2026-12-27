@@ -1,8 +1,9 @@
 <script lang="ts" module>
   import type { Order as By } from "../lib/data";
   /** How the albums are listed stays while the app is open, so Back finds the list it left.
-      `saved`: only the loved albums that aren't here as files. `span`: only these years, the latest first. */
-  const chosen: { order: By; saved: boolean; span: { from: number; to: number } | null } = $state({ order: "name", saved: false, span: null });
+      `saved`: only the loved albums that aren't here as files. `span`: only these years, the latest first.
+      `shop`: one's own Bandcamp instead. */
+  const chosen: { order: By; saved: boolean; span: { from: number; to: number } | null; shop: boolean } = $state({ order: "name", saved: false, span: null, shop: false });
 </script>
 
 <script lang="ts">
@@ -11,8 +12,10 @@
   import { GRID, gridAlbums, gridArtists, messageOf, type Album, type AlbumList, type Artist, type Order } from "../lib/data";
   import { byOrder, deviceMusic } from "../lib/deviceMusic.svelte";
   import { count } from "../lib/format";
+  import { bandcamp } from "../lib/bandcamp.svelte";
   import AlbumCard from "../lib/ui/AlbumCard.svelte";
   import ArtistCard from "../lib/ui/ArtistCard.svelte";
+  import FromBandcamp from "../lib/ui/FromBandcamp.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import { Pages, watchEnd } from "../lib/pages";
   import ListEnd from "../lib/ui/ListEnd.svelte";
@@ -33,6 +36,7 @@
   const where = $derived(whereNow());
   const here = $derived(where !== "device" ? [] : byOrder(deviceMusic.albums, order, (a) => ({ name: a.name, artist: a.artist, year: a.year, length: a.songs })));
   deviceMusic.follow();
+  const shop = $derived(chosen.shop && kind === "albums" && where !== "device" && (bandcamp.mine ?? null) !== null);
 
   function asked(): AlbumList | `all ${AlbumList}` {
     if (saved) return "saved";
@@ -98,10 +102,13 @@
 <LibraryHead page={kind}>
   <Where />
   {#if kind === "albums"}
-    {#if where !== "device"}<button type="button" class="quiet small" aria-pressed={saved} aria-label="Only saved albums" title="Albums you saved that aren’t here as files" onclick={() => { chosen.saved = !saved; again(); }}><Icon name="heart" fill={saved} size={18} /><span class="word">Saved</span></button>{/if}
-    {#if where === "device" || !saved && span === null}<Sort {order} change={sortBy} />{/if}
+    {#if where !== "device" && (bandcamp.mine ?? null) !== null}<button type="button" class="quiet small" aria-pressed={shop} title="What you bought at Bandcamp, and your wishlist there" onclick={() => { chosen.shop = !shop; }}>Bandcamp</button>{/if}
+    {#if where !== "device" && !shop}<button type="button" class="quiet small" aria-pressed={saved} aria-label="Only saved albums" title="Albums you saved that aren’t here as files" onclick={() => { chosen.saved = !saved; again(); }}><Icon name="heart" fill={saved} size={18} /><span class="word">Saved</span></button>{/if}
+    {#if where === "device" || !saved && !shop && span === null}<Sort {order} change={sortBy} />{/if}
   {/if}
 </LibraryHead>
+{#if shop}<FromBandcamp />
+{:else}
 {#if kind === "albums" && !saved && where !== "device"}<Years {span} choose={(s) => { chosen.span = s; again(); }} />{/if}
 <div class="grid">
   {#if where === "device"}
@@ -116,6 +123,7 @@
 {#if where === "device"}{#if deviceMusic.songs.length === 0}<p>Nothing is on this device yet. Press the arrow of an album, an artist or a playlist.</p>{/if}
 {:else}<ListEnd waiting={!done && albums.length + artists.length === 0} {trouble} again={() => { void reading(pages.more()); }} nothing={done && albums.length + artists.length === 0 ? nothing : undefined} />{/if}
 <div bind:this={end}></div>
+{/if}
 
 <style>
   p {

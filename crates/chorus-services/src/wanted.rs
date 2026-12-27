@@ -10,7 +10,7 @@ use chorus_domain::key::NameKey;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::model::{RecordKind, RecordRef, Source};
 use chorus_providers::fresh::FreshRelease;
-use chorus_store::{AlbumFiles, NewWanted, WantedRow};
+use chorus_store::{AlbumFiles, NewWanted, StoreError, WantedRow};
 
 use crate::discover::cover::Picture;
 use crate::error::{Result, ServiceError};
@@ -107,8 +107,16 @@ fn same_album(a: (&str, &str), b: (&str, &str)) -> bool {
 }
 
 impl Wanted<'_> {
+    /// The album here of that name by the artist.
+    pub(crate) async fn ours(&self, artist: &str, title: &str) -> Result<Option<ReleaseUid>, StoreError> {
+        match self.here("", artist, title).await? {
+            Some(id) => self.store.uid_of(id).await,
+            None => Ok(None),
+        }
+    }
+
     /// The release here that a row means: the one its address names, else one of that name by the artist.
-    async fn here(&self, at: &str, artist: &str, title: &str) -> Result<Option<Id<Release>>> {
+    async fn here(&self, at: &str, artist: &str, title: &str) -> Result<Option<Id<Release>>, StoreError> {
         let at: Option<AlbumAt> = at.parse().ok();
         if let Some(AlbumAt::Ours(uid)) = &at
             && let Some(id) = self.store.resolve_uid(*uid).await?.id()

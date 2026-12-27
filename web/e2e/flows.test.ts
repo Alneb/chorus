@@ -944,7 +944,15 @@ void test("what was bought at Bandcamp is marked in the library, and the account
     await page.goto("/albums");
     const card = page.getByRole("main").locator("article, li, div.card", { hasText: "Wire" }).filter({ hasText: "Copper Kin" }).last();
     await card.getByText("Bandcamp", { exact: true }).waitFor();
-    assert.equal(await page.getByRole("main").getByText("Bandcamp", { exact: true }).count(), 1);
+    assert.equal(await card.getByText("Bandcamp", { exact: true }).count(), 1);
+    const wish = { url: "https://other.bandcamp.com/album/later", at: "bandcamp:https://other.bandcamp.com/album/later", artist: "Another", title: "Later", cover_url: null, ours: null };
+    await page.route(/\/api\/bandcamp\/wishlist$/, (route) => route.fulfill({ json: [{ ...wish, title: "Wire", artist: "Copper Kin", ours: album.id }, wish] }));
+    const filter = page.getByRole("button", { name: "Bandcamp", exact: true });
+    await filter.click();
+    await page.getByRole("link", { name: "Later" }).waitFor();
+    assert.equal(await page.getByRole("link", { name: "Wire" }).count(), 1, "what was bought isn't wished for as well");
+    await filter.click();
+    await page.getByRole("link", { name: "Later" }).waitFor({ state: "detached" });
   }));
 
 void test("a problem somebody writes down is on the Server page, with what happened before it", () =>

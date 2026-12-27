@@ -6,11 +6,21 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::scope::LibraryScope;
 use chorus_services::bandcamp::{BandcampError, BandcampSale, SaleState};
-use chorus_wire::bandcamp::{BandcampDto, ConnectBandcamp, FetchPurchases, PurchaseDto, PurchaseState, SetBandcamp};
+use chorus_wire::bandcamp::{
+    BandcampDto, ConnectBandcamp, FetchPurchases, PurchaseDto, PurchaseState, SetBandcamp, WishDto,
+};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::extract::Json;
+use crate::media::Urls;
 use crate::service_call::service_err;
-use crate::{Adder, ApiError, ApiState, Authed, ErrorBody};
+use crate::whole::cover;
+use crate::{Adder, ApiError, ApiState, Authed, ErrorBody, Principal};
+
+pub fn routes() -> OpenApiRouter<Arc<ApiState>> {
+    OpenApiRouter::new().routes(routes!(get, connect, set, disconnect)).routes(routes!(fetch)).routes(routes!(wishlist))
+}
 
 pub(crate) fn bandcamp_err(e: BandcampError) -> ApiError {
     match e {
@@ -28,13 +38,15 @@ pub(crate) fn bandcamp_err(e: BandcampError) -> ApiError {
     }
 }
 
-async fn mine(state: &ApiState, user: chorus_domain::id::UserId) -> Result<Json<BandcampDto>, ApiError> {
-    let found = state.bandcamp.of(user).await.map_err(bandcamp_err)?;
+async fn mine(state: &ApiState, who: &Principal) -> Result<Json<BandcampDto>, ApiError> {
+    let found = state.bandcamp.of(who.user().id).await.map_err(bandcamp_err)?;
     let (account, sales) = found.ok_or(ApiError::NotFound("Bandcamp account"))?;
+    let urls = Urls::for_principal(who);
     let purchase = |s: BandcampSale| PurchaseDto {
         id: s.listed.sale,
         artist: s.listed.artist,
         title: s.listed.title,
+        cover_url: s.album.and_then(|a| cover(state, &urls, Some(a), None)),
         album: s.album,
         state: match s.state {
             SaleState::There => PurchaseState::There,
@@ -66,7 +78,30 @@ pub async fn get(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<BandcampDto>, ApiError> {
-    mine(&state, auth.principal.user().id).await
+    mine(&state, &auth.principal).await
+}
+
+/// What the caller wishes for at Bandcamp, the last wish first; nothing when no account is connected.
+#[utoipa::path(get, path = "/api/bandcamp/wishlist", tag = "library", operation_id = "bandcamp_wishlist",
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = Vec<WishDto>), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "Bandcamp doesn't know that sign-in"),
+        (status = 502, body = ErrorBody, description = "Bandcamp didn't answer")))]
+pub async fn wishlist(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<Vec<WishDto>>, ApiError> {
+    let wishes = state.bandcamp.wishlist(auth.principal.user().id).await.map_err(bandcamp_err)?;
+    let urls = Urls::for_principal(&auth.principal);
+    let dto = |w: chorus_services::bandcamp::wishes::Wish| WishDto {
+        cover_url: cover(&state, &urls, w.ours, w.picture.as_ref()),
+        at: (!w.song).then(|| format!("bandcamp:{}", w.url)),
+        url: w.url,
+        artist: w.artist,
+        title: w.title,
+        ours: w.ours,
+    };
+    Ok(Json(wishes.into_iter().map(dto).collect()))
 }
 
 /// Connect the caller's account at Bandcamp, or connect it again. What they own there stands in their
@@ -83,7 +118,7 @@ pub async fn connect(
     Json(new): Json<ConnectBandcamp>,
 ) -> Result<Json<BandcampDto>, ApiError> {
     state.bandcamp.connect(auth.principal.user().id, &new.cookie).await.map_err(bandcamp_err)?;
-    mine(&state, auth.principal.user().id).await
+    mine(&state, &auth.principal).await
 }
 
 /// Whether what the caller buys at Bandcamp from now on comes into their library by itself.
@@ -97,7 +132,7 @@ pub async fn set(
     Json(new): Json<SetBandcamp>,
 ) -> Result<Json<BandcampDto>, ApiError> {
     state.bandcamp.set_automatic(who.user().id, new.automatic).await.map_err(bandcamp_err)?;
-    mine(&state, who.user().id).await
+    mine(&state, &who).await
 }
 
 /// Forget the caller's account at Bandcamp. The music that came from there stays.
@@ -124,5 +159,5 @@ pub async fn fetch(
     Json(these): Json<FetchPurchases>,
 ) -> Result<Json<BandcampDto>, ApiError> {
     state.bandcamp.want(who.user().id, these.purchases.as_deref()).await.map_err(bandcamp_err)?;
-    mine(&state, who.user().id).await
+    mine(&state, &who).await
 }

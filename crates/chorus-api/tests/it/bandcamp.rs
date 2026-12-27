@@ -43,9 +43,14 @@ async fn shop(album: Vec<u8>) -> String {
             "/some-one" => {
                 let sale = json!({"sale_item_type": "p", "sale_item_id": 1, "band_name": "A Band", "item_title": "Tides",
                     "item_url": ALBUM});
+                let wish = json!({"band_name": "Another", "item_title": "Later", "item_url": "https://other.bandcamp.com/album/later",
+                    "item_art_url": "https://f4.bcbits.com/img/a2_9.jpg"});
+                let song = json!({"band_name": "Another", "item_title": "Alone", "item_url": "https://other.bandcamp.com/track/alone"});
                 page(
                     "pagedata",
-                    json!({"fan_data": {"fan_id": 77, "is_own_page": true}, "item_cache": {"collection": {"77-1": sale}},
+                    json!({"fan_data": {"fan_id": 77, "is_own_page": true},
+                        "wishlist_data": {"sequence": ["a1", "a2", "t3"]},
+                        "item_cache": {"collection": {"77-1": sale}, "wishlist": {"a1": sale, "a2": wish, "t3": song}},
                         "collection_data": {"redownload_urls": {"p1": format!("{at}/download?id=1")}}}),
                 )
             }
@@ -207,6 +212,13 @@ async fn a_bought_song_plays_in_its_full_sound_from_the_second_time_on() {
     assert_eq!(get(&anns, &look_up).await["sound"], Value::Null, "the app asks the server for it");
     assert!(!plays(&bobs, 0).await, "nobody else's");
     assert_eq!(get(&anns, "/api/library/tracks?all=true").await["items"][0]["streamed"], "bandcamp", "still a stream");
+    let wishes = get(&anns, "/api/bandcamp/wishlist").await;
+    let named: Vec<_> =
+        wishes.as_array().unwrap().iter().map(|w| (&w["title"], w["at"].is_null(), w["ours"].is_null())).collect();
+    let (tides, later, alone) = (json!("Tides"), json!("Later"), json!("Alone"));
+    assert_eq!(named, [(&tides, false, false), (&later, false, true), (&alone, true, true)], "{wishes}");
+    assert!(wishes[1]["cover_url"].is_string(), "{wishes}");
+    assert_eq!(get(&bobs, "/api/bandcamp/wishlist").await, json!([]), "no account, no wishes");
     let mine = get(&anns, "/api/bandcamp").await;
     assert_eq!(mine["purchases"][0]["state"], "there", "nothing was downloaded: {mine}");
 }

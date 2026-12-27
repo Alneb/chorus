@@ -1010,6 +1010,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/bandcamp/wishlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the caller wishes for at Bandcamp, the last wish first; nothing when no account is connected. */
+        get: operations["bandcamp_wishlist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/batch": {
         parameters: {
             query?: never;
@@ -9245,6 +9262,8 @@ export interface components {
         PurchaseDto: {
             album?: components["schemas"]["ReleaseUid"] | null;
             artist: string;
+            /** @description That album's cover. A server before 1.0.5 doesn't say. */
+            cover_url?: string | null;
             id: string;
             /**
              * Format: int64
@@ -11777,6 +11796,18 @@ export interface components {
         };
         /** @enum {string} */
         WhoseSongs: "both" | "familiar" | "new";
+        /** @description Something on the caller's wishlist there. */
+        WishDto: {
+            artist: string;
+            /** @description The same for `/api/discover/album`; `null` for a song alone. */
+            at?: string | null;
+            /** @description Its cover, served by chorusd. */
+            cover_url?: string | null;
+            ours?: components["schemas"]["ReleaseUid"] | null;
+            title: string;
+            /** @description Its page at Bandcamp. */
+            url: string;
+        };
         /** @description A year some albums of the library are from. */
         YearDto: {
             /** Format: int32 */
@@ -12433,6 +12464,7 @@ export type SchemaWantedDto = components['schemas']['WantedDto'];
 export type SchemaWaveformDto = components['schemas']['WaveformDto'];
 export type SchemaWebLinkDto = components['schemas']['WebLinkDto'];
 export type SchemaWhoseSongs = components['schemas']['WhoseSongs'];
+export type SchemaWishDto = components['schemas']['WishDto'];
 export type SchemaYearDto = components['schemas']['YearDto'];
 export type SchemaYearPlays = components['schemas']['YearPlays'];
 export type SchemaYoutubeCookies = components['schemas']['YoutubeCookies'];
@@ -15487,6 +15519,59 @@ export interface operations {
             };
             /** @description no account is connected */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    bandcamp_wishlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Bandcamp doesn't know that sign-in */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Bandcamp didn't answer */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

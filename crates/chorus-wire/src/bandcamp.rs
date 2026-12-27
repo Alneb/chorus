@@ -64,11 +64,30 @@ pub struct PurchaseDto {
     pub title: String,
     /// The album here that it is; `null` until it stands in the library, and for a single song.
     pub album: Option<ReleaseUid>,
+    /// That album's cover. A server before 1.0.5 doesn't say.
+    #[serde(default)]
+    pub cover_url: Option<String>,
     pub state: PurchaseState,
     /// Why it didn't arrive, or not yet.
     pub reason: Option<String>,
     /// When it is tried again (ms), after a reason not to have arrived yet.
     pub next_try_at: Option<i64>,
+}
+
+/// Something on the caller's wishlist there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct WishDto {
+    /// Its page at Bandcamp.
+    pub url: String,
+    /// The same for `/api/discover/album`; `null` for a song alone.
+    pub at: Option<String>,
+    pub artist: String,
+    pub title: String,
+    /// Its cover, served by chorusd.
+    pub cover_url: Option<String>,
+    /// The album in the library.
+    pub ours: Option<ReleaseUid>,
 }
 
 /// How far a purchase is.

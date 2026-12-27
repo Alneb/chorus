@@ -113,7 +113,8 @@ fun LibraryScreen() {
     LaunchedEffect(at) { if (kind >= kinds.size) kind = 0 }
     val chips = rememberLazyListState()
     // Wanted stands after the music itself: at the end of the row nobody found it.
-    val chip = kind + if (at != Where.PHONE && kind >= MUSIC) 1 else 0
+    val shop by model.atBandcamp.collectAsStateWithLifecycle()
+    val chip = kind + if (at == Where.PHONE || kind < MUSIC) 0 else if (shop) 2 else 1
     // The chosen one is seen whole.
     LaunchedEffect(chip) {
       val seen = chips.layoutInfo.visibleItemsInfo.find { it.index == chip }
@@ -123,6 +124,7 @@ fun LibraryScreen() {
       itemsIndexed(kinds.take(MUSIC)) { i, says -> Quiet(says, on = i == kind) { kind = i } }
       // A page of its own, as the server keeps it.
       if (at != Where.PHONE) item("wanted") { Quiet("Wanted", glyph = Glyph.WANTED) { nav.go(Screen.Aside(Side.WANTED)) } }
+      if (at != Where.PHONE && shop) item("bandcamp") { Quiet("Bandcamp") { nav.go(Screen.Aside(Side.WISHES)) } }
       itemsIndexed(kinds.drop(MUSIC)) { i, says -> Quiet(says, on = i + MUSIC == kind) { kind = i + MUSIC } }
     }
     // The first playlist is made there.
