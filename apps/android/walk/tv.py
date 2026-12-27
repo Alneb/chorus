@@ -20,7 +20,7 @@ from xml.etree import ElementTree
 from phone import Missing, Phone
 from walk import look, playing, told_what_chorus_is
 
-UP, DOWN, LEFT, RIGHT, OK, BACK, PAUSE, NEXT = 19, 20, 21, 22, 23, 4, 85, 87
+UP, DOWN, LEFT, RIGHT, OK, BACK, PAUSE, NEXT, PREVIOUS = 19, 20, 21, 22, 23, 4, 85, 87, 88
 
 
 @dataclass(frozen=True)
@@ -242,8 +242,13 @@ def player(r: Remote) -> None:
     look(r.phone, "tv-small-player")
     r.press(OK, rest=1.5)
     r.phone.see("Close the player")
-    r.framed()
+    if (said := r.framed()) not in ("Pause", "Play"):
+        raise Missing(f"the player begins at “{said}”, not at Pause")
     look(r.phone, "tv-player")
+    # The song begins again: there is room to go on in it.
+    time.sleep(3)
+    r.press(PREVIOUS, rest=2)
+    playing(r.phone)
     r.press(PAUSE, rest=1.5)
     before = r.phone.paused_at()
     r.press(UP)

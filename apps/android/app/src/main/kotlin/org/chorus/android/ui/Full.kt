@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -81,7 +80,7 @@ fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
     LaunchedEffect(alone) { if (alone) steer.enter() }
     Column(Modifier.weight(0.58f)) {
       FullHead(song, p.from, sheets, ::leave)
-      Says(heard, song, ::leave, Modifier.focusRequester(steer).focusGroup())
+      Says(heard, song, ::leave, Modifier.focusRequester(steer))
       FullFoot(p, song, sheets)
     }
   } else Column(whole.pulls(sheets.player).systemBarsPadding().padding(horizontal = 24.dp)) {
@@ -98,7 +97,7 @@ fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
   }
 }
 
-/** What plays, where it is, and the buttons that steer it: `modifier` is theirs. */
+/** What plays, where it is, and the buttons that steer it: `modifier` is of the one in their middle. */
 @Composable
 private fun Says(heard: Heard, song: Song, leave: (Place) -> Unit, modifier: Modifier = Modifier) {
   val model = LocalModel.current
@@ -114,7 +113,7 @@ private fun Says(heard: Heard, song: Song, leave: (Place) -> Unit, modifier: Mod
   }
   Spacer(Modifier.height(6.dp))
   PositionBar(heard, song)
-  Box(modifier) { Steering(p, model.core) }
+  Steering(p, model.core, modifier)
 }
 
 /** The way out, what the queue came from, and the song's menu. */
@@ -165,11 +164,11 @@ private fun InLatin(song: Song) {
 
 /** Shuffle, back, play, next and repeat. */
 @Composable
-private fun Steering(p: Player, core: Chorus) =
+private fun Steering(p: Player, core: Chorus, modifier: Modifier) =
   Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
     Mode(Glyph.SHUFFLE, "Shuffle", p.shuffled, if (p.shuffled) "on" else "off", core::shuffle)
     Press(Glyph.PREVIOUS, "Previous", core::previous, fill = true, size = 30.dp)
-    RoundPlay(72.dp, p.playing || p.waiting, core::toggle, waits = p.waiting)
+    Box(modifier) { RoundPlay(72.dp, p.playing || p.waiting, core::toggle, waits = p.waiting) }
     Press(Glyph.NEXT, "Next", core::next, fill = true, size = 30.dp)
     Mode(Glyph.REPEAT, "Repeat", p.again != Again.OFF, when (p.again) { Again.OFF -> "off"; Again.ALL -> "all"; Again.ONE -> "this song" }, core::again, if (p.again == Again.ONE) "1" else "")
   }
