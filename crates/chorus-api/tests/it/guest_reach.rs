@@ -245,6 +245,31 @@ async fn the_owners_file_plays_for_a_guest_as_a_stream() {
     assert!(!play(&w, &other, None).await.2.starts_with(OGG), "the provider's own bytes");
 }
 
+/// A song somebody loves that only the owner has a file of, with no stream known, plays from that file (2026-12-27: it was
+/// "track not found", and the player went on to the next). A file that can't be read is still no song to play.
+#[tokio::test]
+async fn a_loved_song_without_a_stream_plays_from_the_owners_file() {
+    let w = World::new().await;
+    let (song, track) = w.hidden[0];
+    let mut tx = w.store.write().await.unwrap();
+    tx.set_guest(w.guest_id, false).await.unwrap();
+    tx.commit().await.unwrap();
+    let (song, track) = (w.store.uid_of(song).await.unwrap().unwrap(), w.store.uid_of(track).await.unwrap().unwrap());
+    w.ok(&w.guest, "PUT", &format!("/api/likes/{song}"), Some(json!({"feeling": "love"}))).await;
+    let shown = w.ok(&w.guest, "GET", &format!("/api/library/tracks/{track}"), None).await;
+    let url = shown["stream_url"].as_str().unwrap();
+    let play = async || {
+        let answer = w.app.clone().oneshot(Request::builder().uri(url).body(Body::empty()).unwrap()).await.unwrap();
+        (answer.status(), answer.into_body().collect().await.unwrap().to_bytes())
+    };
+    assert_eq!(play().await.0, StatusCode::NOT_FOUND, "the file is away");
+    let at = w.dir.path().join("lib/Sync/Burial/Untrue");
+    std::fs::create_dir_all(&at).unwrap();
+    std::fs::write(at.join("04.opus"), quiet()).unwrap();
+    let (status, bytes) = play().await;
+    assert!(status == StatusCode::OK && bytes.starts_with(b"OggS"), "{status} {:?}", bytes.get(..4));
+}
+
 /// The words in the owner's file are shown to a guest too: whose they are
 /// isn't said, and what a person here wrote is theirs.
 #[tokio::test]

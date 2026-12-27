@@ -246,7 +246,7 @@ impl Library<'_> {
             Some(PlaySource::File(file)) => (Some(file), None),
             // The file they hear in the place of the stream, where there is one.
             Some(PlaySource::Stream(s)) => (self.store.others_file(track).await?, Some(s.stream)),
-            None => (None, None),
+            None => (self.store.only_others_file(track).await?, None),
         };
         let drawn = if let Some(file) = file {
             async {

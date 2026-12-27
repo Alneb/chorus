@@ -239,12 +239,12 @@ impl BandcampBuys {
     /// What a purchase can be downloaded as. Empty: nothing yet (it isn't out), or it is no music.
     pub async fn offers(&self, session: &Session, bought: &Bought) -> Result<Vec<Offer>, ProviderError> {
         let page: DownloadPage = blob(&self.page(session, &bought.page).await?, "pagedata")?;
-        let offers = page.items.into_iter().filter_map(|item| {
-            let mut made = item.downloads.unwrap_or_default();
-            let (format, file) = FORMATS.iter().find_map(|f| Some((*f, made.remove(*f)?)))?;
-            Some(Offer { title: item.title?, artist: item.artist.unwrap_or_default(), format, url: file.url? })
-        });
-        Ok(offers.collect())
+        let offers = |items: Option<Vec<DigitalItem>>| -> Vec<Offer> {
+            items.unwrap_or_default().into_iter().filter_map(DigitalItem::offer).collect()
+        };
+        // Never both: they name the same files.
+        let first = offers(page.digital);
+        Ok(if first.is_empty() { offers(page.download) } else { first })
     }
 
     /// Download what is offered to `into`, a new file; its size.
@@ -519,10 +519,13 @@ struct Older {
     more: bool,
 }
 
+/// Pages have either list, or both at once (2026-12-27).
 #[derive(Deserialize)]
 struct DownloadPage {
-    #[serde(rename = "digital_items", alias = "download_items", default)]
-    items: Vec<DigitalItem>,
+    #[serde(rename = "digital_items")]
+    digital: Option<Vec<DigitalItem>>,
+    #[serde(rename = "download_items")]
+    download: Option<Vec<DigitalItem>>,
 }
 
 #[derive(Deserialize)]
@@ -530,6 +533,15 @@ struct DigitalItem {
     title: Option<String>,
     artist: Option<String>,
     downloads: Option<BTreeMap<String, Made>>,
+}
+
+impl DigitalItem {
+    /// `None`: no music, or nothing of it yet.
+    fn offer(self) -> Option<Offer> {
+        let mut made = self.downloads.unwrap_or_default();
+        let (format, file) = FORMATS.iter().find_map(|f| Some((*f, made.remove(*f)?)))?;
+        Some(Offer { title: self.title?, artist: self.artist.unwrap_or_default(), format, url: file.url? })
+    }
 }
 
 #[derive(Deserialize)]

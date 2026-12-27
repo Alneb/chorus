@@ -57,6 +57,7 @@ When a library on the server has a file of the song, the guest hears that file, 
   converted. What they keep on their phone is this copy.
 - **No date and no version** in the headers, so they don't say how long the song has been here.
 - If the file cannot be read, the provider's stream plays.
+- While no provider's stream of the song is known, the file plays however long it is.
 - The words in the file are shown as lyrics that were found.
 
 Somebody who examines the traffic with tools can still find signs that a song was already on the server, such as the

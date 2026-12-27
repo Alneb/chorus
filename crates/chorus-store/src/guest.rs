@@ -47,6 +47,25 @@ impl Store {
         .await
     }
 
+    /// The file of another library that plays `track` for somebody who keeps the song while nothing else plays it for them:
+    /// no stream of it is known yet, or none was found [G-041].
+    pub async fn only_others_file(&self, track: Id<Track>) -> Result<Option<PlayableFile>> {
+        if crate::current_library().is_none() {
+            return Ok(None);
+        }
+        crate::own_library::over_all(async {
+            let copy: Option<i64> = sqlx::query_scalar(
+                "SELECT c.id FROM track t JOIN copy c ON c.recording_id = t.recording_id AND c.kind = 'local' AND c.playable = 1
+                 WHERE t.id = ? ORDER BY c.pick_rank DESC, c.id LIMIT 1",
+            )
+            .bind(track.raw())
+            .fetch_optional(self.reader())
+            .await?;
+            self.file_of(copy).await
+        })
+        .await
+    }
+
     /// Whether the asker's library is next to no files, a guest's none at all: theirs is what they stream.
     pub async fn has_few_files(&self) -> Result<bool> {
         let files: i64 = sqlx::query_scalar("SELECT count(*) FROM (SELECT 1 FROM file LIMIT ?)")

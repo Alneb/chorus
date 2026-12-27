@@ -184,7 +184,9 @@ pub async fn plan(
     user: Option<UserId>,
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
-    let source = store.best_source(track, user, wish.network).await?.ok_or(PlaybackError::NotFound)?;
+    let Some(source) = store.best_source(track, user, wish.network).await? else {
+        return only_elsewhere(store, media, track, user, wish).await;
+    };
     if let (PlaySource::Stream(s), Some(user), Some(full)) = (&source, user, media.discover.full_sound())
         && let Some(full) = full.of(Play { user, device: wish.device, track }, &s.stream, wish.at_start).await?
     {
@@ -219,6 +221,25 @@ async fn instead(
     let made = converted(media, &file, profile, wish.offset_secs).await;
     // A disk that is away, a file ffmpeg can't read: the song still streams.
     Ok(made.inspect_err(|e| warn!(error = %e, "a file can't stand in for its stream")).ok())
+}
+
+/// `track` where nothing but another library's file plays it: somebody loves or lists the song, and no stream of it is
+/// known. Its file plays as a stream would, and a file that can't be read is a song nothing plays, which tells nobody of it.
+async fn only_elsewhere(
+    store: &Store,
+    media: Media<'_>,
+    track: Id<Track>,
+    user: Option<UserId>,
+    wish: StreamWish<'_>,
+) -> Result<Planned, PlaybackError> {
+    let file = store.only_others_file(track).await?.ok_or(PlaybackError::NotFound)?;
+    let _coming = media.discover.streams_board().watch(user, track);
+    let delivery = choose(Codec::Opus, None, &wish, preset(store, user, &wish).await?);
+    let profile = if let Delivery::Transcode(p) = delivery { p } else { AS_A_STREAM };
+    converted(media, &file, profile, wish.offset_secs).await.map_err(|e| {
+        warn!(track = track.raw(), error = %e, "the only file of a song, another library's, can't be played");
+        PlaybackError::NotFound
+    })
 }
 
 async fn converted(

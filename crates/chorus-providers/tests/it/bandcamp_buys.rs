@@ -57,8 +57,15 @@ fn bandcamp(s: &Seen) -> Reply {
             &format!(
                 r#"{{"digital_items":[{{"title":"Ødes & Tides","artist":"A Band","downloads":
                     {{"mp3-320":{{"url":"{base}/download/album?enc=mp3"}},"flac":{{"url":"{base}/download/album?enc=flac&id=1"}}}}}},
-                    {{"title":"A shirt","artist":"A Band"}}]}}"#
+                    {{"title":"A shirt","artist":"A Band"}}],
+                    "download_items":[{{"title":"Ødes & Tides","artist":"A Band","downloads":
+                    {{"flac":{{"url":"{base}/download/album?enc=flac&id=1"}}}}}}]}}"#
             ),
+        ),
+        "/download" if s.param("id").as_deref() == Some("old") => page(
+            "pagedata",
+            r#"{"digital_items":null,"download_items":[{"title":"Old","artist":"A Band",
+                "downloads":{"flac":{"url":"https://p4.bcbits.com/download/x"}}}]}"#,
         ),
         "/download" => page("pagedata", r#"{"digital_items":[{"title":"Not out yet","artist":"A Band"}]}"#),
         "/statdownload/album" => ok(&format!(
@@ -98,6 +105,21 @@ async fn what_was_bought_is_listed_and_fetched() {
     let asked: Vec<_> = m.seen().iter().rev().take(2).map(|s| format!("{}?{}", s.path, s.query)).collect();
     assert_eq!(asked, ["/file?made=1", "/statdownload/album?enc=flac&id=1&.vrs=1"]);
     assert!(b.fetch(&session, album, &into).await.is_err(), "nothing is written over");
+}
+
+#[tokio::test]
+async fn files_under_the_other_name_are_offered_too() {
+    let m = Mock::start(bandcamp).await;
+    let b = BandcampBuys::new(&m.base, Duration::ZERO).unwrap();
+    let old = Bought {
+        key: "p9".into(),
+        page: format!("{}/download?id=old", m.base),
+        artist: String::new(),
+        title: String::new(),
+        shown_at: None,
+    };
+    let offers = b.offers(&Session::parse(IDENTITY).unwrap(), &old).await.unwrap();
+    assert_eq!(offers.iter().map(|o| o.title.as_str()).collect::<Vec<_>>(), ["Old"]);
 }
 
 #[tokio::test]
