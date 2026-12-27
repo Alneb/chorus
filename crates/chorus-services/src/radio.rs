@@ -546,8 +546,7 @@ impl Radio<'_> {
         Ok(begun.or(kept.running).filter(|r| r.plays_in(queue)))
     }
 
-    /// The queue and the radio in it as they belong together. A radio that chooses other songs writes both at once: read
-    /// one before that and one after, the songs it took out itself would be ones the user refused.
+    /// The queue and its radio, both from before a change or both after it: else what it took out itself looks refused.
     async fn at_once(&self, user: UserId) -> Result<(Queue, Option<Running>)> {
         loop {
             let queue = self.store.queue(user).await?.queue;
@@ -774,8 +773,7 @@ impl Radio<'_> {
         .await
     }
 
-    /// Start again with everybody, and with what was set by hand. The plays stay in the history, and what was turned
-    /// away stays away.
+    /// Start again with everybody, and with what was set by hand. The plays stay, and so does what was turned away.
     pub async fn forget_all(&self, user: UserId, now: UnixMs) -> Result<()> {
         let all: Vec<_> = leans(self.store, user, now).await?.into_keys().collect();
         write(self.store, async |tx| {
