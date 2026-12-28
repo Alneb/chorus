@@ -194,7 +194,7 @@ pub async fn stream(
     State(state): State<Arc<ApiState>>,
     Path(uid): Path<TrackUid>,
     Query(q): Query<Signed>,
-    mut req: Request,
+    req: Request,
 ) -> Response {
     let SignedFor { user, device, guest } = match check_signed(&state, SignedKind::Stream, uid, &q).await {
         Ok(who) => who,
@@ -208,14 +208,20 @@ pub async fn stream(
     let wish = StreamWish { at_start: playback::http::at_start(&req), ..q.wish(device) };
     let library = state.svc().library();
     let planned = library.plan_stream(state.media(), track, Some(user), wish).await;
-    if !guest {
-        return respond(planned, "track", req).await;
-    }
+    if guest { respond_to_guest(planned, "track", req).await } else { respond(planned, "track", req).await }
+}
+
+/// [`respond`], without what tells of the library.
+async fn respond_to_guest(
+    planned: Result<playback::Planned, PlaybackError>,
+    what: &'static str,
+    mut req: Request,
+) -> Response {
     // When the bytes came here, or that they were here already, is about the library, or somebody else's listening.
     for asks in [header::IF_MODIFIED_SINCE, header::IF_UNMODIFIED_SINCE, header::IF_NONE_MATCH, header::IF_MATCH] {
         req.headers_mut().remove(asks);
     }
-    let mut answer = respond(planned, "track", req).await;
+    let mut answer = respond(planned, what, req).await;
     for tells in [header::LAST_MODIFIED, header::ETAG] {
         answer.headers_mut().remove(tells);
     }
@@ -310,7 +316,7 @@ pub async fn stream_copy(
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    let SignedFor { user, device, .. } = match check_signed(&state, SignedKind::CopyStream, uid, &q).await {
+    let SignedFor { user, device, guest } = match check_signed(&state, SignedKind::CopyStream, uid, &q).await {
         Ok(who) => who,
         Err(e) => return e.into_response(),
     };
@@ -319,7 +325,7 @@ pub async fn stream_copy(
         Err(e) => return e.into_response(),
     };
     let planned = state.svc().library().plan_copy(state.media(), copy, Some(user), q.wish(device)).await;
-    respond(planned, "copy", req).await
+    if guest { respond_to_guest(planned, "copy", req).await } else { respond(planned, "copy", req).await }
 }
 
 impl Signed {

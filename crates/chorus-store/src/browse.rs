@@ -399,8 +399,10 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
+        let kept = self.kept_on_albums(&list).await?;
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
+            let (more, longer) = kept.get(&r.id).copied().unwrap_or_default();
             let row = AlbumRow {
                 id: Id::from_raw(r.id),
                 uid: uid_of("release", r.uid)?,
@@ -409,14 +411,36 @@ impl Store {
                 artist_id: r.artist_id.map(Id::from_raw),
                 artist_uid: r.artist_uid.map(|u| uid_of("artist", u)).transpose()?,
                 year: year_of(r.year),
-                song_count: u32_of(r.songs),
-                duration_ms: u64_of(r.duration),
+                song_count: u32_of(r.songs) + more,
+                duration_ms: u64_of(r.duration) + longer,
                 created_ms: r.created,
                 genres: genres.remove(&r.id).unwrap_or_default(),
             };
             out.push((r.id, row));
         }
         Ok(in_order(ids, out))
+    }
+
+    /// How many songs whoever asks keeps on each of these albums that only another library has, and how long they are.
+    async fn kept_on_albums(&self, albums: &str) -> Result<HashMap<i64, (u32, u64)>> {
+        let mut kept: HashMap<i64, (u32, u64)> = HashMap::new();
+        if crate::current_library().is_none() {
+            return Ok(kept);
+        }
+        let silent: Vec<i64> = sqlx::query_scalar(
+            "SELECT t.id FROM track t JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0
+             WHERE t.release_id IN (SELECT value FROM json_each(?))
+               AND NOT EXISTS (SELECT 1 FROM track_copy p WHERE p.track_id = t.id AND p.playable = 1)",
+        )
+        .bind(albums)
+        .fetch_all(self.reader())
+        .await?;
+        for t in self.kept_elsewhere(&silent).await? {
+            let (songs, long) = kept.entry(t.album_id.raw()).or_default();
+            *songs += 1;
+            *long += t.duration_ms.unwrap_or(0);
+        }
+        Ok(kept)
     }
 
     /// The full rows of these tracks, in the order given (unknown ids are skipped). The one place

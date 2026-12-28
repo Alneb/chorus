@@ -335,6 +335,54 @@ async fn a_loved_song_without_a_stream_is_there_wherever_an_app_asks() {
     assert_eq!(get("/api/library/shuffled").await["tracks"].as_array().unwrap().len(), 2);
 }
 
+/// Who saves an album keeps its songs: those only the owner has are on it, in the lists and play, until it is taken out
+/// again. An address kept from before plays nothing then.
+#[tokio::test]
+async fn a_saved_albums_songs_are_there_until_it_is_taken_out() {
+    let w = World::new().await;
+    let at = w.dir.path().join("lib/Sync/Burial/Untrue");
+    std::fs::create_dir_all(&at).unwrap();
+    std::fs::write(at.join("04.opus"), quiet()).unwrap();
+    let track = w.store.uid_of(w.hidden[0].1).await.unwrap().unwrap().to_string();
+    let page = format!("/api/library/tracks/{track}");
+    let album = w.ok(&w.owner, "GET", &page, None).await["album_id"].as_str().unwrap().to_owned();
+    let (star, all) = (format!("/api/stars/release/{album}"), "/api/library/tracks?all=true");
+    let get = async |uri: &str| w.ok(&w.guest, "GET", uri, None).await;
+    let play = async |url: &str| {
+        w.app.clone().oneshot(Request::builder().uri(url).body(Body::empty()).unwrap()).await.unwrap().status()
+    };
+    let smart = async || {
+        let asker = w.store.asker(w.guest_id).await.unwrap();
+        let songs = w.store.smart_songs(w.guest_id, chorus_store::Asked::default());
+        chorus_store::within(asker, songs).await.unwrap().len()
+    };
+    // What the log says of the album's page since the last look.
+    let told = async |since: &Value| {
+        let page = get(&format!("/api/sync?since={since}")).await;
+        let of = page["changes"].as_array().unwrap().iter().find(|c| c["entity"] == "release" && c["id"] == *album);
+        (of.map(|c| c["away"] == true), page["cursor"].clone())
+    };
+    assert_eq!((get(all).await["items"].clone(), smart().await), (json!([]), 0));
+    let (_, cursor) = told(&json!(0)).await;
+
+    w.ok(&w.guest, "PUT", &star, None).await;
+    let shown = get(&format!("/api/library/albums/{album}")).await;
+    assert_eq!((shown["tracks"].as_array().unwrap().len(), &shown["album"]["track_count"]), (3, &json!(3)), "{shown}");
+    assert_eq!((get(all).await["items"].as_array().unwrap().len(), smart().await), (3, 3));
+    let song = get(&page).await;
+    assert_eq!((&song["streamed"], &song["codec_known"]), (&json!("ytmusic"), &json!(false)), "{song}");
+    let url = song["stream_url"].as_str().unwrap();
+    assert_eq!(play(url).await, StatusCode::OK);
+    let (page_of, cursor) = told(&cursor).await;
+    assert_eq!(page_of, Some(false), "a phone fetches the page anew");
+
+    w.ok(&w.guest, "DELETE", &star, None).await;
+    assert_eq!(w.ask(&w.guest, "GET", &page, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!((get(all).await["items"].clone(), smart().await), (json!([]), 0));
+    assert_eq!(play(url).await, StatusCode::NOT_FOUND, "not theirs any more");
+    assert_eq!(told(&cursor).await.0, Some(true), "and lets go of it");
+}
+
 /// The words in the owner's file are shown to a guest too: whose they are
 /// isn't said, and what a person here wrote is theirs.
 #[tokio::test]

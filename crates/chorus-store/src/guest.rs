@@ -39,6 +39,30 @@ macro_rules! lists {
     };
 }
 
+/// The songs on the albums user `?2` saved.
+macro_rules! saves {
+    () => {
+        "SELECT x.recording_id FROM star s JOIN release r ON r.release_group_id = s.release_group_id JOIN track x ON x.release_id = r.id
+          WHERE s.user_id = ?2 AND r.hidden = 0"
+    };
+}
+
+/// The songs user `?2` keeps.
+macro_rules! keeps {
+    () => {
+        concat!(loves!(), " UNION ALL ", lists!(), " UNION ALL ", saves!())
+    };
+}
+
+/// The songs in the queue of user `?2`, and those their library is getting: they are shown with these, and play.
+macro_rules! waits {
+    () => {
+        "SELECT x.recording_id FROM play_queue q, json_tree(q.body) v JOIN track x ON x.uuid = v.value
+          WHERE q.user_id = ?2 AND v.type = 'text'
+         UNION ALL SELECT d.recording_id FROM download d"
+    };
+}
+
 /// A question that answers with the id of a copy.
 type CopyQuery<'q> = sqlx::query::QueryScalar<'q, sqlx::Sqlite, i64, sqlx::sqlite::SqliteArguments>;
 
@@ -107,7 +131,7 @@ impl Store {
         let Some(user) = crate::own_library::here().and_then(|a| a.user).filter(|_| !silent.is_empty()) else {
             return Ok(tracks);
         };
-        let keeps = concat!("SELECT value FROM json_each(?1) WHERE value IN (", loves!(), " UNION ALL ", lists!(), ")");
+        let keeps = concat!("SELECT value FROM json_each(?1) WHERE value IN (", keeps!(), ")");
         let kept: Vec<i64> = sqlx::query_scalar(keeps)
             .bind(crate::browse::id_list(&silent)?)
             .bind(user.raw())
@@ -125,9 +149,9 @@ impl Store {
         };
         let keeps = concat!(
             "SELECT t.id FROM track t WHERE t.id IN (SELECT value FROM json_each(?1)) AND t.recording_id IN (",
-            loves!(),
+            keeps!(),
             " UNION ALL ",
-            lists!(),
+            waits!(),
             ")"
         );
         let kept: Vec<i64> = sqlx::query_scalar(keeps)
@@ -140,25 +164,45 @@ impl Store {
     }
 
     /// The tracks of the songs `user` keeps that nothing plays for whoever asks: what another library alone has is among
-    /// them. `loved`: only what they love.
-    pub(crate) async fn silent_kept(&self, user: UserId, loved: bool) -> Result<Vec<i64>> {
+    /// them. `library`: only what makes up their library, the songs they love and the albums they saved.
+    pub(crate) async fn silent_kept(&self, user: UserId, library: bool) -> Result<Vec<i64>> {
         if crate::current_library().is_none() {
             return Ok(Vec::new());
         }
         let silent = concat!(
             "SELECT t.id FROM track t WHERE t.recording_id IN (",
             loves!(),
+            " UNION ALL ",
+            saves!(),
             " UNION ALL SELECT * FROM (",
             lists!(),
             ") WHERE NOT ?1)
                AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = t.recording_id AND c.playable = 1)"
         );
-        Ok(sqlx::query_scalar(silent).bind(loved).bind(user.raw()).fetch_all(self.reader()).await?)
+        Ok(sqlx::query_scalar(silent).bind(library).bind(user.raw()).fetch_all(self.reader()).await?)
+    }
+
+    /// The songs of [`Self::silent_kept`] that another library's file plays.
+    pub(crate) async fn kept_songs_elsewhere(&self, user: UserId) -> Result<Vec<i64>> {
+        let silent = self.silent_kept(user, true).await?;
+        if silent.is_empty() {
+            return Ok(silent);
+        }
+        let there = sqlx::query_scalar(
+            "SELECT DISTINCT t.recording_id FROM track t WHERE t.id IN (SELECT value FROM json_each(?))
+               AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = t.recording_id AND c.kind = 'local' AND c.playable = 1)",
+        )
+        .bind(crate::browse::id_list(&silent)?);
+        Ok(crate::own_library::over_all(async { there.fetch_all(self.reader()).await }).await?)
     }
 
     /// The file of another library that plays `track` for somebody who keeps the song while nothing else plays it for them:
     /// no stream of it is known yet, or none was found [G-041].
     pub async fn only_others_file(&self, track: Id<Track>) -> Result<Option<PlayableFile>> {
+        // A song that is nobody's of theirs is nowhere, whichever app asks for it and however it got the address.
+        if self.kept_elsewhere(&[track.raw()]).await?.is_empty() {
+            return Ok(None);
+        }
         self.file_elsewhere(
             sqlx::query_scalar(
                 "SELECT c.id FROM track t JOIN copy c ON c.recording_id = t.recording_id AND c.kind = 'local' AND c.playable = 1

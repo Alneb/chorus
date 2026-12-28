@@ -21,7 +21,9 @@ library holds only what they love, save and list.
   ([DISCOVERY](DISCOVERY.md#playlist-songs-not-in-the-library)), and by the rules of
   [Guests](GUESTS.md#the-librarys-files) from then on. The app never says that somebody has it: until then the song is
   shown as one of YouTube Music (`Store::kept_tracks`), also where an app asks for it by its address, which the
-  phone does before it plays anything (`Store::rows_to_play`), and where a mix, a radio, a search or an album is made of rows. Whoever doesn't keep the song is told there is none.
+  phone does before it plays anything (`Store::rows_to_play`), and where a mix, a radio, a search or an album is made of
+  rows. To save an album is to keep its songs. Whoever doesn't keep the song is told there is none, and it doesn't play
+  for them either, whichever app asks (`Store::only_others_file`).
 - **An administrator sees every folder**, its size and who uses it, and can read the files on the disk.
 - Sharing a playlist shows all its songs to whom it is shared with.
 

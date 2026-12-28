@@ -112,14 +112,6 @@
   ],
   "query": "SELECT p.id AS \"id!: i64\", p.owner_id AS \"owner!: i64\", p.rules AS \"rules!: String\" FROM playlist p JOIN user u ON u.id = p.owner_id AND u.disabled_at IS NULL WHERE p.kind = 'smart' AND p.retired = 0 ORDER BY p.owner_id, p.id"
  },
- "1f78635d7bcd": {
-  "plan": [
-   "scan recording",
-   "scan track by an index",
-   "sort"
-  ],
-  "query": "WITH mine AS MATERIALIZED ( SELECT id FROM recording WHERE owned = 1 UNION SELECT recording_id FROM liked WHERE user_id = ?1 AND recording_id IS NOT NULL AND feeling = 'love' UNION SELECT recording_id FROM listen_link WHERE user_id = ?1) SELECT rec.id AS \"id!: i64\", t.title AS \"title!: String\", t.credit_id AS \"credit!: i64\", r.credit_id AS \"album_credit!: i64\", ra.text AS \"album!: String\", (SELECT y.year FROM release_year y WHERE y.release_id = r.id) AS \"year?: i64\", m.position AS \"disc!: i64\", t.position AS number, rec.duration_ms, rec.owned AS \"owned!: bool\", rec.created_at AS \"added!: i64\", EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = rec.id AND c.playable = 1 AND c.lossless = 1) AS \"lossless!: bool\" FROM mine JOIN recording rec ON rec.id = mine.id AND rec.hidden = 0 JOIN track t ON t.recording_id = rec.id JOIN release r ON r.id = t.release_id AND r.hidden = 0 JOIN release_group g ON g.id = r.release_group_id JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 JOIN medium m ON m.id = t.medium_id WHERE EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = rec.id AND c.playable = 1) AND NOT EXISTS (SELECT 1 FROM liked l WHERE l.user_id = ?1 AND l.recording_id = rec.id AND l.feeling = 'hate') ORDER BY rec.id, r.owned DESC, g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id"
- },
  "2170da6623de": {
   "plan": [
    "scan copy"
@@ -805,12 +797,6 @@
   ],
   "query": "SELECT r.id AS \"id!: i64\" FROM recording r WHERE r.hidden = 0 AND r.duration_ms > 0 AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = r.id AND c.playable = 1) AND NOT EXISTS (SELECT 1 FROM lyrics l WHERE l.recording_id = r.id AND (l.sync <> 'none' OR (length(l.body) < 64 AND lower(l.body) LIKE '%instrumental%'))) AND NOT EXISTS (SELECT 1 FROM lyrics_lookup k WHERE k.recording_id = r.id AND k.source = ?1 AND k.looked_up_at >= ?2) ORDER BY r.owned DESC, EXISTS (SELECT 1 FROM lyrics l WHERE l.recording_id = r.id), r.id LIMIT ?3"
  },
- "c8558c03c75d": {
-  "plan": [
-   "scan release"
-  ],
-  "query": "DELETE FROM release WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.release_id = release.id) AND NOT EXISTS (SELECT 1 FROM event e WHERE e.kind = 'set_override' AND e.undone_by IS NULL AND json_extract(e.payload, '$.releases[0]') = release.id) RETURNING id AS \"id!: i64\""
- },
  "cb25f832f9d8": {
   "plan": [
    "sort"
@@ -844,12 +830,6 @@
    "scan release_group"
   ],
   "query": "DELETE FROM release_group WHERE NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = release_group.id)"
- },
- "d1ba860f1a5b": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT user_id AS \"user!: i64\", at AS \"at!: String\", attempts AS \"attempts!: i64\" FROM album_save WHERE next_at <= ? ORDER BY next_at LIMIT 1"
  },
  "d21f1bb1f153": {
   "plan": [
@@ -1045,6 +1025,14 @@
    "sort"
   ],
   "query": "SELECT u.name AS user_name, a.id AS \"id!: i64\", a.uuid, a.user_id, a.protocol, a.base_url, a.enabled, a.account_name, a.state, a.last_error, a.last_error_text, a.last_error_at, a.last_ok_at, a.loves_refused_at FROM scrobble_account a JOIN user u ON u.id = a.user_id WHERE ?1 IS NULL OR a.user_id = ?1 ORDER BY u.name, a.protocol, a.base_url"
+ },
+ "f19b90478b8f": {
+  "plan": [
+   "scan recording",
+   "scan track by an index",
+   "sort"
+  ],
+  "query": "WITH mine AS MATERIALIZED ( SELECT id FROM recording WHERE owned = 1 UNION SELECT recording_id FROM liked WHERE user_id = ?1 AND recording_id IS NOT NULL AND feeling = 'love' UNION SELECT recording_id FROM listen_link WHERE user_id = ?1) SELECT rec.id AS \"id!: i64\", t.title AS \"title!: String\", t.credit_id AS \"credit!: i64\", r.credit_id AS \"album_credit!: i64\", ra.text AS \"album!: String\", (SELECT y.year FROM release_year y WHERE y.release_id = r.id) AS \"year?: i64\", m.position AS \"disc!: i64\", t.position AS number, rec.duration_ms, rec.owned AS \"owned!: bool\", rec.created_at AS \"added!: i64\", EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = rec.id AND c.playable = 1 AND c.lossless = 1) AS \"lossless!: bool\" FROM mine JOIN recording rec ON rec.id = mine.id AND rec.hidden = 0 JOIN track t ON t.recording_id = rec.id JOIN release r ON r.id = t.release_id AND r.hidden = 0 JOIN release_group g ON g.id = r.release_group_id JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 JOIN medium m ON m.id = t.medium_id WHERE (EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = rec.id AND c.playable = 1) OR rec.id IN (SELECT value FROM json_each(?2))) AND NOT EXISTS (SELECT 1 FROM liked l WHERE l.user_id = ?1 AND l.recording_id = rec.id AND l.feeling = 'hate') ORDER BY rec.id, r.owned DESC, g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id"
  },
  "f2e1593f5b23": {
   "plan": [

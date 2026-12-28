@@ -42,8 +42,9 @@ impl Store {
         }))
     }
 
-    /// At most `limit` songs that somebody loves, or has in a playlist of theirs or one shared with them, and that no
-    /// stream plays while their library has no file; those of `tried` left out, what was kept last first.
+    /// At most `limit` songs that somebody loves, has on a saved album or in a playlist of theirs or one shared with
+    /// them, and that no stream plays while their library has no file; those of `tried` left out, what was kept last
+    /// first.
     pub async fn silent_songs(&self, tried: &[RecordingId], limit: u32) -> Result<Vec<RecordingId>> {
         let tried: Vec<i64> = tried.iter().map(|r| r.raw()).collect();
         let rows: Vec<i64> = sqlx::query_scalar(
@@ -55,6 +56,9 @@ impl Store {
                  SELECT m.user_id, e.recording_id, e.added_at FROM playlist_entry e JOIN playlist_member m ON m.playlist_id = e.playlist_id
                  UNION ALL
                  SELECT l.user_id, l.recording_id, 0 FROM liked l WHERE l.feeling = 'love'
+                 UNION ALL
+                 SELECT s.user_id, t.recording_id, 0 FROM star s JOIN album_front f ON f.release_group_id = s.release_group_id
+                                                     JOIN track t ON t.release_id = f.release_id
              )
              SELECT k.recording FROM kept k JOIN person w ON w.id = k.person JOIN recording rec ON rec.id = k.recording
              WHERE rec.owned = 1 AND rec.id NOT IN (SELECT value FROM json_each(?1))

@@ -208,6 +208,21 @@ async fn visible(
     }
     let mut out = Vec::with_capacity(entries.len());
     for e in entries {
+        // So are the songs of an album saved or no longer saved: its pages say otherwise now whether they play.
+        if state.svc().keeps_apart()
+            && let Change::AlbumStar { group, .. } = e.change
+        {
+            let catalog = state.svc().catalog();
+            let editions = catalog.groups_editions(&[group]).await?.remove(&group).unwrap_or_default();
+            // Of one no longer saved they may have no reason left to be told.
+            let told = catalog.told_of(Reached::Release, editions.iter().map(|r| r.id.raw()).collect()).await?;
+            out.extend(editions.into_iter().map(|r| ChangeDto {
+                seq: e.seq,
+                at: e.at.0,
+                change: SyncChange::Release { id: r.uid, op: Op::Upsert },
+                away: !told.contains(&r.id.raw()),
+            }));
+        }
         let Some(change) = sync_change(e.change, e.uid) else { continue };
         let away = about(&e.change).is_some_and(|a| away.contains(&a));
         // A song loved or rated is one they are told of from then on, and nothing else says so.
