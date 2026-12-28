@@ -649,7 +649,9 @@ pub async fn search(
         tracks.retain(|t| here.contains(&t.id.raw()));
         lyrics.retain(|h| here.contains(&h.track.id.raw()));
         let limit = limit as usize;
-        (artists.truncate(limit), albums.truncate(limit), tracks.truncate(limit));
+        artists.truncate(limit);
+        albums.truncate(limit);
+        tracks.truncate(limit);
     }
     lyrics.retain(|hit| tracks.iter().all(|t| t.recording != hit.track.recording));
     let guessed = !(artists.is_empty() && albums.is_empty() && tracks.is_empty()) && s.guesses(&q.q).await;
