@@ -24322,6 +24322,8 @@ export interface operations {
                 q: string;
                 /** @description Per kind; default 20, capped at 200. */
                 limit?: number;
+                /** @description Only what is in the caller's library. */
+                mine?: boolean;
             };
             header?: never;
             path?: never;

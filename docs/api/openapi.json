@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-or-later",
       "identifier": "AGPL-3.0-or-later"
     },
-    "version": "1.0.7"
+    "version": "1.0.8"
   },
   "paths": {
     "/api/admin/background": {
@@ -18292,6 +18292,15 @@
               "type": "integer",
               "format": "int32",
               "minimum": 0
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "description": "Only what is in the caller's library.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],

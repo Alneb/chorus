@@ -6,7 +6,8 @@
 //! [`Mode::Auto`] asks the server (bounded by [`SERVER_WAIT`]) and falls back to the mirror when
 //! it can't answer; a client that already knows it is offline passes [`Mode::Offline`] and
 //! skips the wait. Hits are grouped artists, albums, songs (tuna's order), each group in the
-//! server's order; ids the mirror doesn't hold yet are dropped (nothing to show them with).
+//! server's order; ids the mirror doesn't hold are no hits. [`Answer::whole`] has them too, for a client that shows what
+//! isn't in the library: the server finds the songs of everybody on it.
 
 use std::time::Duration;
 
@@ -40,6 +41,8 @@ pub enum Source {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     pub hits: Vec<Hit>,
+    /// All the server found, best first, in the library or not; `None` when the mirror answered.
+    pub whole: Option<SearchResult>,
     /// Songs with the words in their lyrics, each with the line meant. Only the server knows them.
     pub sung: Vec<(TrackUid, String)>,
     /// Nothing is written as the words were typed: these come close.
@@ -53,14 +56,15 @@ pub async fn search(client: &Client, library: &Library, query: &str, mode: Mode)
         match tokio::time::timeout(SERVER_WAIT, client.api().search(query, Some(SERVER_LIMIT))).await {
             Ok(Ok(found)) => {
                 let hits = with_playlists(library, query, server_hits(library, &found));
-                return Ok(Answer { hits, sung: sung(library, &found), close: found.guessed, source: Source::Server });
+                let (sung, close) = (sung(library, &found), found.guessed);
+                return Ok(Answer { hits, whole: Some(found), sung, close, source: Source::Server });
             }
             Ok(Err(e)) => tracing::debug!(error = %e, "server search failed; searching the mirror"),
             Err(_) => tracing::debug!("server search too slow; searching the mirror"),
         }
     }
     let hits = with_playlists(library, query, library.search(client.reads(), query).await?);
-    Ok(Answer { hits, sung: Vec::new(), close: false, source: Source::Mirror })
+    Ok(Answer { hits, whole: None, sung: Vec::new(), close: false, source: Source::Mirror })
 }
 
 /// The playlists the query names, between the albums and the songs. Both answers get them here:

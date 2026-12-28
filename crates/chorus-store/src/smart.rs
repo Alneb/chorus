@@ -85,7 +85,6 @@ impl Store {
     /// streamed ones they played, love or saved the album of. Not the hidden ones, those they hate, or what can't play.
     pub async fn smart_songs(&self, user: UserId, asked: Asked) -> Result<Vec<SongFacts>> {
         let u = user.raw();
-        let elsewhere = crate::browse::id_list(&self.kept_songs_elsewhere(user).await?)?;
         let rows = sqlx::query!(
             r#"WITH mine AS MATERIALIZED (
                    SELECT id FROM recording WHERE owned = 1
@@ -106,12 +105,10 @@ impl Store {
                JOIN release_group g ON g.id = r.release_group_id
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                JOIN medium m ON m.id = t.medium_id
-               WHERE (EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = rec.id AND c.playable = 1)
-                      OR rec.id IN (SELECT value FROM json_each(?2)))
+               WHERE EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = rec.id AND c.playable = 1)
                  AND NOT EXISTS (SELECT 1 FROM liked l WHERE l.user_id = ?1 AND l.recording_id = rec.id AND l.feeling = 'hate')
                ORDER BY rec.id, r.owned DESC, g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id"#,
-            u,
-            elsewhere
+            u
         )
         .fetch_all(self.reader())
         .await?;

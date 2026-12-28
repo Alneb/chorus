@@ -1,5 +1,6 @@
 //! Libraries of one's own [G-041]. One database holds everybody's songs, albums and artists; a file belongs to
-//! the library its folder is in, and a person is only ever told of their own library's files.
+//! the library its folder is in, and a person's library lists their own files alone. The songs of the others aren't
+//! hidden: they are found and play like any song that streams, and nothing says that somebody has a file.
 //!
 //! That isn't left to each query: inside [`within`] a read goes over a connection of that library (`narrowed.rs`).
 //!

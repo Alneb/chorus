@@ -1,4 +1,4 @@
-//! Two people with a library each on one server [G-041]: a Subsonic app shows its person's and no other.
+//! Two people with a library each on one server [G-041]: a Subsonic app shows its person's library and no other.
 
 use std::sync::Arc;
 
@@ -83,8 +83,6 @@ async fn an_app_shows_ones_own_library_alone() {
         ("getGenres".to_owned(), "Folk"),
         ("getSongsByGenre?genre=Folk".to_owned(), "Marrow"),
         ("getSongsByGenre?genre=House".to_owned(), ""),
-        ("search3?query=zephyrine".to_owned(), ""),
-        ("search2?query=wexcombe".to_owned(), ""),
         ("getStarred2".to_owned(), ""),
         (format!("getSimilarSongs2?id={by}"), ""),
     ] {
@@ -94,4 +92,6 @@ async fn an_app_shows_ones_own_library_alone() {
             assert!(!text.contains(others), "{call} names {others} of another library: {text}");
         }
     }
+    let found = ask("search3?query=zephyrine").await;
+    assert_eq!(found["searchResult3"]["song"][0]["title"], "Zephyrine", "a search finds what plays: {found}");
 }

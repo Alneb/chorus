@@ -19,7 +19,7 @@ use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid, UserId};
 use chorus_domain::scope::{LibraryScope, StreamScope};
 use chorus_services::listing::{ListKind, ListSort, ListWish};
 use chorus_services::model::{
-    AlbumOrder, AlbumRow, ArtistRow, Editions, Hole, HoledAlbum, ListScope, LossyAlbum, PlaySource, RowSource,
+    AlbumOrder, AlbumRow, ArtistRow, Editions, Hole, HoledAlbum, ListScope, LossyAlbum, PlaySource, Reached, RowSource,
     SpareFile, SpareFolder, TrackOrder, TrackRow,
 };
 use chorus_services::playback::LookUp;
@@ -604,6 +604,9 @@ pub async fn track_look_up(
     Ok(Json(LookUpDto { video, clients, sound }))
 }
 
+/// Rows of each kind a search gives at most.
+const MOST_FOUND: u32 = 200;
+
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct SearchQuery {
@@ -611,6 +614,8 @@ pub struct SearchQuery {
     pub q: String,
     /// Per kind; default 20, capped at 200.
     pub limit: Option<u32>,
+    /// Only what is in the caller's library.
+    pub mine: Option<bool>,
 }
 
 /// Search artists, albums, tracks and the lyrics of the library at once.
@@ -622,16 +627,32 @@ pub async fn search(
     State(state): State<Arc<ApiState>>,
     Query(q): Query<SearchQuery>,
 ) -> Result<Json<SearchResult>, ApiError> {
-    let limit = q.limit.unwrap_or(20).clamp(1, 200);
+    let limit = q.limit.unwrap_or(20).clamp(1, MOST_FOUND);
     let s = &state.search;
     let urls = Urls::for_principal(&auth.principal);
-    let artists = s.artists(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
-    let albums = s.albums_once(&q.q, limit).await.map_err(|e| store_err(&e))?;
-    let tracks = s.tracks_once(&q.q, limit).await.map_err(|e| store_err(&e))?;
+    let mine = q.mine == Some(true);
+    // Others' are taken out of the most there may be.
+    let most = if mine { MOST_FOUND } else { limit };
+    let mut artists = s.artists(&q.q, most, 0).await.map_err(|e| store_err(&e))?;
+    let mut albums = s.albums_once(&q.q, most).await.map_err(|e| store_err(&e))?;
+    let mut tracks = s.tracks_once(&q.q, most).await.map_err(|e| store_err(&e))?;
     let mut lyrics = s.lyrics(&q.q).await.map_err(|e| store_err(&e))?;
+    if mine {
+        let catalog = state.svc().catalog();
+        let told = async |kind: Reached, ids: Vec<i64>| catalog.told_of(kind, ids).await.map_err(service_err);
+        let here = told(Reached::Artist, artists.iter().map(|a| a.id.raw()).collect()).await?;
+        artists.retain(|a| here.contains(&a.id.raw()));
+        let here = told(Reached::Release, albums.iter().map(|a| a.id.raw()).collect()).await?;
+        albums.retain(|a| here.contains(&a.id.raw()));
+        let songs = tracks.iter().chain(lyrics.iter().map(|h| &h.track)).map(|t| t.id.raw()).collect();
+        let here = told(Reached::Track, songs).await?;
+        tracks.retain(|t| here.contains(&t.id.raw()));
+        lyrics.retain(|h| here.contains(&h.track.id.raw()));
+        let limit = limit as usize;
+        (artists.truncate(limit), albums.truncate(limit), tracks.truncate(limit));
+    }
     lyrics.retain(|hit| tracks.iter().all(|t| t.recording != hit.track.recording));
-    let guessed = !(artists.is_empty() && albums.is_empty() && tracks.is_empty())
-        && s.guesses(&q.q).await.map_err(|e| store_err(&e))?;
+    let guessed = !(artists.is_empty() && albums.is_empty() && tracks.is_empty()) && s.guesses(&q.q).await;
     Ok(Json(SearchResult {
         artists: artists.iter().map(|a| artist_dto(&state, &urls, a)).collect(),
         albums: albums.iter().map(|a| album_dto(&state, &urls, a)).collect(),

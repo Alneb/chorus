@@ -131,7 +131,7 @@ async fn a_guest_has_a_day_like_anybody() {
 }
 
 /// Their history is theirs to correct: a listen is said to be a song they found, or none, and it can be taken back, also
-/// where chorus had taken it for a song that is only in the owner's library.
+/// where chorus had taken it for a song that only the owner has a file of.
 #[tokio::test]
 async fn a_guest_says_which_song_a_listen_was() {
     let w = world().await;
@@ -161,7 +161,7 @@ async fn a_guest_says_which_song_a_listen_was() {
     w.ok(&w.guest, "PUT", &link, Some(json!({"recording": said["before"]}))).await;
     let back = listen().await;
     assert!(!back.to_string().contains("Karma Police"), "{back}");
-    assert!(!back.to_string().contains("Untrue"), "nor does it tell of the owner's album: {back}");
+    assert_eq!(back["song"]["track"]["title"], "Ghost Hardware", "it plays, though only the owner has it: {back}");
     w.ok(&w.guest, "DELETE", &link, None).await;
     assert_eq!(listen().await["song"]["kind"], "unknown");
 }
@@ -241,14 +241,13 @@ async fn a_guest_is_told_why_nothing_is_saved_on_the_server() {
     }
 }
 
-/// What is asked for by its name, not by an id, is answered as for a song that is nowhere.
+/// What is made of one's own library, and what a service is asked for by a name, holds nothing of another library.
 #[tokio::test]
-async fn a_name_leads_to_nothing_of_another_library() {
+async fn a_name_brings_nothing_of_another_library_into_ones_own() {
     let t = Two::new().await;
     let named = |who: &str| json!({"rules": [{"about": "artist", "how": "contains", "text": who}], "order": "title"});
     let (at, title) = (format!("name:{BY}"), format!("{HERS} LP"));
     let asks = [
-        ("GET", format!("/api/search?q={BY}"), None),
         ("GET", "/api/library/shuffled".to_owned(), None),
         ("GET", "/api/library/random-tracks".to_owned(), None),
         ("GET", format!("/api/discover/artist?at={at}"), None),

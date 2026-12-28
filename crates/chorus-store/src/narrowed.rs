@@ -1,9 +1,9 @@
 //! Read connections that see one library of a server [G-041].
 //!
 //! On such a connection `file`, `copy`, `library_dir` and the three `owned` marks are temporary views of the same names
-//! that hold what the library has: `SQLite` looks a name up among a connection's temporary things first. So a query says
-//! `owned = 1` and gets the reader's own answer, one written tomorrow too, and a song only another library has is one
-//! without a file.
+//! that hold what the library has, and `copy` the songs of others too, as streams ([`copies`]): `SQLite` looks a name up
+//! among a connection's temporary things first. So a query says `owned = 1` and gets the reader's own answer, one written
+//! tomorrow too, and a song only another library has is one that streams.
 
 use std::sync::OnceLock;
 
@@ -80,6 +80,7 @@ async fn narrow(conn: &mut SqliteConnection, library: LibraryId) -> Result<(), s
     let views: Vec<String> =
         sqlx::query_scalar("SELECT sql FROM main.sqlite_schema WHERE type = 'view'").fetch_all(&mut *conn).await?;
 
+    let copies = copies(conn, &dirs).await?;
     let mut tx = conn.begin().await?;
     let narrowed = [
         format!("CREATE TEMP VIEW library_dir AS SELECT * FROM main.library_dir WHERE id IN ({dirs})"),
@@ -92,10 +93,7 @@ async fn narrow(conn: &mut SqliteConnection, library: LibraryId) -> Result<(), s
              WHERE NOT EXISTS (SELECT 1 FROM main.library_op_item i WHERE i.op_id = o.id
                                  AND (i.dir_id NOT IN ({dirs}) OR json_extract(i.change, '$.into') IS NOT NULL))"
         ),
-        format!(
-            "CREATE TEMP VIEW copy AS SELECT * FROM main.copy c
-             WHERE c.file_id IS NULL OR EXISTS (SELECT 1 FROM main.file f WHERE f.id = c.file_id AND f.dir_id IN ({dirs}))"
-        ),
+        copies,
     ];
     // The database's own views read its own tables whoever asks: they are made again over these.
     let again = views.iter().map(|v| v.replacen("CREATE VIEW", "CREATE TEMP VIEW", 1));
@@ -105,15 +103,66 @@ async fn narrow(conn: &mut SqliteConnection, library: LibraryId) -> Result<(), s
     tx.commit().await
 }
 
+/// The copies: the library's own and every stream as they are, and one file of another library of each song that has
+/// neither. Such a song isn't the reader's, so no list of their library names it, but it is there and plays: its copy is
+/// one of a stream, with nothing that tells of a file. Without a provider: nothing asks a service for it, and
+/// [`Store::only_others_file`](crate::Store::only_others_file) plays it.
+///
+/// One `SELECT` over the table, with the columns that have an index as they are: over a `UNION ALL` `SQLite` reads every
+/// copy for each song.
+async fn copies(conn: &mut SqliteConnection, dirs: &str) -> Result<String, sqlx::Error> {
+    let own = |c: &str| {
+        format!(
+            "({c}.file_id IS NULL OR EXISTS (SELECT 1 FROM main.file f WHERE f.id = {c}.file_id AND f.dir_id IN ({dirs})))"
+        )
+    };
+    let mine = own("c");
+    let columns: Vec<String> = columns_of(conn, "copy")
+        .await?
+        .iter()
+        .map(|name| match shown_of_anothers(name) {
+            None => format!("c.\"{name}\" AS \"{name}\""),
+            Some(shown) => format!("CASE WHEN {mine} THEN c.\"{name}\" ELSE {shown} END AS \"{name}\""),
+        })
+        .collect();
+    Ok(format!(
+        "CREATE TEMP VIEW copy AS SELECT {} FROM main.copy c
+         WHERE {mine} OR (c.kind = 'local' AND c.playable = 1
+           AND NOT EXISTS (SELECT 1 FROM main.copy o WHERE o.recording_id = c.recording_id AND o.playable = 1
+                             AND (o.id < c.id OR {})))",
+        columns.join(", "),
+        own("o")
+    ))
+}
+
+/// What a column of `copy` holds where the file is another library's; `None`: what it holds, which tells nothing. A new
+/// column is empty there until it is named here.
+fn shown_of_anothers(column: &str) -> Option<&'static str> {
+    Some(match column {
+        // The last three have an index. A reader's `file` doesn't have the file, and a file has no provider.
+        "id" | "uuid" | "recording_id" | "track_id" | "media" | "explicit" | "playable" | "status" | "file_id"
+        | "provider" | "provider_ref" => return None,
+        "kind" => "'remote'",
+        "provenance" => "'stream'",
+        "codec" => "'opus'",
+        "origin_by" => "'scan'",
+        "codec_known" | "lossless" | "has_lrc" | "added_at" | "pick_rank" => "0",
+        _ => "NULL",
+    })
+}
+
+async fn columns_of(conn: &mut SqliteConnection, table: &str) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT name FROM pragma_table_xinfo(?, 'main') WHERE hidden <> 1 ORDER BY cid")
+        .bind(table)
+        .fetch_all(conn)
+        .await
+}
+
 /// `table` with its `owned` mark true only where `here` is, too.
 async fn marked(conn: &mut SqliteConnection, table: &str, here: &str) -> Result<String, sqlx::Error> {
     let columns: Vec<String> =
-        sqlx::query_scalar("SELECT name FROM pragma_table_xinfo(?, 'main') WHERE hidden <> 1 ORDER BY cid")
-            .bind(table)
-            .fetch_all(conn)
-            .await?;
-    let columns: Vec<String> =
-        columns
+        columns_of(conn, table)
+            .await?
             .iter()
             .map(|c| {
                 if c == "owned" {

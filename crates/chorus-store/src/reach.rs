@@ -1,6 +1,7 @@
 //! What somebody may be told of, where a server has several libraries [G-041]: what their own library has, and what
 //! they reached themselves: loved, rated, saved, listed, heard. A row only somebody else has a file of, or found among
-//! the streams, is none of theirs, and so appears in no search, feed or copy of the library made for them.
+//! the streams, is none of theirs, and so appears in no feed or copy of the library made for them. A search finds it all
+//! the same, and it plays.
 //!
 //! Asked about rows somebody already holds the ids of, a page at a time. Outside [`within`](crate::within) all is known.
 

@@ -26,7 +26,7 @@
 
   /** A search is worth showing without the playlists too. */
   const found = async (q: string) => {
-    const [mine, lists] = await Promise.all([search(q), playlists().catch(() => undefined)]);
+    const [mine, lists] = await Promise.all([search(q, owned(q)), playlists().catch(() => undefined)]);
     return { ...mine, playlists: lists?.playlists ?? [] };
   };
   let elsewhere: { q: string; found: Shared } | undefined = $state.raw();
@@ -45,9 +45,9 @@
 {#if words.settled === "" && !offline.away}
   <Suggestions />
 {:else if words.settled === ""}
-  <p class="none">Type to search your library.</p>
+  <p class="none">Type to search.</p>
 {:else}
-  {#key words.settled}
+  {#key `${owned(words.settled)} ${words.settled}`}
     {@const q = words.settled}
     <div {@attach searched.from(q)}>
     <Load load={() => found(q)}>
@@ -56,7 +56,7 @@
         {@const lists = namedLists(q, r.playlists)}
         {@const tracks = sorts.arrange("search", here.tracks, songKeys)}
         {@const play = (list: typeof tracks, i: number): void => { playLoose(list.map((t) => t.id), i, { kind: "search", query: q }); }}
-        {#if r.guessed === true}<p class="close">Nothing in your library is written “{q}”. This comes close.</p>{/if}
+        {#if r.guessed === true}<p class="close">Nothing here is written “{q}”. This comes close.</p>{/if}
         {#if here.top !== undefined}
           <div class="first" class:alone={here.tracks.length === 0}>
             <section><h2>Top result</h2><TopResult top={here.top} /></section>

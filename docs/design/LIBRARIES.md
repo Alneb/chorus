@@ -16,14 +16,22 @@ library holds only what they love, save and list.
 | Where downloads and uploads go, and how they are named | Corrections of names, which hold for everybody |
 | Tidy up, tags, moving files | The stream providers and their cache |
 
-- A member sees the files of their library, and the songs they love, save, queue or put into playlists.
-- A song that only another library has plays for them as a stream: the file, converted, until a stream of a service is found
-  ([DISCOVERY](DISCOVERY.md#playlist-songs-not-in-the-library)), and by the rules of
-  [Guests](GUESTS.md#the-librarys-files) from then on. The app never says that somebody has it: until then the song is
-  shown as one of YouTube Music (`Store::kept_tracks`), also where an app asks for it by its address, which the
-  phone does before it plays anything (`Store::rows_to_play`), and where a mix, a radio, a search or an album is made of
-  rows. To save an album is to keep its songs. Whoever doesn't keep the song is told there is none, and it doesn't play
-  for them either, whichever app asks (`Store::only_others_file`).
+- **A person's library holds what is theirs:** its files, the songs they love and the albums they save. A song that is only
+  in a playlist or in the queue is in that alone.
+- **A shuffle or a mix of the library** draws from exactly that: files, loved songs and saved albums, whether they stream
+  or not. It never draws from another library.
+- **A search** ranks the songs of all libraries alike: the best match comes first, whoever has the file.
+  `mine=true` asks for one's own library only ("Only yours" on the web). A phone shows what its copy of the library lacks
+  too, and finds only that copy while it is offline.
+- **A radio** draws from every song that plays by the artists around its start. It doesn't look at whose they are.
+- **Songs of another library aren't hidden.** They are in none of a person's own lists, since they aren't theirs. A search
+  finds them, their album has them, a radio plays them, and an app that asks for one by its address gets it, as with
+  any song that streams.
+- **The app never says that somebody has a file.** Such a song plays as a stream: the file, converted, until a stream of a
+  service is found ([DISCOVERY](DISCOVERY.md#playlist-songs-not-in-the-library)), and by the rules of
+  [Guests](GUESTS.md#the-librarys-files) from then on. Until then it is shown as one of YouTube Music.
+- No query has a rule for this. A reader's connection has a view of `copy` that shows one file of another library, of a
+  song with nothing else to play, as a stream without a provider (`narrowed.rs`). `owned` stays false, so lists leave it out.
 - **An administrator sees every folder**, its size and who uses it, and can read the files on the disk.
 - Sharing a playlist shows all its songs to whom it is shared with.
 

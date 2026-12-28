@@ -70,7 +70,7 @@ impl Recommend<'_> {
         let first = middle.song.into_iter();
         let picked = self.picked(user, &middle, size.saturating_sub(first.len()), seed).await?;
         let ids: Vec<i64> = first.chain(picked).take(size).collect();
-        Ok(MixAround { seed, tracks: self.store.rows_to_play(&ids).await? })
+        Ok(MixAround { seed, tracks: self.store.track_rows(&ids).await? })
     }
 
     async fn picked(&self, user: UserId, middle: &Middle, size: usize, seed: Seed) -> Result<Vec<i64>> {
@@ -112,7 +112,7 @@ impl Recommend<'_> {
         let (song, artist, names) = match item {
             Named::Genre(g) => return Ok(Middle { genre: Some(g), ..Middle::default() }),
             Named::Playlist(_) => return Ok(Middle::default()),
-            Named::Track(t) => match self.store.track_to_play(t).await? {
+            Named::Track(t) => match self.store.track(t).await? {
                 Some(row) => (Some(t.raw()), row.artist_id, row.genres),
                 None => return Ok(Middle::default()),
             },
@@ -152,7 +152,7 @@ impl Recommend<'_> {
         let mut of: Vec<(i64, u32)> = theirs.iter().filter_map(|c| Some((c.track, plays.get(&c.track)?.0))).collect();
         of.sort_by_key(|(id, n)| (std::cmp::Reverse(*n), *id));
         of.truncate(most);
-        let mut top = self.store.rows_to_play(&of.iter().map(|(id, _)| *id).collect::<Vec<_>>()).await?;
+        let mut top = self.store.track_rows(&of.iter().map(|(id, _)| *id).collect::<Vec<_>>()).await?;
         if top.len() == most {
             return Ok(top);
         }
@@ -162,7 +162,7 @@ impl Recommend<'_> {
         }
         let called = |t: &TrackRow| Song::called(&t.title, &t.artist);
         let mut there: HashSet<u64> = top.iter().map(called).collect();
-        let rows = self.store.rows_to_play(&one_each(theirs).iter().map(|c| c.track).collect::<Vec<_>>()).await?;
+        let rows = self.store.track_rows(&one_each(theirs).iter().map(|c| c.track).collect::<Vec<_>>()).await?;
         let mut rows: HashMap<u64, TrackRow> = rows.into_iter().map(|t| (called(&t), t)).collect();
         let known = titles.iter().map(|title| Song::called(title, "")).filter(|name| there.insert(*name));
         top.extend(known.filter_map(|name| rows.remove(&name)).take(most - of.len()));

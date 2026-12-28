@@ -62,7 +62,7 @@ pub async fn list(
     let recordings: Vec<_> = rows.iter().filter_map(|l| l.recording).collect();
     let uids = uid_map(&state, &recordings).await?;
     let wanted = if q.brief { &[][..] } else { &recordings[..] };
-    let songs = Songs::of_kept(&state, &Urls::for_principal(&auth.principal), wanted, []).await?;
+    let songs = Songs::of(&state, &Urls::for_principal(&auth.principal), wanted.iter().copied()).await?;
     Ok(Json(
         rows.into_iter()
             .map(|l| LikeDto {

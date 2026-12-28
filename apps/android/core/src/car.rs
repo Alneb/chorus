@@ -11,7 +11,7 @@ use crate::browse::Sorting;
 use crate::live::Live;
 use crate::shelf::Shelf;
 use crate::steer::{self, Ask};
-use crate::views::{Album, At, Found, Part, Place, Song, Trouble, Where};
+use crate::views::{Album, At, Found, FoundAlbum, FoundArtist, Part, Place, Song, Trouble, Where};
 
 /// The first page's key; its rows are the tabs, of which a car shows four.
 const TOP: &str = "top";
@@ -105,6 +105,12 @@ async fn named(live: &Live, words: &str, away: bool) -> Result<Option<(Place, Op
         if let Some(best) = answer.hits.into_iter().find_map(|hit| best(&shelf, hit, away)) {
             return Ok(Some(best));
         }
+        // Not of the library, but the server plays it.
+        if let Some(song) = answer.whole.and_then(|w| w.tracks.into_iter().next()) {
+            let id = song.id.to_string();
+            live.know([song]);
+            return Ok(Some((Place::Song { id }, None)));
+        }
     }
     Ok(None)
 }
@@ -120,10 +126,14 @@ fn unjoined(words: &str) -> Option<String> {
 fn best(shelf: &Shelf, hit: Hit, away: bool) -> Option<(Place, Option<At>)> {
     let Found { artists, albums, playlists, songs, .. } = shelf.found(vec![hit], false);
     let there = |here: u32| !away || here > 0;
-    if let Some(a) = artists.into_iter().find(|a| there(a.here)) {
+    if let Some(FoundArtist::Here { artist: a }) = artists.into_iter().next()
+        && there(a.here)
+    {
         return Some((Place::Artist { id: a.id }, None));
     }
-    if let Some(a) = albums.into_iter().find(|a| there(a.here)) {
+    if let Some(FoundAlbum::Here { album: a }) = albums.into_iter().next()
+        && there(a.here)
+    {
         return Some((Place::Album { id: a.id }, None));
     }
     if let Some(p) = playlists.into_iter().find(|p| there(p.here)) {

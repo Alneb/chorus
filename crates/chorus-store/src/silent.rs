@@ -14,7 +14,14 @@ type Named = (String, Option<String>, String, Option<i64>, Option<String>);
 impl Store {
     /// Whether nothing plays `recording` for whoever asks, though another library may have a file of it.
     pub async fn is_silent_here(&self, recording: RecordingId) -> Result<bool> {
-        Ok(crate::current_library().is_some() && self.playable_tracks(&[recording]).await?.is_empty())
+        if crate::current_library().is_none() {
+            return Ok(false);
+        }
+        // Another library's file is neither of these here (`narrowed.rs`).
+        let own = "SELECT EXISTS (SELECT 1 FROM copy c LEFT JOIN file f ON f.id = c.file_id
+                                   WHERE c.recording_id = ? AND c.playable = 1 AND (f.id IS NOT NULL OR c.provider IS NOT NULL))";
+        let own: bool = sqlx::query_scalar(own).bind(recording.raw()).fetch_one(self.reader()).await?;
+        Ok(!own)
     }
 
     /// What a known song is to be looked for by. Whoever keeps it, whether it plays for them or not, knows as much.

@@ -110,7 +110,14 @@ async fn nothing_that_lists_names_what_another_library_has() {
     }
 }
 
-/// A guest's pages are there, and empty.
+/// One song was found, and it says no more than one that streams.
+fn streams_alone(tracks: &Value) {
+    assert_eq!(tracks.as_array().unwrap().len(), 1, "{tracks}");
+    let is = (&tracks[0]["streamed"], &tracks[0]["codec_known"], &tracks[0]["bitrate_kbps"]);
+    assert_eq!(is, (&json!("ytmusic"), &json!(false), &Value::Null), "it tells of a file: {tracks}");
+}
+
+/// A guest's library is there, and empty; a search finds what plays.
 #[tokio::test]
 async fn a_guests_library_is_empty() {
     let t = Two::new().await;
@@ -120,12 +127,13 @@ async fn a_guests_library_is_empty() {
     }
     for q in ["zephyrine", "common", "marrow"] {
         let (status, text) = t.ask(&t.cats, "GET", &format!("/api/search?q={q}"), None).await;
-        assert_eq!((status, &json_of(&text)["tracks"]), (StatusCode::OK, &json!([])), "{q}: {text}");
+        assert_eq!(status, StatusCode::OK, "{text}");
+        streams_alone(&json_of(&text)["tracks"]);
     }
 }
 
 #[tokio::test]
-async fn a_search_finds_ones_own_songs_and_guesses_from_them_alone() {
+async fn a_search_finds_a_song_of_another_library_as_one_that_streams() {
     let t = Two::new().await;
     let found = async |who: &str, q: &str| {
         let (status, text) = t.ask(who, "GET", &format!("/api/search?q={q}"), None).await;
@@ -134,15 +142,19 @@ async fn a_search_finds_ones_own_songs_and_guesses_from_them_alone() {
     };
     for q in ["zephyrine", "wexcombe", "zephirine"] {
         assert_ne!(found(&t.anns, q).await["tracks"], json!([]), "{q}: Ann has it, or this test shows nothing");
-        let bens = found(&t.bens, q).await;
-        silent(q, &bens.to_string());
-        assert_eq!(bens["tracks"], json!([]));
+        streams_alone(&found(&t.bens, q).await["tracks"]);
     }
-    assert_eq!(found(&t.bens, "marrow").await["tracks"][0]["title"], "Marrow");
+    let (_, text) = t.ask(&t.bens, "GET", "/api/search?q=lp&mine=true", None).await;
+    silent("a search of one's own library", &text);
+    assert!(text.contains("Marrow"), "{text}");
+    // The same songs in the same order for everybody: "LP" is in the name of every album.
+    let titles = |v: Value| v["tracks"].as_array().unwrap().iter().map(|t| t["title"].clone()).collect::<Vec<_>>();
+    let anns = titles(found(&t.anns, "lp").await);
+    assert!(anns.len() > 1 && anns == titles(found(&t.bens, "lp").await), "{anns:?}");
     assert_eq!(found(&t.bens, "common").await["tracks"].as_array().unwrap().len(), 1);
 }
 
-/// Ann's song opened by its address, as from a link she sent: its page is there, and none of her files.
+/// Ann's song opened by its address, as from a link she sent: its page is there, and it lists none of her files.
 #[tokio::test]
 async fn a_song_of_another_library_has_no_file_to_play() {
     let t = Two::new().await;

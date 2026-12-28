@@ -122,6 +122,10 @@ impl Store {
         };
         let mut out: HashMap<Id<Recording>, Vec<CopyRow>> = HashMap::new();
         for r in rows {
+            // Another library's file (`narrowed.rs`): the song plays, and there is no copy to tell of.
+            if r.kind == CopyKind::Remote.as_str() && r.provider.is_none() {
+                continue;
+            }
             let rec = Id::from_raw(r.rec);
             let pins = pins.get(&rec).map_or(&[][..], Vec::as_slice);
             let kind = wire("copy", "kind", r.kind, CopyKind::parse)?;
@@ -191,7 +195,8 @@ impl Store {
         .bind(id.raw())
         .fetch_optional(self.reader())
         .await?;
-        let Some(r) = row else { return Ok(None) };
+        // Without either it is another library's (`narrowed.rs`), which is no copy to choose.
+        let Some(r) = row.filter(|r| r.path.is_some() || r.provider.is_some()) else { return Ok(None) };
         let (codec, bitrate_kbps) = (wire("copy", "codec", r.codec, Codec::parse)?, r.bitrate_kbps.map(u32_of));
         let (Some(dir), Some(path)) = (r.dir, r.path) else {
             let stream = crate::browse::stream_of(r.provider, r.provider_ref)?;

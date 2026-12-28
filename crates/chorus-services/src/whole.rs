@@ -598,7 +598,7 @@ impl Whole<'_> {
         }
         found.extend(named);
         let recordings: Vec<RecordingId> = found.iter().map(|f| f.1).collect();
-        let rows = self.store.songs_to_play(&recordings).await?;
+        let rows = self.store.playable_tracks(&recordings).await?;
         let shown = self.store.recordings_shown(&recordings, HiddenRows::Exclude).await?;
         let mut here = Here::default();
         for (i, recording) in found {

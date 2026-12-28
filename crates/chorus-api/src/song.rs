@@ -29,27 +29,17 @@ pub(crate) struct Songs<'a> {
     now: UnixMs,
 }
 
-/// The track each of `recordings` plays as for whoever asks. One that plays nothing for them is absent.
+/// The track each of `recordings` plays as. One that plays nothing is absent.
 pub(crate) async fn tracks_for(
     state: &ApiState,
     urls: &Urls,
     recordings: &[Id<Recording>],
 ) -> Result<HashMap<Id<Recording>, TrackDto>, ApiError> {
-    Ok(dtos(state, urls, state.svc().playlists().songs_to_play(recordings).await.map_err(service_err)?))
+    Ok(dtos(state, urls, state.svc().playlists().playable_tracks(recordings).await.map_err(service_err)?))
 }
 
 fn dtos(state: &ApiState, urls: &Urls, rows: HashMap<Id<Recording>, TrackRow>) -> HashMap<Id<Recording>, TrackDto> {
     rows.into_iter().map(|(r, t)| (r, track_dto(state, urls, &t))).collect()
-}
-
-/// The same for songs this person loves or lists: one that only another library has a file of plays too. Not for a song
-/// chorus matched to a text by itself, as a listen's: that would tell of the other library's album.
-pub(crate) async fn kept_tracks_for(
-    state: &ApiState,
-    urls: &Urls,
-    kept: &[Id<Recording>],
-) -> Result<HashMap<Id<Recording>, TrackDto>, ApiError> {
-    Ok(dtos(state, urls, state.svc().playlists().kept_tracks(kept).await.map_err(service_err)?))
 }
 
 impl<'a> Songs<'a> {
@@ -59,22 +49,8 @@ impl<'a> Songs<'a> {
         urls: &Urls,
         recordings: impl IntoIterator<Item = Id<Recording>>,
     ) -> Result<Self, ApiError> {
-        Self::of_kept(state, urls, &[], recordings).await
-    }
-
-    /// [`Self::of`] for rows of `kept` songs ([`kept_tracks_for`]), with the `guessed` ones beside them.
-    pub(crate) async fn of_kept(
-        state: &'a ApiState,
-        urls: &Urls,
-        kept: &[Id<Recording>],
-        guessed: impl IntoIterator<Item = Id<Recording>>,
-    ) -> Result<Self, ApiError> {
-        let mut named: Vec<Id<Recording>> = guessed.into_iter().collect();
-        let mut tracks = tracks_for(state, urls, &named).await?;
-        if !kept.is_empty() {
-            tracks.extend(kept_tracks_for(state, urls, kept).await?);
-        }
-        named.extend(kept);
+        let mut named: Vec<Id<Recording>> = recordings.into_iter().collect();
+        let tracks = tracks_for(state, urls, &named).await?;
         named.sort_unstable();
         named.dedup();
         let silent: Vec<_> = named.iter().copied().filter(|r| !tracks.contains_key(r)).collect();
@@ -98,7 +74,7 @@ impl<'a> Songs<'a> {
         if let Some(t) = linked.and_then(|r| self.tracks.get(&r)) {
             return SongIs::Sure { track: Box::new(t.clone()) };
         }
-        // Where only another library has a file, the song is one still to be looked for, and nothing says why.
+        // To whoever has a library of their own, a song nothing plays is one still to be looked for.
         if let Some(r) = linked.filter(|_| !self.state.svc().keeps_apart()) {
             // No id: gone meanwhile (a merge redirects, a delete doesn't), nothing to show of it.
             return self.uids.get(&r).map_or(SongIs::Unknown { lookup }, |uid| SongIs::Silent { recording: *uid });

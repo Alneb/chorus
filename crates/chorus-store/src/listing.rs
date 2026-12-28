@@ -89,20 +89,6 @@ impl Named {
 impl Store {
     /// The songs of `scope` that are here and shown.
     pub async fn song_facts(&self, scope: &ListScope) -> Result<Vec<ListFacts>> {
-        let mut all = self.song_facts_among(scope, None).await?;
-        let asks = || crate::own_library::here().and_then(|a| a.user).filter(|_| scope.streams);
-        if let Some(user) = scope.saved_by.or_else(asks) {
-            let silent = self.silent_kept(user, !scope.streams).await?;
-            if !silent.is_empty() {
-                // What they keep that only another library has is theirs like a song that streams.
-                all.extend(crate::own_library::over_all(self.song_facts_among(scope, Some(&silent))).await?);
-            }
-        }
-        Ok(all)
-    }
-
-    /// [`Self::song_facts`] over the files that are seen here; with `only`, of these tracks alone.
-    async fn song_facts_among(&self, scope: &ListScope, only: Option<&[i64]>) -> Result<Vec<ListFacts>> {
         let [albums, artists, album_artists, genres] = scope.sides()?;
         Ok(sqlx::query_as::<_, ListFacts>(
             r"SELECT t.id AS id, ifnull(t.sorts_as, t.title) AS name, coalesce(c.sorts_as, c.credited_as, '') AS artist,
@@ -123,8 +109,7 @@ impl Store {
                  AND (?1 IS NULL OR t.release_id IN (SELECT value FROM json_each(?1)))
                  AND (?2 IS NULL OR t.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?2))))
                  AND (?3 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?3))))
-                 AND (?4 IS NULL OR t.id IN (SELECT g.track_id FROM track_genre g WHERE g.genre_id IN (SELECT value FROM json_each(?4))))
-                 AND (?7 IS NULL OR t.id IN (SELECT value FROM json_each(?7)))",
+                 AND (?4 IS NULL OR t.id IN (SELECT g.track_id FROM track_genre g WHERE g.genre_id IN (SELECT value FROM json_each(?4))))",
         )
         .bind(albums)
         .bind(artists)
@@ -132,7 +117,6 @@ impl Store {
         .bind(genres)
         .bind(scope.streams)
         .bind(scope.saved_by.map(UserId::raw))
-        .bind(only.map(id_list).transpose()?)
         .fetch_all(self.reader())
         .await?)
     }

@@ -48,6 +48,8 @@ import kotlinx.coroutines.delay
 import org.chorus.android.said
 import uniffi.chorus.Card
 import uniffi.chorus.Found
+import uniffi.chorus.FoundAlbum
+import uniffi.chorus.FoundArtist
 import uniffi.chorus.Listed
 import uniffi.chorus.Place
 import uniffi.chorus.Streams
@@ -149,7 +151,7 @@ fun SearchScreen() {
   }
 }
 
-/** What was found, the library's own first. `asking`, `unheard` and `again`: as for [elsewhere]; `all`: looks for every kind. */
+/** What was found: all the server has, best first, then the streaming services'. `asking`, `unheard` and `again`: as for [elsewhere]; `all`: looks for every kind. */
 @Composable
 private fun Results(words: String, kind: Among, found: Found, streams: Streams?, asking: Boolean, unheard: String?, again: (() -> Unit)?, all: () -> Unit) {
   val model = LocalModel.current
@@ -167,18 +169,32 @@ private fun Results(words: String, kind: Among, found: Found, streams: Streams?,
   val (playlists, songs) = found.playlists.only(Among.PLAYLISTS) to found.songs.only(Among.SONGS)
   val sung = found.sung.only(Among.SONGS)
   val none = artists.isEmpty() && albums.isEmpty() && playlists.isEmpty() && songs.isEmpty() && sung.isEmpty()
-  val far = streams?.let { it.copy(artists = it.artists.only(Among.ARTISTS), albums = it.albums.only(Among.ALBUMS), songs = it.songs.only(Among.SONGS)) }
+  // A song the server has isn't told twice.
+  fun named(title: String, artist: String) = title.lowercase() to artist.lowercase()
+  val there = remember(found) { found.songs.mapTo(HashSet()) { named(it.title, it.artist) } }
+  val far = streams?.let { it.copy(artists = it.artists.only(Among.ARTISTS), albums = it.albums.only(Among.ALBUMS), songs = it.songs.only(Among.SONGS).filter { s -> named(s.title, s.artist) !in there }) }
   // Other words or another kind: from the top.
   val list = key(words.trim(), kind) { rememberPlace() }
   LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
-    if (none && !isLink(words)) item("none") { Soft(if (kind == Among.ALL) "Not in your library." else "No ${kind.says.lowercase()} in your library.") }
-    if (found.close && !none) item("close") { Soft("Nothing in your library is written “${words.trim()}”. This comes close.") }
+    if (none && !isLink(words)) item("none") { Soft(if (kind == Among.ALL) "Nothing here by that name." else "No ${kind.says.lowercase()} here by that name.") }
+    if (found.close && !none) item("close") { Soft("Nothing here is written “${words.trim()}”. This comes close.") }
     if (none && kind != Among.ALL) item("all") { Quiet("Search everything", Modifier.padding(horizontal = GUTTER), onClick = all) }
-    items(artists, { "a ${it.id}" }, { "artist" }) { a -> Picked(Place.Artist(a.id)) { mark, tap, hold -> ArtistLine(a, mark, hold, tap { led { nav.open(Place.Artist(a.id)) } }) } }
-    items(albums, { "g ${it.id}" }, { "album" }) { a ->
-      val place = Place.Album(a.id)
-      Picked(place) { mark, tap, hold ->
-        Line(a.title, "Album · ${a.artist}${hereOf(a.here, a.songs)}", tap { led { nav.open(place) } }, mark.faint(a.here), onHold = hold, lead = { Cover(a.cover, a.title, 52.dp) }) { MoreOf(place, a.title) }
+    itemsIndexed(artists, { i, it -> if (it is FoundArtist.Here) "a ${it.artist.id}" else "other artist $i" }, { _, _ -> "artist" }) { _, it ->
+      when (it) {
+        is FoundArtist.Here -> it.artist.let { a -> Picked(Place.Artist(a.id)) { mark, tap, hold -> ArtistLine(a, mark, hold, tap { led { nav.open(Place.Artist(a.id)) } }) } }
+        is FoundArtist.Far -> FarArtistLine(it.card, { led { nav.follow(it.card.to) } }) { menus.far(it.card, model) }
+      }
+    }
+    itemsIndexed(albums, { i, it -> if (it is FoundAlbum.Here) "g ${it.album.id}" else "other album $i" }, { _, _ -> "album" }) { _, it ->
+      when (it) {
+        is FoundAlbum.Here -> {
+          val a = it.album
+          val place = Place.Album(a.id)
+          Picked(place) { mark, tap, hold ->
+            Line(a.title, "Album · ${a.artist}${hereOf(a.here, a.songs)}", tap { led { nav.open(place) } }, mark.faint(a.here), onHold = hold, lead = { Cover(a.cover, a.title, 52.dp) }) { MoreOf(place, a.title) }
+          }
+        }
+        is FoundAlbum.Far -> FarAlbumLine(it.card, { led { nav.follow(it.card.to) } }) { menus.far(it.card, model) }
       }
     }
     items(playlists, { "p ${it.id}" }, { "playlist" }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { led { nav.open(Place.Playlist(p.id)) } }) } }
@@ -212,12 +228,20 @@ private fun LazyListScope.elsewhere(streams: Streams?, none: Boolean, link: Bool
   if (streams == null || streams.artists.isEmpty() && streams.albums.isEmpty()) return
   item("elsewhere") { Section("More on the streaming services") }
   itemsIndexed(streams.artists.take(3), { i, _ -> "far artist $i" }) { _, a ->
-    Line(a.title, "Artist", { follow(a.to) }, onHold = { more(a) }, lead = { Cover(a.cover, a.title, 52.dp, round = true) })
+    FarArtistLine(a, { follow(a.to) }) { more(a) }
   }
   itemsIndexed(streams.albums, { i, _ -> "far album $i" }) { _, a ->
-    Line(a.title, if (a.note == "") "Album" else "Album · ${a.note}", { follow(a.to) }, onHold = { more(a) }, lead = { Cover(a.cover, a.title, 52.dp) })
+    FarAlbumLine(a, { follow(a.to) }) { more(a) }
   }
 }
+
+@Composable
+private fun FarArtistLine(a: Card, open: () -> Unit, more: () -> Unit) =
+  Line(a.title, "Artist", open, onHold = more, lead = { Cover(a.cover, a.title, 52.dp, round = true) })
+
+@Composable
+private fun FarAlbumLine(a: Card, open: () -> Unit, more: () -> Unit) =
+  Line(a.title, if (a.note == "") "Album" else "Album · ${a.note}", open, onHold = more, lead = { Cover(a.cover, a.title, 52.dp) })
 
 /** What came now after what stood there: a row doesn't move from under the finger when a slower service answers. */
 internal fun grown(had: Streams?, got: Streams): Streams {

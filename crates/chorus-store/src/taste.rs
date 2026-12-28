@@ -155,7 +155,7 @@ pub struct Years {
 
 impl Store {
     /// Every track a random mix may pick for `user` [G-246]: playable (as
-    /// [`Store::track_rows`] needs), owned, not hidden, released within `years`, of `genre`, and not hidden
+    /// [`Store::track_rows`] needs), of the user's library as their lists show it (files, loved songs, saved albums), not hidden, released within `years`, of `genre`, and not hidden
     /// from shuffle by the user (song, album or main artist). One query over the library: the
     /// caller shuffles in memory (2,731 tracks on the owner's library).
     pub async fn mix_candidates(
@@ -222,31 +222,6 @@ impl Store {
         genre: Option<Id<Genre>>,
         of: Option<&[i64]>,
     ) -> Result<Vec<MixCandidate>> {
-        // Whose library is next to no files shuffles what they love and saved, as their lists show it: a guest too.
-        let streams = of.is_none() && self.has_few_files().await?;
-        let mut all = self.songs_among(user, years, genre, of, streams, None).await?;
-        if of.is_some() || streams {
-            let silent = self.silent_kept(user, of.is_none()).await?;
-            if !silent.is_empty() {
-                // What they keep that only another library has: no stream of it is known, and it plays all the same.
-                let kept = self.songs_among(user, years, genre, of, streams, Some(&silent));
-                all.extend(crate::own_library::over_all(kept).await?);
-                all.sort_by_key(|c| c.track);
-            }
-        }
-        Ok(all)
-    }
-
-    /// [`Self::songs_to_pick`] over the files that are seen here; with `only`, of these tracks alone.
-    async fn songs_among(
-        &self,
-        user: Id<User>,
-        years: Years,
-        genre: Option<Id<Genre>>,
-        of: Option<&[i64]>,
-        streams: bool,
-        only: Option<&[i64]>,
-    ) -> Result<Vec<MixCandidate>> {
         let binds = TasteBinds::at(crate::now());
         let rows = sqlx::query(concat!(
             "SELECT t.id, p.artist_id, rel.release_group_id, t.recording_id,
@@ -258,14 +233,13 @@ impl Store {
              LEFT JOIN artist_credit_part p ON p.credit_id = t.credit_id AND p.position = 0
              WHERE rec.hidden = 0 AND rel.hidden = 0
                AND (rec.owned = 1 OR ?7 IS NOT NULL
-                    OR ?11 AND (EXISTS (SELECT 1 FROM liked l WHERE l.user_id = ?2 AND l.recording_id = rec.id AND l.feeling = 'love')
-                                OR EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?2 AND s.release_group_id = rel.release_group_id)))
+                    OR EXISTS (SELECT 1 FROM liked l WHERE l.user_id = ?2 AND l.recording_id = rec.id AND l.feeling = 'love')
+                    OR EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?2 AND s.release_group_id = rel.release_group_id))
                AND (?1 IS NULL OR rel.date_year >= ?1) AND (?3 IS NULL OR rel.date_year <= ?3)
                AND (?6 IS NULL OR t.id IN (SELECT g.track_id FROM track_genre g WHERE g.genre_id = ?6))
                AND (?7 IS NULL OR t.credit_id IN (SELECT o.credit_id FROM artist_credit_part o
                     WHERE o.position = 0 AND o.artist_id IN (SELECT value FROM json_each(?7))))
                AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1)
-               AND (?12 IS NULL OR t.id IN (SELECT value FROM json_each(?12)))
              ORDER BY t.id"
         ))
         .bind(years.from)
@@ -278,8 +252,6 @@ impl Store {
         .bind(binds.fading.0)
         .bind(binds.fading.1)
         .bind(binds.fading.2)
-        .bind(streams)
-        .bind(only.map(crate::browse::id_list).transpose()?)
         .fetch_all(self.reader())
         .await?;
         let mut out = Vec::with_capacity(rows.len());
@@ -402,5 +374,46 @@ mod tests {
             all[..1],
             "the hidden song is left out"
         );
+    }
+
+    /// A shuffle of the library is of what its lists show: a loved song that streams is in it beside any number of files,
+    /// one that was only found isn't.
+    #[tokio::test]
+    async fn a_loved_stream_is_shuffled_with_a_library_of_files() {
+        use chorus_domain::stream::{ProviderId, StreamRef};
+        let (store, _dir) = store().await;
+        let (user, ..) = two_tracks(&store).await;
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        for n in 3..=60 {
+            let f = crate::testutil::file(
+                &format!("Sync/{n}.opus"),
+                &format!("Song {n}"),
+                n,
+                chorus_domain::audio::Codec::Opus,
+            );
+            tx.upsert_local_file(&f, scan).await.unwrap();
+        }
+        let mut streams = Vec::new();
+        for (id, title) in [("4IJI6soiQhI", "Loved"), ("4IJI6soiQhJ", "Found")] {
+            let new = crate::NewStream {
+                stream: StreamRef::parse(ProviderId::YtMusic, id).unwrap(),
+                title: title.into(),
+                artists: vec![crate::testutil::artist("Kode9")],
+                album: None,
+                year: None,
+                duration: None,
+                place: Default::default(),
+                explicit: false,
+            };
+            streams.push(tx.materialise_stream(&new).await.unwrap().recording);
+        }
+        let key = crate::LikeKey { recording: Some(streams[0]), text: None, recording_mbid: None };
+        tx.set_like(user, &key, Some(chorus_domain::like::Feeling::Love)).await.unwrap();
+        tx.settle_library().await.unwrap();
+        tx.commit().await.unwrap();
+        let drawn = store.mix_candidates(user, Years::default(), None).await.unwrap();
+        let has = |song: chorus_domain::id::RecordingId| drawn.iter().any(|c| c.recording == song.raw());
+        assert_eq!((drawn.len(), has(streams[0]), has(streams[1])), (61, true, false));
     }
 }

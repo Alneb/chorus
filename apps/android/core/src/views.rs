@@ -4,6 +4,7 @@ use chorus_client_core::api::{Admission, Failure};
 use chorus_client_core::now;
 use chorus_wire::connect::Remote;
 
+use crate::beyond::Card;
 use crate::browse::Sorting;
 
 /// A song in a list.
@@ -482,14 +483,27 @@ pub struct At {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
 pub struct Found {
-    pub artists: Vec<Artist>,
-    pub albums: Vec<Album>,
+    pub artists: Vec<FoundArtist>,
+    pub albums: Vec<FoundAlbum>,
     pub playlists: Vec<Playlist>,
     pub songs: Vec<Song>,
     /// Songs with the words in their lyrics; none without the server.
     pub sung: Vec<InLyrics>,
     /// Nothing is written as the words were typed: these come close.
     pub close: bool,
+}
+
+/// Of the library, or only on the server: a card that opens it all the same.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FoundArtist {
+    Here { artist: Artist },
+    Far { card: Card },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FoundAlbum {
+    Here { album: Album },
+    Far { card: Card },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

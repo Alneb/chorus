@@ -253,7 +253,7 @@ async fn a_loved_song_without_a_stream_plays_from_the_owners_file() {
     let (song, track) = w.hidden[0];
     let (song, track) = (w.store.uid_of(song).await.unwrap().unwrap(), w.store.uid_of(track).await.unwrap().unwrap());
     let page = format!("/api/library/tracks/{track}");
-    assert_eq!(w.ask(&w.guest, "GET", &page, None).await.0, StatusCode::NOT_FOUND, "not theirs yet: it is nowhere");
+    let before = w.ok(&w.guest, "GET", &page, None).await;
     w.ok(&w.guest, "PUT", &format!("/api/likes/{song}"), Some(json!({"feeling": "love"}))).await;
     let list = w.ok(&w.guest, "POST", "/api/playlists", Some(json!({"name": "Mine"}))).await;
     let list = format!("/api/playlists/{}", list["id"].as_str().unwrap());
@@ -262,7 +262,7 @@ async fn a_loved_song_without_a_stream_plays_from_the_owners_file() {
     let listed = w.ok(&w.guest, "GET", &list, None).await["entries"][0]["track"].clone();
     // The apps ask for the song by its address before they play it (2026-12-28: "track not found" there still).
     let asked = w.ok(&w.guest, "GET", &page, None).await;
-    for shown in [&loved, &listed, &asked] {
+    for shown in [&before, &loved, &listed, &asked] {
         let is = (&shown["id"], &shown["streamed"], &shown["codec_known"], &shown["bitrate_kbps"]);
         assert_eq!(is, (&json!(track), &json!("ytmusic"), &json!(false), &Value::Null), "{shown}");
     }
@@ -279,8 +279,8 @@ async fn a_loved_song_without_a_stream_plays_from_the_owners_file() {
     assert!(status == StatusCode::OK && bytes.starts_with(b"OggS"), "{status} {:?}", bytes.get(..4));
 }
 
-/// Wherever an app takes a song from, one they love that only the owner has is there and plays, and the owner's others are
-/// nowhere (2026-12-28: a list showed it, and what asked for it next was told that there is no such song).
+/// Wherever an app takes a song from, one that only the owner has is there and plays, and their library holds what they
+/// love of it (2026-12-28: a list showed it, and what asked for it next was told that there is no such song).
 #[tokio::test]
 async fn a_loved_song_without_a_stream_is_there_wherever_an_app_asks() {
     let w = World::new().await;
@@ -302,11 +302,8 @@ async fn a_loved_song_without_a_stream_is_there_wherever_an_app_asks() {
     love(song).await;
     let album = get(&format!("/api/library/tracks/{track}")).await["album_id"].as_str().unwrap().to_owned();
     let page = get(&format!("/api/library/albums/{album}")).await;
-    assert_eq!((of(&page["tracks"]), &page["album"]["track_count"]), (vec![track.clone()], &json!(1)), "{page}");
-    let around = format!("/api/library/mix-around?item={track}");
-    for (uri, rows) in
-        [("/api/search?q=ghost", "tracks"), ("/api/library/random-tracks", "items"), (around.as_str(), "items")]
-    {
+    assert_eq!((of(&page["tracks"]).len(), &page["album"]["track_count"]), (3, &json!(3)), "the whole album: {page}");
+    for (uri, rows) in [("/api/search?q=ghost", "tracks"), ("/api/library/random-tracks", "items")] {
         let page = get(uri).await;
         assert_eq!(of(&page[rows]), std::slice::from_ref(track), "{uri}: {page}");
         let is = (&page[rows][0]["streamed"], &page[rows][0]["codec_known"], &page[rows][0]["bitrate_kbps"]);
@@ -320,14 +317,14 @@ async fn a_loved_song_without_a_stream_is_there_wherever_an_app_asks() {
         edition["media"].as_array().unwrap().iter().flat_map(|m| m["tracks"].as_array().unwrap()).collect();
     let printed = |id: &str| *printed.iter().find(|t| t["id"] == id).unwrap();
     let is = |id: &str| (printed(id)["playable"].clone(), printed(id).get("streamed").cloned().unwrap_or_default());
-    assert_eq!((is(track), is(other)), ((json!(true), json!("ytmusic")), (json!(false), Value::Null)), "{edition}");
+    assert_eq!((is(track), is(other)), ((json!(true), json!("ytmusic")), (json!(true), json!("ytmusic"))), "{edition}");
 
-    // Its words are looked for, and nobody learns from that what else is here.
+    // Its words are looked for.
     let asker = w.store.asker(w.guest_id).await.unwrap();
     let words = async |song: Id<Recording>| {
-        chorus_store::within(asker, w.store.songs_to_play(&[song])).await.unwrap().remove(&song).map(|t| t.title)
+        chorus_store::within(asker, w.store.playable_tracks(&[song])).await.unwrap().remove(&song).map(|t| t.title)
     };
-    assert_eq!((words(w.hidden[0].0).await.as_deref(), words(w.hidden[1].0).await), (Some("Ghost Hardware"), None));
+    assert_eq!(words(w.hidden[0].0).await.as_deref(), Some("Ghost Hardware"));
 
     love(other_song).await;
     let radio = w.ok(&w.guest, "POST", "/api/radio", Some(json!({"item": track}))).await;
@@ -335,8 +332,8 @@ async fn a_loved_song_without_a_stream_is_there_wherever_an_app_asks() {
     assert_eq!(get("/api/library/shuffled").await["tracks"].as_array().unwrap().len(), 2);
 }
 
-/// Who saves an album keeps its songs: those only the owner has are on it, in the lists and play, until it is taken out
-/// again. An address kept from before plays nothing then.
+/// Who saves an album has its songs in their library, those only the owner has too, until it is taken out again. They
+/// play all the same.
 #[tokio::test]
 async fn a_saved_albums_songs_are_there_until_it_is_taken_out() {
     let w = World::new().await;
@@ -377,9 +374,8 @@ async fn a_saved_albums_songs_are_there_until_it_is_taken_out() {
     assert_eq!(page_of, Some(false), "a phone fetches the page anew");
 
     w.ok(&w.guest, "DELETE", &star, None).await;
-    assert_eq!(w.ask(&w.guest, "GET", &page, None).await.0, StatusCode::NOT_FOUND);
     assert_eq!((get(all).await["items"].clone(), smart().await), (json!([]), 0));
-    assert_eq!(play(url).await, StatusCode::NOT_FOUND, "not theirs any more");
+    assert_eq!(play(url).await, StatusCode::OK, "it is no secret, only not theirs");
     assert_eq!(told(&cursor).await.0, Some(true), "and lets go of it");
 }
 

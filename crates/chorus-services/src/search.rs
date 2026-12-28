@@ -14,23 +14,20 @@
 //! **Empty queries** (no searchable words) are lists, not searches: Subsonic clients sync the
 //! whole library with `search3?query=""`. They come from the store in its browse order.
 //!
+//! **Libraries.** One index has the songs of every library, and everybody gets the same answers in the same order.
+//!
 //! Design and measurements: docs/design/SEARCH.md.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chorus_search::{Index, Page, SearchIndex, Weights};
-use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Editions, LyricsHit, Reached, Store, TrackRow};
+use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Editions, LyricsHit, Store, TrackRow};
 use tokio::sync::watch;
 use tracing::{error, info, warn};
 
 /// Songs shown for a line of their lyrics.
 const LYRICS: usize = 10;
-/// The same, before those of other libraries are taken out.
-const LYRICS_LOOKED_AT: usize = 100;
-/// Matches looked at in one go where some may be of other libraries.
-const FEWEST: usize = 64;
-const MOST: usize = 4096;
 
 /// How often the generation is polled when nothing in this process wrote.
 const POLL: Duration = Duration::from_secs(5);
@@ -93,16 +90,6 @@ enum Kind {
     Artists,
     Albums,
     Tracks,
-}
-
-impl From<Kind> for Reached {
-    fn from(k: Kind) -> Self {
-        match k {
-            Kind::Artists => Self::Artist,
-            Kind::Albums => Self::Release,
-            Kind::Tracks => Self::Track,
-        }
-    }
 }
 
 impl Search {
@@ -196,9 +183,6 @@ impl Search {
     async fn ranked(&self, kind: Kind, query: &str, limit: u32, offset: u32) -> chorus_store::Result<Option<Vec<i64>>> {
         let snap = self.snapshot().await;
         let (offset, limit) = (offset as usize, limit as usize);
-        if chorus_store::current_library().is_some() {
-            return self.ranked_here(&snap, kind, query, limit, offset).await;
-        }
         let idx = snap.of(kind);
         let Some(found) = idx.search(query, offset, limit) else { return Ok(None) };
         // Mistakes are looked past only when nothing of any kind is written so: beside right answers, guesses are noise.
@@ -206,59 +190,6 @@ impl Search {
             return Ok(Some(found.ids));
         }
         Ok(idx.guess(query, offset, limit).map(|p| p.ids))
-    }
-
-    /// [`Self::ranked`] for somebody kept to a library [G-041]: one index has them all, and what whoever is asking
-    /// isn't told of is passed over.
-    async fn ranked_here(
-        &self,
-        snap: &Snapshot,
-        kind: Kind,
-        query: &str,
-        limit: usize,
-        offset: usize,
-    ) -> chorus_store::Result<Option<Vec<i64>>> {
-        let idx = snap.of(kind);
-        let written = |from, n| idx.search(query, from, n);
-        let Some(ids) = self.told(kind, written, limit, offset).await? else { return Ok(None) };
-        if !ids.is_empty() || offset > 0 || self.written_here(snap, query).await? {
-            return Ok(Some(ids));
-        }
-        self.told(kind, |from, n| idx.guess(query, from, n), limit, offset).await
-    }
-
-    /// Whether anything of any kind that whoever is asking is told of has every word of the query as it is typed.
-    async fn written_here(&self, snap: &Snapshot, query: &str) -> chorus_store::Result<bool> {
-        for kind in [Kind::Artists, Kind::Albums, Kind::Tracks] {
-            let found = self.told(kind, |from, n| snap.of(kind).search(query, from, n), 1, 0).await?;
-            if found.is_some_and(|ids| !ids.is_empty()) {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
-    /// `limit` of what `page` gives, after `offset`, counting only what whoever is asking is told of.
-    async fn told(
-        &self,
-        kind: Kind,
-        page: impl Fn(usize, usize) -> Option<Page>,
-        limit: usize,
-        offset: usize,
-    ) -> chorus_store::Result<Option<Vec<i64>>> {
-        let wanted = offset.saturating_add(limit);
-        let (mut told, mut from, mut n) = (Vec::new(), 0, wanted.clamp(FEWEST, MOST));
-        loop {
-            let Some(found) = page(from, n) else { return Ok(None) };
-            let got = found.ids.len();
-            told.extend(self.store.told_of(kind.into(), found.ids).await?);
-            from += got;
-            if told.len() >= wanted || got < n {
-                break;
-            }
-            n = (n * 4).min(MOST);
-        }
-        Ok(Some(told.into_iter().skip(offset).take(limit).collect()))
     }
 
     /// Artists matching a query, best first; with no words, every artist by name.
@@ -290,32 +221,19 @@ impl Search {
     }
 
     /// Whether nothing is written as `query` is typed, so that what is found are guesses.
-    pub async fn guesses(&self, query: &str) -> chorus_store::Result<bool> {
-        let snap = self.snapshot().await;
-        Ok(!if chorus_store::current_library().is_some() {
-            self.written_here(&snap, query).await?
-        } else {
-            snap.index.finds(query)
-        })
+    pub async fn guesses(&self, query: &str) -> bool {
+        !self.snapshot().await.index.finds(query)
     }
 
     /// Songs with the query's words in their lyrics.
     pub async fn lyrics(&self, query: &str) -> chorus_store::Result<Vec<LyricsHit>> {
-        if chorus_store::current_library().is_none() {
-            return self.store.tracks_by_lyrics(query, LYRICS).await;
-        }
-        let mut hits = self.store.tracks_by_lyrics(query, LYRICS_LOOKED_AT).await?;
-        let ids = hits.iter().map(|h| h.track.id.raw()).collect();
-        let told = self.store.told_of(Reached::Track, ids).await?;
-        hits.retain(|h| told.contains(&h.track.id.raw()));
-        hits.truncate(LYRICS);
-        Ok(hits)
+        self.store.tracks_by_lyrics(query, LYRICS).await
     }
 
     /// Tracks matching a query (title, artist or album), best first; with no words, by id.
     pub async fn tracks(&self, query: &str, limit: u32, offset: u32) -> chorus_store::Result<Vec<TrackRow>> {
         match self.ranked(Kind::Tracks, query, limit, offset).await? {
-            Some(ids) => self.store.rows_to_play(&ids).await,
+            Some(ids) => self.store.track_rows(&ids).await,
             None => self.store.tracks_page(limit, offset).await,
         }
     }
@@ -327,7 +245,7 @@ impl Search {
         };
         let mut once = self.store.one_place_each(&ids).await?;
         once.truncate(limit as usize);
-        self.store.rows_to_play(&once).await
+        self.store.track_rows(&once).await
     }
 }
 

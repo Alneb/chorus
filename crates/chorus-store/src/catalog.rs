@@ -11,7 +11,7 @@
 //! name owned albums only; a read by id and the snapshot walk answer whatever nobody hid
 //! (DISCOVERY.md §Reachable, owned, hidden).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use chorus_domain::catalog::{EditionRank, HiddenRows};
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup, Track};
@@ -559,8 +559,6 @@ impl Store {
         .fetch_all(self.reader())
         .await?;
         let credits = self.credits(&rows.iter().map(|r| r.credit).collect::<Vec<_>>()).await?;
-        let silent: Vec<i64> = rows.iter().filter(|r| !r.playable).map(|r| r.id).collect();
-        let elsewhere: HashSet<i64> = self.kept_elsewhere(&silent).await?.iter().map(|t| t.id.raw()).collect();
         let mut out: HashMap<Id<Release>, Vec<MediumRow>> = HashMap::new();
         for r in rows {
             let media = out.entry(Id::from_raw(r.release)).or_default();
@@ -573,9 +571,9 @@ impl Store {
                     tracks: Vec::new(),
                 });
             }
-            let kept = elsewhere.contains(&r.id);
             let streams = opt_wire("copy", "provider", r.streams, ProviderId::parse)?;
-            let streams = streams.or(kept.then_some(ProviderId::YtMusic));
+            // Another library's file, which stands here as a stream (`narrowed.rs`).
+            let streams = streams.or((r.playable && !r.file_here).then_some(ProviderId::YtMusic));
             let track = EditionTrackRow {
                 id: Id::from_raw(r.id),
                 uid: uid_of("track", r.uid)?,
@@ -586,7 +584,7 @@ impl Store {
                 credit: credits.get(&r.credit).cloned().unwrap_or_default(),
                 duration_ms: r.duration.map(u64_of),
                 hidden: r.hidden,
-                playable: r.playable || kept,
+                playable: r.playable,
                 explicit: r.explicit,
                 streamed: streams.filter(|_| !r.file_here),
                 also_streams: streams.filter(|_| r.file_here),

@@ -223,8 +223,7 @@ async fn instead(
     Ok(made.inspect_err(|e| warn!(error = %e, "a file can't stand in for its stream")).ok())
 }
 
-/// `track` where nothing but another library's file plays it: somebody loves or lists the song, and no stream of it is
-/// known. Its file plays as a stream would, and a file that can't be read is a song nothing plays, which tells nobody of it.
+/// `track` where nothing but another library's file plays it: no stream of it is known. Its file plays as a stream would, and a file that can't be read is a song nothing plays, which tells nobody of it.
 async fn only_elsewhere(
     store: &Store,
     media: Media<'_>,

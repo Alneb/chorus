@@ -287,7 +287,7 @@ impl Radio<'_> {
         each: BTreeMap<usize, Vec<(MixCandidate, Song)>>,
     ) -> Result<(Vec<Song>, Vec<(MixCandidate, TrackUid)>)> {
         let (candidates, songs): (Vec<_>, Vec<_>) = each.into_values().flatten().unzip();
-        let rows = self.store.rows_to_play(&candidates.iter().map(|c| c.track).collect::<Vec<_>>()).await?;
+        let rows = self.store.track_rows(&candidates.iter().map(|c| c.track).collect::<Vec<_>>()).await?;
         let uids: HashMap<i64, TrackUid> = rows.iter().map(|r| (r.id.raw(), r.uid)).collect();
         let called: HashMap<i64, (u64, f64)> =
             rows.iter().map(|r| (r.id.raw(), (Song::called(&r.title, &r.artist), Song::plain(&r.title)))).collect();

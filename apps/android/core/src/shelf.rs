@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use chorus_client_core::cover::Of;
 use chorus_client_core::heard::Heard;
-use chorus_client_core::library::{self, Hit, Library, Marks};
+use chorus_client_core::library::{self, Library, Marks};
 use chorus_client_core::offline::Pin;
 use chorus_client_core::sorting::{self, Choice, Keys, Order};
 use chorus_client_core::where_is::Shown;
@@ -24,6 +24,7 @@ use crate::orders::Orders;
 use crate::views::{Album, Artist, Own, Place, Playlist, Song, Taker, Weight, Where};
 
 mod credited;
+mod found;
 mod pages;
 mod pins;
 
@@ -531,26 +532,6 @@ impl Shelf {
         ids.sort_by_cached_key(|id| (by.hash_one((seed, id)), *id));
         ids.truncate(n);
         ids.into_iter().filter_map(|id| self.album(id)).collect()
-    }
-
-    /// `away`: what plays without the server comes first.
-    pub fn found(&self, hits: Vec<Hit>, away: bool) -> crate::views::Found {
-        let mut found = crate::views::Found::default();
-        for hit in hits {
-            match hit {
-                Hit::Artist(a) => found.artists.extend(self.library.artist(a).map(|a| self.artist(a))),
-                Hit::Album(g) => found.albums.extend(self.album(g)),
-                Hit::Playlist(p) => found.playlists.extend(self.library.playlist(p).map(|p| self.playlist(p))),
-                Hit::Track(t) => found.songs.extend(self.song(t)),
-            }
-        }
-        if away {
-            found.artists.sort_by_key(|a| a.here == 0);
-            found.albums.sort_by_key(|a| a.here == 0);
-            found.playlists.sort_by_key(|p| p.here == 0);
-            found.songs.sort_by_key(|s| !s.here);
-        }
-        found
     }
 }
 

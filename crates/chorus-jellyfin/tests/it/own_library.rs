@@ -48,8 +48,6 @@ async fn an_app_shows_ones_own_library_alone() {
         ("/Items/Filters?IncludeItemTypes=Audio".to_owned(), "Folk"),
         (format!("/Items/{marrow}/InstantMix?Limit=10"), "Marrow"),
         ("/Items?SearchTerm=marrow&IncludeItemTypes=Audio,MusicAlbum".to_owned(), "Marrow"),
-        ("/Items?SearchTerm=odessa&IncludeItemTypes=Audio,MusicAlbum,MusicArtist".to_owned(), ""),
-        ("/Items?SearchTerm=swim&IncludeItemTypes=Audio,MusicAlbum,MusicArtist".to_owned(), ""),
         (format!("/Users/{me}/Views"), ""),
     ] {
         let text = w.get(&path, &auth).await.to_string();
@@ -58,7 +56,9 @@ async fn an_app_shows_ones_own_library_alone() {
             assert!(!text.contains(others), "{path} names {others} of another library: {text}");
         }
     }
-    // And the owner is told nothing of his.
+    let found = w.get("/Items?SearchTerm=odessa&IncludeItemTypes=Audio", &auth).await;
+    assert_eq!(names(&found), ["Odessa"], "a search finds what plays");
+    // And the owner's library holds nothing of his.
     let (auth, me) = w.sign_in().await;
     let hers = w.get(&format!("/Users/{me}/Items?IncludeItemTypes=Audio&Recursive=true"), &auth).await;
     assert_eq!(hers["TotalRecordCount"], 3, "{hers}");

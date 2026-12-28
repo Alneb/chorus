@@ -344,8 +344,9 @@ const lastSongs = kept("history", async (limit: `${number}`) =>
 /** The songs played last, the last one first. */
 export const heardLately = async (limit: number): Promise<Track[]> => (await lastSongs(`${limit}`)).map((s) => s.track);
 
-export const search = async (q: string): Promise<Schemas["SearchResult"]> =>
-  must(await api.GET("/api/search", { params: { query: { q, limit: 30 } } }));
+/** `mine`: only what is in one's library. */
+export const search = async (q: string, mine = false): Promise<Schemas["SearchResult"]> =>
+  must(await api.GET("/api/search", { params: { query: { q, limit: 30, ...(mine ? { mine } : {}) } } }));
 
 /** A signed URL stops working at its `exp`; a minute's margin covers the request itself. */
 function stillSigned(url: string | null | undefined): boolean {

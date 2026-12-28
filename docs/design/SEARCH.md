@@ -124,9 +124,8 @@ Measured times and memory are in [PERF](PERF.md).
 
 ## Several libraries
 
-There is one index for the whole server. Where people have libraries of their own, the service asks it for more than it
-needs and leaves out what the asker isn't told of (`Store::told_of`), and asks for more again while too few are left. An
-answer has at most 4,096 candidates looked at, so a very common word may show fewer matches than there are.
+There is one index for the whole server, and everybody gets the same answers in the same order, whoever has the files. A
+song only another library has is one that streams ([LIBRARIES](LIBRARIES.md)). An empty query is a list of one's own library.
 
 ## In the code
 

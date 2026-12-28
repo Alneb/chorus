@@ -101,7 +101,7 @@ pub async fn downloads(Adder(who): Adder, State(state): State<Arc<ApiState>>) ->
     let now = now(&state).await?;
     let songs: Vec<_> = rows.iter().map(|r| r.recording).collect();
     let uids = found::uid_map(&state, &songs).await?;
-    let mut tracks = svc.playlists().kept_tracks(&songs).await.map_err(service_err)?;
+    let mut tracks = svc.playlists().playable_tracks(&songs).await.map_err(service_err)?;
     let dirs = svc.settings().library_dirs().await.map_err(service_err)?;
     let urls = Urls::for_principal(&who);
     let mut facts = svc.downloads().facts().await.map_err(service_err)?;

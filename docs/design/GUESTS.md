@@ -42,8 +42,9 @@ These answer `403` and say why, as they do to a member without the right. No ope
 
 ## What a guest is not told
 
-The rules are those of [separate libraries](LIBRARIES.md#what-is-apart). Lists, search, counts and statistics hold only
-what is the guest's. The walk in `own_library.rs` checks it for every operation, for a guest too.
+The rules are those of [separate libraries](LIBRARIES.md#what-is-apart). Library lists, counts and statistics hold only
+what is the guest's; the walk in `own_library.rs` checks it for every operation, for a guest too. A search finds the songs
+of the other libraries as well, as songs that stream.
 
 A song they open plays as a stream, and its page names the service it comes from, such as YouTube Music. Nothing says that
 the server has the file.

@@ -915,7 +915,7 @@ impl Store {
                       ifnull(t.duration_ms, c.duration_ms) AS "duration: i64"
                FROM track t JOIN release r ON r.id = t.release_id AND r.owned = 0
                JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1
-               JOIN copy c ON c.id = (SELECT o.id FROM copy o WHERE o.track_id = t.id AND o.kind = 'remote' AND o.playable = 1
+               JOIN copy c ON c.id = (SELECT o.id FROM copy o WHERE o.track_id = t.id AND o.kind = 'remote' AND o.playable = 1 AND o.provider IS NOT NULL
                                       ORDER BY o.pick_rank DESC, o.id LIMIT 1)
                WHERE t.credit_id IN (
                  SELECT p.credit_id FROM artist_alias a JOIN artist_credit_part p ON p.artist_id = a.artist_id WHERE a.key = ?)

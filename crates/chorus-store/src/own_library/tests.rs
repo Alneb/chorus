@@ -1,4 +1,5 @@
 use chorus_domain::audio::Codec;
+use chorus_domain::catalog::HiddenRows;
 use chorus_domain::id::{LibraryDirId, RecordingId};
 use chorus_domain::user::UserName;
 
@@ -59,8 +60,7 @@ impl Two {
             let albums = store.albums(AlbumOrder::Newest, Editions::Front, 0, 9).await.unwrap();
             names.extend(albums.into_iter().map(|a| a.name));
             names.extend(store.artists_page(9, 0).await.unwrap().into_iter().map(|a| a.name));
-            let scope = ListScope { streams: true, ..ListScope::default() };
-            names.extend(store.song_facts(&scope).await.unwrap().into_iter().map(|f| f.name));
+            names.extend(store.song_facts(&ListScope::default()).await.unwrap().into_iter().map(|f| f.name));
             names.sort();
             names.dedup();
             let n = store.counts().await.unwrap();
@@ -101,7 +101,11 @@ async fn files_and_folders_are_ones_own() {
             (copies, playable)
         })
     };
-    assert_eq!((seen(t.hers).await, seen(t.both).await), ((0, 0), (1, 1)));
+    assert_eq!((seen(t.hers).await, seen(t.both).await), ((1, 1), (1, 1)), "a song of hers is there once, and plays");
+    let hers = within(library, t.store.playable_tracks(&[t.hers])).await.unwrap().remove(&t.hers).unwrap();
+    assert!(matches!(hers.source, crate::RowSource::Stream(_)) && !hers.codec_known, "as a stream: {hers:?}");
+    let copies = within(library, t.store.recordings_copies(&[t.hers], HiddenRows::Include, Some(t.ben))).await.unwrap();
+    assert!(copies.is_empty(), "with no file to tell of: {copies:?}");
     let dirs = within(library, t.store.library_dirs()).await.unwrap();
     assert_eq!(dirs.iter().map(|d| d.id).collect::<Vec<_>>(), [t.bens]);
 }
