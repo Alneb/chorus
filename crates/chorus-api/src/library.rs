@@ -526,7 +526,9 @@ pub async fn track(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Track>,
 ) -> Result<Json<TrackDto>, ApiError> {
-    let t = state.svc().library().track(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("track"))?;
+    let user = auth.principal.user().id;
+    let t = state.svc().library().track_for(id, user).await;
+    let t = t.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("track"))?;
     Ok(Json(track_dto(&state, &Urls::for_principal(&auth.principal), &t)))
 }
 

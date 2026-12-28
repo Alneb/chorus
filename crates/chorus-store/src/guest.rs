@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use chorus_domain::entity::{Copy, Recording, Track};
-use chorus_domain::id::Id;
+use chorus_domain::id::{Id, UserId};
 use chorus_domain::identity::SAME_LENGTH_MS;
 use chorus_domain::stream::ProviderId;
 
@@ -58,6 +58,29 @@ impl Store {
         let there = crate::own_library::over_all(self.playable_tracks(&silent)).await?;
         tracks.extend(there.into_iter().map(|(song, track)| (song, as_a_stream(track))));
         Ok(tracks)
+    }
+
+    /// [`Self::track`] for `user`, who may have the song from a list of theirs ([`Self::kept_tracks`]): an app asks for it by
+    /// its address before it plays it. Of a song they don't keep, one that only another library has is nowhere.
+    pub async fn track_for(&self, id: Id<Track>, user: UserId) -> Result<Option<TrackRow>> {
+        let here = self.track(id).await?;
+        if here.is_some() || crate::current_library().is_none() || !self.keeps(user, id).await? {
+            return Ok(here);
+        }
+        let there = crate::own_library::over_all(self.track(id)).await?;
+        Ok(there.filter(|t| matches!(t.source, RowSource::File { .. })).map(as_a_stream))
+    }
+
+    /// Whether `user` loves the song of `track`, or has it in a playlist of theirs or one shared with them.
+    async fn keeps(&self, user: UserId, track: Id<Track>) -> Result<bool> {
+        let keeps = "SELECT EXISTS (SELECT 1 FROM liked l WHERE l.recording_id = t.recording_id AND l.user_id = ?2 AND l.feeling = 'love')
+                         OR EXISTS (SELECT 1 FROM playlist_entry e JOIN playlist p ON p.id = e.playlist_id
+                                     WHERE e.recording_id = t.recording_id
+                                       AND (p.owner_id = ?2 OR EXISTS (SELECT 1 FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?2)))
+                     FROM track t WHERE t.id = ?1";
+        let kept: Option<bool> =
+            sqlx::query_scalar(keeps).bind(track.raw()).bind(user.raw()).fetch_optional(self.reader()).await?;
+        Ok(kept.unwrap_or(false))
     }
 
     /// The file of another library that plays `track` for somebody who keeps the song while nothing else plays it for them:

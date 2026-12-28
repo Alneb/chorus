@@ -252,17 +252,21 @@ async fn a_loved_song_without_a_stream_plays_from_the_owners_file() {
     let w = World::new().await;
     let (song, track) = w.hidden[0];
     let (song, track) = (w.store.uid_of(song).await.unwrap().unwrap(), w.store.uid_of(track).await.unwrap().unwrap());
+    let page = format!("/api/library/tracks/{track}");
+    assert_eq!(w.ask(&w.guest, "GET", &page, None).await.0, StatusCode::NOT_FOUND, "not theirs yet: it is nowhere");
     w.ok(&w.guest, "PUT", &format!("/api/likes/{song}"), Some(json!({"feeling": "love"}))).await;
     let list = w.ok(&w.guest, "POST", "/api/playlists", Some(json!({"name": "Mine"}))).await;
     let list = format!("/api/playlists/{}", list["id"].as_str().unwrap());
     w.ok(&w.guest, "POST", &format!("{list}/entries"), Some(json!({"recordings": [song]}))).await;
     let loved = w.ok(&w.guest, "GET", "/api/likes", None).await[0]["song"]["track"].clone();
     let listed = w.ok(&w.guest, "GET", &list, None).await["entries"][0]["track"].clone();
-    for shown in [&loved, &listed] {
+    // The apps ask for the song by its address before they play it (2026-12-28: "track not found" there still).
+    let asked = w.ok(&w.guest, "GET", &page, None).await;
+    for shown in [&loved, &listed, &asked] {
         let is = (&shown["id"], &shown["streamed"], &shown["codec_known"], &shown["bitrate_kbps"]);
         assert_eq!(is, (&json!(track), &json!("ytmusic"), &json!(false), &Value::Null), "{shown}");
     }
-    let url = loved["stream_url"].as_str().unwrap();
+    let url = asked["stream_url"].as_str().unwrap();
     let play = async || {
         let answer = w.app.clone().oneshot(Request::builder().uri(url).body(Body::empty()).unwrap()).await.unwrap();
         (answer.status(), answer.into_body().collect().await.unwrap().to_bytes())

@@ -20,7 +20,8 @@ library holds only what they love, save and list.
 - A song that only another library has plays for them as a stream: the file, converted, until a stream of a service is found
   ([DISCOVERY](DISCOVERY.md#playlist-songs-not-in-the-library)), and by the rules of
   [Guests](GUESTS.md#the-librarys-files) from then on. The app never says that somebody has it: until then the song is
-  shown as one of YouTube Music (`Store::kept_tracks`).
+  shown as one of YouTube Music (`Store::kept_tracks`), also where an app asks for it by its address, which the
+  phone does before it plays anything (`Store::track_for`). Whoever doesn't keep the song is told there is none.
 - **An administrator sees every folder**, its size and who uses it, and can read the files on the disk.
 - Sharing a playlist shows all its songs to whom it is shared with.
 
