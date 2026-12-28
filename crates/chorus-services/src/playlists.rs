@@ -400,7 +400,7 @@ impl Playlists<'_> {
     ) -> Result<Vec<(PlaylistEntryId, TrackRow)>> {
         let rows = self.store.playlist_entries(user, playlist).await?;
         let recordings: Vec<_> = rows.iter().filter_map(|e| e.matched.recording()).collect();
-        let tracks = self.store.playable_tracks(&recordings).await?;
+        let tracks = self.store.kept_tracks(&recordings).await?;
         Ok(rows.into_iter().filter_map(|e| Some((e.id, tracks.get(&e.matched.recording()?)?.clone()))).collect())
     }
 

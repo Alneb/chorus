@@ -549,7 +549,7 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let mut rows = self.track_rows(&ids).await?;
+        let mut rows = self.rows_to_play(&ids).await?;
         rows.retain(|t| t.source != RowSource::Disc);
         Ok(rows)
     }

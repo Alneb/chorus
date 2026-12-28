@@ -315,7 +315,7 @@ impl Search {
     /// Tracks matching a query (title, artist or album), best first; with no words, by id.
     pub async fn tracks(&self, query: &str, limit: u32, offset: u32) -> chorus_store::Result<Vec<TrackRow>> {
         match self.ranked(Kind::Tracks, query, limit, offset).await? {
-            Some(ids) => self.store.track_rows(&ids).await,
+            Some(ids) => self.store.rows_to_play(&ids).await,
             None => self.store.tracks_page(limit, offset).await,
         }
     }
@@ -327,7 +327,7 @@ impl Search {
         };
         let mut once = self.store.one_place_each(&ids).await?;
         once.truncate(limit as usize);
-        self.store.track_rows(&once).await
+        self.store.rows_to_play(&once).await
     }
 }
 

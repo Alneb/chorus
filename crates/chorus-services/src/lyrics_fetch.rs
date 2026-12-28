@@ -157,8 +157,9 @@ pub async fn lookup_now<L: LyricsLookup>(store: &Store, lookup: &L, rec: Id<Reco
     {
         return Ok(LookupNow::AskedRecently(outcome));
     }
-    let tracks = store.playable_tracks(&[rec]).await?;
-    let Some(song) = tracks.get(&rec).and_then(song_facts) else { return Ok(LookupNow::NotPlayable) };
+    let Some(song) = store.song_to_play(rec).await?.as_ref().and_then(song_facts) else {
+        return Ok(LookupNow::NotPlayable);
+    };
     let outcome = match lookup.get(&song).await {
         Ok(f) => f,
         Err(e) if e.class == RetryClass::Permanent => {

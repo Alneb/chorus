@@ -75,9 +75,6 @@ impl Library<'_> {
         fn albums_after(after: i64, limit: u32) -> Keyset<AlbumRow>;
         fn album(id: Id<Release>) -> Option<AlbumRow>;
         fn album_tracks(id: Id<Release>) -> Vec<TrackRow>;
-        fn track(id: Id<Track>) -> Option<TrackRow>;
-        /// The same for `user`, also where they keep the song and only another library has a file.
-        fn track_for(id: Id<Track>, user: UserId) -> Option<TrackRow>;
         /// The track a stream is filed on, once somebody used it.
         fn track_of_stream(stream: &StreamRef) -> Option<Id<Track>>;
         fn tracks_page(limit: u32, offset: u32) -> Vec<TrackRow>;
@@ -88,7 +85,16 @@ impl Library<'_> {
         /// These rows (by raw id), in id order; missing ones are skipped.
         fn artist_rows(ids: &[i64]) -> Vec<ArtistRow>;
         fn album_rows(ids: &[i64]) -> Vec<AlbumRow>;
-        fn track_rows(ids: &[i64]) -> Vec<TrackRow>;
+    }
+
+    /// A song as whoever asks may play it, also where they keep it and only another library has a file.
+    pub async fn track(&self, id: Id<Track>) -> Result<Option<TrackRow>> {
+        Ok(self.store.track_to_play(id).await?)
+    }
+
+    /// The same of several, by raw ids, in their order; missing ones are skipped.
+    pub async fn track_rows(&self, ids: &[i64]) -> Result<Vec<TrackRow>> {
+        Ok(self.store.rows_to_play(ids).await?)
     }
 
     /// Every edition by `artist` that plays, here or from a stream, oldest first: their page in the apps that
@@ -203,7 +209,7 @@ impl Library<'_> {
     ) -> Result<Mix> {
         let songs = one_each(self.store.mix_candidates(user, years, genre).await?);
         let (order, ids) = self.shuffled(user, &songs, size, seed).await?;
-        Ok(Mix { algorithm: order.0, seed: order.1, tracks: self.store.track_rows(&ids).await? })
+        Ok(Mix { algorithm: order.0, seed: order.1, tracks: self.store.rows_to_play(&ids).await? })
     }
 
     /// Which songs a mix picks, in its order: the shuffler and seed, then the tracks.

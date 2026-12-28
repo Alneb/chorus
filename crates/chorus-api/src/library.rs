@@ -479,8 +479,10 @@ pub async fn album(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Release>,
 ) -> Result<Json<AlbumPage>, ApiError> {
-    let a = state.svc().library().album(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("album"))?;
+    let mut a = state.svc().library().album(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("album"))?;
     let tracks = state.svc().library().album_tracks(id).await.map_err(|e| store_err(&e))?;
+    // The count leaves out what they keep and only another library has; the songs below don't.
+    a.song_count = a.song_count.max(u32::try_from(tracks.len()).unwrap_or(u32::MAX));
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(AlbumPage {
         album: album_dto(&state, &urls, &a),
@@ -526,9 +528,7 @@ pub async fn track(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Track>,
 ) -> Result<Json<TrackDto>, ApiError> {
-    let user = auth.principal.user().id;
-    let t = state.svc().library().track_for(id, user).await;
-    let t = t.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("track"))?;
+    let t = state.svc().library().track(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("track"))?;
     Ok(Json(track_dto(&state, &Urls::for_principal(&auth.principal), &t)))
 }
 

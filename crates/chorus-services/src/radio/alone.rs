@@ -37,7 +37,7 @@ impl Radio<'_> {
             let mut had: HashSet<u64> = mix.tracks.iter().map(|t| Song::called(&t.title, &t.artist)).collect();
             self.fetch_theirs(&artist, &had, with).await;
             let theirs = one_each(self.store.radio_candidates(user, &[artist.id]).await?);
-            let rows = self.store.track_rows(&theirs.iter().map(|c| c.track).collect::<Vec<_>>()).await?;
+            let rows = self.store.rows_to_play(&theirs.iter().map(|c| c.track).collect::<Vec<_>>()).await?;
             let new = rows.iter().filter(|t| had.insert(Song::called(&t.title, &t.artist)));
             tracks.extend(new.map(|t| t.uid).take(MIX));
         }

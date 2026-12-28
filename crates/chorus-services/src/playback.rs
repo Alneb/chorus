@@ -234,12 +234,17 @@ async fn only_elsewhere(
 ) -> Result<Planned, PlaybackError> {
     let file = store.only_others_file(track).await?.ok_or(PlaybackError::NotFound)?;
     let _coming = media.discover.streams_board().watch(user, track);
-    let delivery = choose(Codec::Opus, None, &wish, preset(store, user, &wish).await?);
-    let profile = if let Delivery::Transcode(p) = delivery { p } else { AS_A_STREAM };
+    let profile = as_streamed(store, user, &wish).await?;
     converted(media, &file, profile, wish.offset_secs).await.map_err(|e| {
         warn!(track = track.raw(), error = %e, "the only file of a song, another library's, can't be played");
         PlaybackError::NotFound
     })
+}
+
+/// How the file of a song that has no stream yet is sent in the place of one.
+async fn as_streamed(store: &Store, user: Option<UserId>, wish: &StreamWish<'_>) -> Result<Profile, StoreError> {
+    let delivery = choose(Codec::Opus, None, wish, preset(store, user, wish).await?);
+    Ok(if let Delivery::Transcode(p) = delivery { p } else { AS_A_STREAM })
 }
 
 async fn converted(
@@ -398,7 +403,22 @@ pub async fn playing(
     user: Option<UserId>,
     wish: StreamWish<'_>,
 ) -> Result<Option<Playing>, StoreError> {
-    let Some(source) = store.best_source(track, user, wish.network).await? else { return Ok(None) };
+    let Some(source) = store.best_source(track, user, wish.network).await? else {
+        // Another library's file alone plays it ([`only_elsewhere`]): it is told of as the stream it is to them.
+        if store.only_others_file(track).await?.is_none() {
+            return Ok(None);
+        }
+        let sent = as_streamed(store, user, &wish).await?;
+        return Ok(Some(Playing {
+            codec: Codec::Opus,
+            container: ProviderId::YtMusic.container().to_owned(),
+            bitrate_kbps: None,
+            sample_rate: None,
+            bit_depth: None,
+            channels: None,
+            quality: Some((sent.format, sent.kbps)),
+        }));
+    };
     let full = match (&source, user, discover.full_sound()) {
         (PlaySource::Stream(s), Some(user), Some(full)) => {
             full.would_play(Play { user, device: wish.device, track }, &s.stream).await?

@@ -23,6 +23,22 @@ pub(crate) async fn library_kept_to(conn: &mut sqlx::SqliteConnection, user: i64
     Ok(sqlx::query_scalar(library).bind(user).fetch_optional(conn).await?)
 }
 
+/// The songs user `?2` loves.
+macro_rules! loves {
+    () => {
+        "SELECT l.recording_id FROM liked l WHERE l.user_id = ?2 AND l.feeling = 'love'"
+    };
+}
+
+/// The songs in the playlists of user `?2`, and in those shared with them.
+macro_rules! lists {
+    () => {
+        "SELECT e.recording_id FROM playlist p JOIN playlist_entry e ON e.playlist_id = p.id
+          WHERE e.recording_id IS NOT NULL
+            AND (p.owner_id = ?2 OR EXISTS (SELECT 1 FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?2))"
+    };
+}
+
 /// A question that answers with the id of a copy.
 type CopyQuery<'q> = sqlx::query::QueryScalar<'q, sqlx::Sqlite, i64, sqlx::sqlite::SqliteArguments>;
 
@@ -60,27 +76,79 @@ impl Store {
         Ok(tracks)
     }
 
-    /// [`Self::track`] for `user`, who may have the song from a list of theirs ([`Self::kept_tracks`]): an app asks for it by
-    /// its address before it plays it. Of a song they don't keep, one that only another library has is nowhere.
-    pub async fn track_for(&self, id: Id<Track>, user: UserId) -> Result<Option<TrackRow>> {
-        let here = self.track(id).await?;
-        if here.is_some() || crate::current_library().is_none() || !self.keeps(user, id).await? {
+    /// [`Self::track_rows`] as whoever asks may play them: a song they keep that only another library has is there too, as the
+    /// stream it is to them. An app asks for a song by its address before it plays it, and a mix or a radio is made of rows.
+    /// One they don't keep is nowhere.
+    pub async fn rows_to_play(&self, ids: &[i64]) -> Result<Vec<TrackRow>> {
+        let here = self.track_rows(ids).await?;
+        if crate::current_library().is_none() {
             return Ok(here);
         }
-        let there = crate::own_library::over_all(self.track(id)).await?;
-        Ok(there.filter(|t| matches!(t.source, RowSource::File { .. })).map(as_a_stream))
+        let mut rows: HashMap<i64, TrackRow> = here.iter().map(|t| (t.id.raw(), t.clone())).collect();
+        let missing: Vec<i64> = ids.iter().copied().filter(|id| !rows.contains_key(id)).collect();
+        let kept = self.kept_elsewhere(&missing).await?;
+        if kept.is_empty() {
+            return Ok(here);
+        }
+        rows.extend(kept.into_iter().map(|t| (t.id.raw(), t)));
+        Ok(ids.iter().filter_map(|id| rows.get(id).cloned()).collect())
     }
 
-    /// Whether `user` loves the song of `track`, or has it in a playlist of theirs or one shared with them.
-    async fn keeps(&self, user: UserId, track: Id<Track>) -> Result<bool> {
-        let keeps = "SELECT EXISTS (SELECT 1 FROM liked l WHERE l.recording_id = t.recording_id AND l.user_id = ?2 AND l.feeling = 'love')
-                         OR EXISTS (SELECT 1 FROM playlist_entry e JOIN playlist p ON p.id = e.playlist_id
-                                     WHERE e.recording_id = t.recording_id
-                                       AND (p.owner_id = ?2 OR EXISTS (SELECT 1 FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?2)))
-                     FROM track t WHERE t.id = ?1";
-        let kept: Option<bool> =
-            sqlx::query_scalar(keeps).bind(track.raw()).bind(user.raw()).fetch_optional(self.reader()).await?;
-        Ok(kept.unwrap_or(false))
+    /// [`Self::track`] of [`Self::rows_to_play`].
+    pub async fn track_to_play(&self, id: Id<Track>) -> Result<Option<TrackRow>> {
+        Ok(self.rows_to_play(&[id.raw()]).await?.pop())
+    }
+
+    /// [`Self::playable_tracks`] of one song, also where whoever asks keeps it and only another library has it.
+    pub async fn song_to_play(&self, song: Id<Recording>) -> Result<Option<TrackRow>> {
+        if let Some(track) = self.playable_tracks(&[song]).await?.remove(&song) {
+            return Ok(Some(track));
+        }
+        let Some(user) = crate::own_library::here().and_then(|a| a.user) else { return Ok(None) };
+        let keeps: bool = sqlx::query_scalar(concat!("SELECT ?1 IN (", loves!(), " UNION ALL ", lists!(), ")"))
+            .bind(song.raw())
+            .bind(user.raw())
+            .fetch_one(self.reader())
+            .await?;
+        Ok(if keeps { self.kept_tracks(&[song]).await?.remove(&song) } else { None })
+    }
+
+    /// Those of `tracks`, which have no row for whoever asks, that they keep and another library's file plays.
+    pub(crate) async fn kept_elsewhere(&self, tracks: &[i64]) -> Result<Vec<TrackRow>> {
+        let Some(user) = crate::own_library::here().and_then(|a| a.user).filter(|_| !tracks.is_empty()) else {
+            return Ok(Vec::new());
+        };
+        let keeps = concat!(
+            "SELECT t.id FROM track t WHERE t.id IN (SELECT value FROM json_each(?1)) AND t.recording_id IN (",
+            loves!(),
+            " UNION ALL ",
+            lists!(),
+            ")"
+        );
+        let kept: Vec<i64> = sqlx::query_scalar(keeps)
+            .bind(crate::browse::id_list(tracks)?)
+            .bind(user.raw())
+            .fetch_all(self.reader())
+            .await?;
+        let there = crate::own_library::over_all(self.track_rows(&kept)).await?;
+        Ok(there.into_iter().filter(|t| matches!(t.source, RowSource::File { .. })).map(as_a_stream).collect())
+    }
+
+    /// The tracks of the songs `user` keeps that nothing plays for whoever asks: what another library alone has is among
+    /// them. `loved`: only what they love.
+    pub(crate) async fn silent_kept(&self, user: UserId, loved: bool) -> Result<Vec<i64>> {
+        if crate::current_library().is_none() {
+            return Ok(Vec::new());
+        }
+        let silent = concat!(
+            "SELECT t.id FROM track t WHERE t.recording_id IN (",
+            loves!(),
+            " UNION ALL SELECT * FROM (",
+            lists!(),
+            ") WHERE NOT ?1)
+               AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = t.recording_id AND c.playable = 1)"
+        );
+        Ok(sqlx::query_scalar(silent).bind(loved).bind(user.raw()).fetch_all(self.reader()).await?)
     }
 
     /// The file of another library that plays `track` for somebody who keeps the song while nothing else plays it for them:

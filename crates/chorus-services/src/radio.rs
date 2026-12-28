@@ -352,7 +352,7 @@ impl Radio<'_> {
     ) -> Result<Option<(Start, Here, usize)>> {
         // The song itself, whichever of its tracks this is.
         let song = match from {
-            Named::Track(t) => self.store.track(t).await?.map(|row| row.recording.raw()),
+            Named::Track(t) => self.store.track_to_play(t).await?.map(|row| row.recording.raw()),
             _ => None,
         };
         let artists = self.store.main_artists(from, STARTS).await?;

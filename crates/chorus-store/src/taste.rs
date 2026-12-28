@@ -222,9 +222,32 @@ impl Store {
         genre: Option<Id<Genre>>,
         of: Option<&[i64]>,
     ) -> Result<Vec<MixCandidate>> {
-        let binds = TasteBinds::at(crate::now());
         // Whose library is next to no files shuffles what they love and saved, as their lists show it: a guest too.
         let streams = of.is_none() && self.has_few_files().await?;
+        let mut all = self.songs_among(user, years, genre, of, streams, None).await?;
+        if of.is_some() || streams {
+            let silent = self.silent_kept(user, of.is_none()).await?;
+            if !silent.is_empty() {
+                // What they keep that only another library has: no stream of it is known, and it plays all the same.
+                let kept = self.songs_among(user, years, genre, of, streams, Some(&silent));
+                all.extend(crate::own_library::over_all(kept).await?);
+                all.sort_by_key(|c| c.track);
+            }
+        }
+        Ok(all)
+    }
+
+    /// [`Self::songs_to_pick`] over the files that are seen here; with `only`, of these tracks alone.
+    async fn songs_among(
+        &self,
+        user: Id<User>,
+        years: Years,
+        genre: Option<Id<Genre>>,
+        of: Option<&[i64]>,
+        streams: bool,
+        only: Option<&[i64]>,
+    ) -> Result<Vec<MixCandidate>> {
+        let binds = TasteBinds::at(crate::now());
         let rows = sqlx::query(concat!(
             "SELECT t.id, p.artist_id, rel.release_group_id, t.recording_id,
                     (SELECT MIN(x.to_recording) FROM recording_relation x WHERE x.from_recording = t.recording_id AND x.kind = 'version_of'), ",
@@ -242,6 +265,7 @@ impl Store {
                AND (?7 IS NULL OR t.credit_id IN (SELECT o.credit_id FROM artist_credit_part o
                     WHERE o.position = 0 AND o.artist_id IN (SELECT value FROM json_each(?7))))
                AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1)
+               AND (?12 IS NULL OR t.id IN (SELECT value FROM json_each(?12)))
              ORDER BY t.id"
         ))
         .bind(years.from)
@@ -255,6 +279,7 @@ impl Store {
         .bind(binds.fading.1)
         .bind(binds.fading.2)
         .bind(streams)
+        .bind(only.map(crate::browse::id_list).transpose()?)
         .fetch_all(self.reader())
         .await?;
         let mut out = Vec::with_capacity(rows.len());

@@ -279,6 +279,62 @@ async fn a_loved_song_without_a_stream_plays_from_the_owners_file() {
     assert!(status == StatusCode::OK && bytes.starts_with(b"OggS"), "{status} {:?}", bytes.get(..4));
 }
 
+/// Wherever an app takes a song from, one they love that only the owner has is there and plays, and the owner's others are
+/// nowhere (2026-12-28: a list showed it, and what asked for it next was told that there is no such song).
+#[tokio::test]
+async fn a_loved_song_without_a_stream_is_there_wherever_an_app_asks() {
+    let w = World::new().await;
+    let mut ids = Vec::new();
+    for (song, track) in w.hidden {
+        let (song, track) =
+            (w.store.uid_of(song).await.unwrap().unwrap(), w.store.uid_of(track).await.unwrap().unwrap());
+        ids.push((song.to_string(), track.to_string()));
+    }
+    let [(song, track), (other_song, other)] = &ids[..] else { panic!("{ids:?}") };
+    let love = async |song: &str| {
+        w.ok(&w.guest, "PUT", &format!("/api/likes/{song}"), Some(json!({"feeling": "love"}))).await;
+        w.state.search.refresh().await.unwrap();
+    };
+    let get = async |uri: &str| w.ok(&w.guest, "GET", uri, None).await;
+    let of = |rows: &Value| -> Vec<String> {
+        rows.as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap().to_owned()).collect()
+    };
+    love(song).await;
+    let album = get(&format!("/api/library/tracks/{track}")).await["album_id"].as_str().unwrap().to_owned();
+    let page = get(&format!("/api/library/albums/{album}")).await;
+    assert_eq!((of(&page["tracks"]), &page["album"]["track_count"]), (vec![track.clone()], &json!(1)), "{page}");
+    let around = format!("/api/library/mix-around?item={track}");
+    for (uri, rows) in
+        [("/api/search?q=ghost", "tracks"), ("/api/library/random-tracks", "items"), (around.as_str(), "items")]
+    {
+        let page = get(uri).await;
+        assert_eq!(of(&page[rows]), [track.clone()], "{uri}: {page}");
+        let is = (&page[rows][0]["streamed"], &page[rows][0]["codec_known"], &page[rows][0]["bitrate_kbps"]);
+        assert_eq!(is, (&json!("ytmusic"), &json!(false), &Value::Null), "{uri} tells of a file: {page}");
+    }
+    assert_eq!(get("/api/library/shuffled").await["tracks"], json!([track]));
+
+    // The page a phone keeps of the album.
+    let edition = get(&format!("/api/library/releases/{album}")).await;
+    let printed: Vec<&Value> =
+        edition["media"].as_array().unwrap().iter().flat_map(|m| m["tracks"].as_array().unwrap()).collect();
+    let printed = |id: &str| *printed.iter().find(|t| t["id"] == id).unwrap();
+    let is = |id: &str| (printed(id)["playable"].clone(), printed(id).get("streamed").cloned().unwrap_or_default());
+    assert_eq!((is(track), is(other)), ((json!(true), json!("ytmusic")), (json!(false), Value::Null)), "{edition}");
+
+    // Its words are looked for, and nobody learns from that what else is here.
+    let asker = w.store.asker(w.guest_id).await.unwrap();
+    let words = async |song: Id<Recording>| {
+        chorus_store::within(asker, w.store.song_to_play(song)).await.unwrap().map(|t| t.title)
+    };
+    assert_eq!((words(w.hidden[0].0).await.as_deref(), words(w.hidden[1].0).await), (Some("Ghost Hardware"), None));
+
+    love(other_song).await;
+    let radio = w.ok(&w.guest, "POST", "/api/radio", Some(json!({"item": track}))).await;
+    assert_eq!(radio["tracks"][0], json!(track), "a radio from a song begins with it: {radio}");
+    assert_eq!(get("/api/library/shuffled").await["tracks"].as_array().unwrap().len(), 2);
+}
+
 /// The words in the owner's file are shown to a guest too: whose they are
 /// isn't said, and what a person here wrote is theirs.
 #[tokio::test]
