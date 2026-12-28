@@ -82,7 +82,7 @@ impl Store {
     }
 
     /// The songs a person's smart playlists draw from, with what a rule can ask: the library's, and the
-    /// streamed ones they played or love. Not the hidden ones, those they hate, or what can't play.
+    /// streamed ones they played, love or saved the album of. Not the hidden ones, those they hate, or what can't play.
     pub async fn smart_songs(&self, user: UserId, asked: Asked) -> Result<Vec<SongFacts>> {
         let u = user.raw();
         let elsewhere = crate::browse::id_list(&self.kept_songs_elsewhere(user).await?)?;
@@ -90,7 +90,10 @@ impl Store {
             r#"WITH mine AS MATERIALIZED (
                    SELECT id FROM recording WHERE owned = 1
                    UNION SELECT recording_id FROM liked WHERE user_id = ?1 AND recording_id IS NOT NULL AND feeling = 'love'
-                   UNION SELECT recording_id FROM listen_link WHERE user_id = ?1)
+                   UNION SELECT recording_id FROM listen_link WHERE user_id = ?1
+                   UNION SELECT x.recording_id FROM star s JOIN release y ON y.release_group_id = s.release_group_id AND y.hidden = 0
+                                                           JOIN track x ON x.release_id = y.id
+                         WHERE s.user_id = ?1)
                SELECT rec.id AS "id!: i64", t.title AS "title!: String", t.credit_id AS "credit!: i64",
                       r.credit_id AS "album_credit!: i64", ra.text AS "album!: String",
                       (SELECT y.year FROM release_year y WHERE y.release_id = r.id) AS "year?: i64",

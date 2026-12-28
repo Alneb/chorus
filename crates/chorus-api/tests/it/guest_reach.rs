@@ -308,7 +308,7 @@ async fn a_loved_song_without_a_stream_is_there_wherever_an_app_asks() {
         [("/api/search?q=ghost", "tracks"), ("/api/library/random-tracks", "items"), (around.as_str(), "items")]
     {
         let page = get(uri).await;
-        assert_eq!(of(&page[rows]), [track.clone()], "{uri}: {page}");
+        assert_eq!(of(&page[rows]), std::slice::from_ref(track), "{uri}: {page}");
         let is = (&page[rows][0]["streamed"], &page[rows][0]["codec_known"], &page[rows][0]["bitrate_kbps"]);
         assert_eq!(is, (&json!("ytmusic"), &json!(false), &Value::Null), "{uri} tells of a file: {page}");
     }
