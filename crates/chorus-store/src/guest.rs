@@ -99,18 +99,23 @@ impl Store {
         Ok(self.rows_to_play(&[id.raw()]).await?.pop())
     }
 
-    /// [`Self::playable_tracks`] of one song, also where whoever asks keeps it and only another library has it.
-    pub async fn song_to_play(&self, song: Id<Recording>) -> Result<Option<TrackRow>> {
-        if let Some(track) = self.playable_tracks(&[song]).await?.remove(&song) {
-            return Ok(Some(track));
-        }
-        let Some(user) = crate::own_library::here().and_then(|a| a.user) else { return Ok(None) };
-        let keeps: bool = sqlx::query_scalar(concat!("SELECT ?1 IN (", loves!(), " UNION ALL ", lists!(), ")"))
-            .bind(song.raw())
+    /// [`Self::playable_tracks`] as whoever asks may play them: with the songs they keep that only another library has, and
+    /// nothing of its others. For songs that may come from elsewhere than a list of theirs, as what they heard.
+    pub async fn songs_to_play(&self, songs: &[Id<Recording>]) -> Result<HashMap<Id<Recording>, TrackRow>> {
+        let mut tracks = self.playable_tracks(songs).await?;
+        let silent: Vec<i64> = songs.iter().filter(|s| !tracks.contains_key(s)).map(|s| s.raw()).collect();
+        let Some(user) = crate::own_library::here().and_then(|a| a.user).filter(|_| !silent.is_empty()) else {
+            return Ok(tracks);
+        };
+        let keeps = concat!("SELECT value FROM json_each(?1) WHERE value IN (", loves!(), " UNION ALL ", lists!(), ")");
+        let kept: Vec<i64> = sqlx::query_scalar(keeps)
+            .bind(crate::browse::id_list(&silent)?)
             .bind(user.raw())
-            .fetch_one(self.reader())
+            .fetch_all(self.reader())
             .await?;
-        Ok(if keeps { self.kept_tracks(&[song]).await?.remove(&song) } else { None })
+        let kept: Vec<Id<Recording>> = kept.into_iter().map(Id::from_raw).collect();
+        tracks.extend(self.kept_tracks(&kept).await?);
+        Ok(tracks)
     }
 
     /// Those of `tracks`, which have no row for whoever asks, that they keep and another library's file plays.

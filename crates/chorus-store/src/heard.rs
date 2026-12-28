@@ -93,7 +93,7 @@ impl Store {
 
     pub async fn heard_songs(&self, user: UserId, q: HeardQuery) -> Result<Vec<Heard<TrackRow>>> {
         let counted = self.counted(user, false, q).await?;
-        let rows = self.track_rows(&ids(&counted)).await?;
+        let rows = self.rows_to_play(&ids(&counted)).await?;
         Ok(joined(&counted, rows, |t| t.id.raw()))
     }
 
@@ -123,7 +123,7 @@ impl Store {
         .bind(i64::from(q.offset))
         .fetch_all(self.reader())
         .await?;
-        let rows = self.track_rows(&ids(&counted)).await?;
+        let rows = self.rows_to_play(&ids(&counted)).await?;
         Ok(joined(&counted, rows, |t| t.id.raw()))
     }
 
@@ -253,7 +253,7 @@ impl Store {
     pub async fn heard_again(&self, songs: &[Forgotten]) -> Result<Vec<Heard<TrackRow>>> {
         let counted: Vec<Counted> =
             songs.iter().map(|s| Counted { id: s.track, plays: i64::from(s.plays), last: s.last.0 }).collect();
-        let rows = self.track_rows(&ids(&counted)).await?;
+        let rows = self.rows_to_play(&ids(&counted)).await?;
         Ok(joined(&counted, rows, |t| t.id.raw()))
     }
 

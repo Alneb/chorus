@@ -29,13 +29,13 @@ pub(crate) struct Songs<'a> {
     now: UnixMs,
 }
 
-/// The track each of `recordings` plays as. One that plays nothing is absent.
+/// The track each of `recordings` plays as for whoever asks. One that plays nothing for them is absent.
 pub(crate) async fn tracks_for(
     state: &ApiState,
     urls: &Urls,
     recordings: &[Id<Recording>],
 ) -> Result<HashMap<Id<Recording>, TrackDto>, ApiError> {
-    Ok(dtos(state, urls, state.svc().playlists().playable_tracks(recordings).await.map_err(service_err)?))
+    Ok(dtos(state, urls, state.svc().playlists().songs_to_play(recordings).await.map_err(service_err)?))
 }
 
 fn dtos(state: &ApiState, urls: &Urls, rows: HashMap<Id<Recording>, TrackRow>) -> HashMap<Id<Recording>, TrackDto> {

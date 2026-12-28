@@ -463,7 +463,7 @@ pub(crate) async fn entry_found(
     let ended = |outcome| EntryFound { outcome, track: None, kept: false, offers: Vec::new(), why: None };
     Ok(match found {
         FoundEntry::Plays { recording, kept } => {
-            let tracks = state.svc().playlists().playable_tracks(&[recording]).await.map_err(service_err)?;
+            let tracks = state.svc().playlists().songs_to_play(&[recording]).await.map_err(service_err)?;
             let urls = Urls::for_principal(principal);
             if let Some(t) = tracks.get(&recording)
                 && let Some(metadata) = &state.ports.metadata

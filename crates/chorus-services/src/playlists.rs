@@ -146,7 +146,7 @@ impl Playlists<'_> {
         fn playlist_members(user: UserId, playlist: PlaylistId) -> Vec<MemberRow>;
         fn playlist_entries(user: UserId, playlist: PlaylistId) -> Vec<EntryRow>;
         /// The track that plays for each recording that has one.
-        fn playable_tracks(recordings: &[Id<Recording>]) -> HashMap<Id<Recording>, TrackRow>;
+        fn songs_to_play(recordings: &[Id<Recording>]) -> HashMap<Id<Recording>, TrackRow>;
         /// The same of songs the caller keeps, also where only another library has a file.
         fn kept_tracks(recordings: &[Id<Recording>]) -> HashMap<Id<Recording>, TrackRow>;
         /// How the last stream lookup of each of these entries ended (never tried: absent).

@@ -325,7 +325,7 @@ async fn a_loved_song_without_a_stream_is_there_wherever_an_app_asks() {
     // Its words are looked for, and nobody learns from that what else is here.
     let asker = w.store.asker(w.guest_id).await.unwrap();
     let words = async |song: Id<Recording>| {
-        chorus_store::within(asker, w.store.song_to_play(song)).await.unwrap().map(|t| t.title)
+        chorus_store::within(asker, w.store.songs_to_play(&[song])).await.unwrap().remove(&song).map(|t| t.title)
     };
     assert_eq!((words(w.hidden[0].0).await.as_deref(), words(w.hidden[1].0).await), (Some("Ghost Hardware"), None));
 
