@@ -21,7 +21,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chorus_search::{Index, Page, SearchIndex, Weights};
+use chorus_search::{Index, SearchIndex, Weights};
 use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Editions, LyricsHit, Store, TrackRow};
 use tokio::sync::watch;
 use tracing::{error, info, warn};

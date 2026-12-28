@@ -439,7 +439,7 @@ async fn a_song_of_several_artists_names_each() {
 }
 
 #[tokio::test]
-async fn a_guests_radio_is_made_of_new_music() {
+async fn a_guests_radio_is_made_of_what_streams() {
     let s = Server::start(true).await;
     let found = s.ok("GET", "/api/discover/search?q=alder", None).await;
     let song =
@@ -450,8 +450,7 @@ async fn a_guests_radio_is_made_of_new_music() {
     s.until("more come while it plays", async |s| s.queue().await.len() > 7).await;
     for t in s.queue().await {
         let seen = s.ok("GET", &format!("/api/library/tracks/{t}"), None).await;
-        assert_eq!(seen["streamed"], "ytmusic", "{seen}");
-        assert!(seen["title"].as_str().unwrap().ends_with(" Song"), "never one of the library's: {seen}");
+        assert_eq!(seen["streamed"], "ytmusic", "the library's songs too, and nothing says that they are files: {seen}");
     }
     // One they reached they can turn away.
     let recording = song["recording"].as_str().unwrap();

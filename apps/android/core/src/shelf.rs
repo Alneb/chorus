@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use chorus_client_core::cover::Of;
 use chorus_client_core::heard::Heard;
-use chorus_client_core::library::{self, Library, Marks};
+use chorus_client_core::library::{self, Hit, Library, Marks};
 use chorus_client_core::offline::Pin;
 use chorus_client_core::sorting::{self, Choice, Keys, Order};
 use chorus_client_core::where_is::Shown;

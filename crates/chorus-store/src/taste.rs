@@ -403,7 +403,7 @@ mod tests {
                 album: None,
                 year: None,
                 duration: None,
-                place: Default::default(),
+                place: crate::TrackPlace::default(),
                 explicit: false,
             };
             streams.push(tx.materialise_stream(&new).await.unwrap().recording);
