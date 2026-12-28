@@ -1651,7 +1651,7 @@ def the_server_and_a_scan(p: Phone) -> None:
 
 @step
 def everybody_has_their_own_library(p: Phone) -> None:
-    """A guest's is empty, a member has one of their own, and nobody is told of another's. From here on the server has two."""
+    """A guest's is empty, a member has one of their own, and no list has another's: only a search finds it. From here on the server has two."""
     url = sys.argv[1]
     admin = Admin(urlsplit(url).port or 80)
     admin.person("gina", guest=True)
@@ -1662,8 +1662,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
     look(p, "guest")
     p.tap("Search", last=True)
     look_for(p, "Harbour")
-    time.sleep(4)  # the server's own answer, and the streaming services' refusal
-    not_told_of(p, "Harbour Lights", "Second Wind")
+    p.see("Second Wind", 20)  # a search finds what plays, whoever has it
     look(p, "guest-search")
     if "mInputShown=true" in p.shell("dumpsys input_method"):
         p.back()  # the keyboard, which is over the tabs
@@ -1692,8 +1691,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.see("You played Signal")
     p.tap("Clear")
     p.type("Find a song", "Harbour")
-    time.sleep(4)
-    not_told_of(p, "Harbour Lights", "Second Wind")
+    p.see("Harbour Lights", 20)
     look(p, "guest-which-song")
     p.back()
     if p.find("Which song is it?"):
@@ -1734,8 +1732,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.back()  # out of “More…”, then out of the menu
     p.tap("Search", last=True)
     look_for(p, "Lantern")
-    p.see("Nothing here by that name.", 20)
-    not_told_of(p, "Marrow", "Tin Orchard")
+    p.see("Harbour Lights", 20)  # whose song it is: it plays, and isn't Ben's
     look(p, "own-search")
     home(p)
     p.tap("Settings")
