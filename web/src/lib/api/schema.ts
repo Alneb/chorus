@@ -5124,6 +5124,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/wrapped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A year of the user's listening told as a story, from 1 January to 15 November. It comes out on 1 December.
+         *     `null`: too little was played.
+         */
+        get: operations["wrapped"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/artist-image/{id}": {
         parameters: {
             query?: never;
@@ -5782,6 +5802,13 @@ export interface components {
              */
             limit_bytes?: number | null;
             name: components["schemas"]["CacheName"];
+        };
+        CameBack: {
+            /** Format: int32 */
+            plays: number;
+            /** @description When it was last heard before that. */
+            silent_since: string;
+            track: components["schemas"]["TrackDto"];
         };
         /** @description One candidate, judged when the lookup was about one of our releases. */
         CandidateDto: {
@@ -7195,6 +7222,12 @@ export interface components {
         FindSong: {
             id: string;
         };
+        FirstSong: {
+            date: string;
+            /** @description `HH:MM`. */
+            time: string;
+            track: components["schemas"]["TrackDto"];
+        };
         /** @description What makes an album that a magazine praises one for this user. */
         FitsDto: {
             /** @enum {string} */
@@ -7350,6 +7383,36 @@ export interface components {
             by_hand: boolean;
             /** @description The strongest first. */
             genres: string[];
+        };
+        /** @description Played a lot, then no more. */
+        GotAway: {
+            artist: components["schemas"]["ArtistDto"];
+            /** @description When last. */
+            date: string;
+            /** Format: int32 */
+            plays: number;
+        };
+        Habits: {
+            /**
+             * Format: float
+             * @description How often the next song was from the same album.
+             */
+            albums: number;
+            /**
+             * Format: float
+             * @description Plays of artists first heard that year.
+             */
+            new_artists: number;
+            /**
+             * Format: float
+             * @description Plays of songs at most three years old.
+             */
+            new_releases: number;
+            /**
+             * Format: float
+             * @description Plays of songs that were played fewer than five times.
+             */
+            variety: number;
         };
         /** @description The server moving playback between endpoints (see [`Command`]). */
         Handoff: {
@@ -7954,6 +8017,18 @@ export interface components {
          * @description A Listen's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         ListenUid: Brand<string, "ListenUid">;
+        /** @description Half of the plays came out in `middle_year` or later; whoever was 18 then is `age` now. */
+        ListeningAge: {
+            /** Format: int32 */
+            age: number;
+            /** Format: int32 */
+            middle_year: number;
+            /**
+             * Format: int32
+             * @description The year before.
+             */
+            was?: number | null;
+        };
         /** @description A setting held by a `chorusd serve` flag. */
         LockedSettingDto: {
             by: components["schemas"]["SettingLock"];
@@ -7983,6 +8058,11 @@ export interface components {
         };
         /** @enum {string} */
         LoginMethod: "password" | "oidc" | "proxy";
+        LongestDay: {
+            date: string;
+            /** Format: int32 */
+            minutes: number;
+        };
         LookUpClientDto: {
             /** @description The request's `context`, sent as it is. */
             context: Record<string, never>;
@@ -8786,6 +8866,17 @@ export interface components {
             /** Format: int32 */
             offset: number;
         };
+        PartOfDay: {
+            /** @description The most played first, three at most. */
+            artists: components["schemas"]["ArtistDto"][];
+            /** Format: int32 */
+            plays: number;
+            /**
+             * Format: int32
+             * @description Of the first one.
+             */
+            theirs: number;
+        };
         /** @description A username and password. */
         PasswordLogin: {
             password: string;
@@ -8888,6 +8979,12 @@ export interface components {
             role: components["schemas"]["CreditRole"];
             /** @description What the role leaves out, in Discogs' words: "electric guitar". */
             what?: string | null;
+        };
+        /** @description Four questions, each answered by a share from 0 to 1, and the name of what they make together. */
+        Personality: {
+            is: components["schemas"]["Habits"];
+            name: string;
+            was?: components["schemas"]["Habits"] | null;
         };
         /** @description A fetched picture, to show with its author and licence. */
         PictureDto: {
@@ -9753,6 +9850,33 @@ export interface components {
          * @description A Release's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         ReleaseUid: Brand<string, "ReleaseUid">;
+        Remarkable: {
+            artist: components["schemas"]["ArtistDto"];
+            /** @enum {string} */
+            kind: "one_artist";
+            /** Format: int32 */
+            of: number;
+            /** Format: int32 */
+            plays: number;
+        } | {
+            /** Format: int32 */
+            artists: number;
+            /** @enum {string} */
+            kind: "new_artists";
+        } | {
+            /** @enum {string} */
+            kind: "old";
+            /** Format: int32 */
+            year: number;
+        } | {
+            genres: string[];
+            /** @enum {string} */
+            kind: "unusual";
+        };
+        RemarkableDay: {
+            date: string;
+            why: components["schemas"]["Remarkable"];
+        };
         /** @description Remote control a client may send to another endpoint. */
         Remote: {
             /** @enum {string} */
@@ -11894,10 +12018,61 @@ export interface components {
             /** @description Its page at Bandcamp. */
             url: string;
         };
+        /** @description The story. A part with too little to say is absent, and its screen is left out. */
+        Wrapped: {
+            age?: components["schemas"]["ListeningAge"] | null;
+            /** @description The five most played, with their plays in each month. */
+            artists: components["schemas"]["WrappedArtist"][];
+            /** @description Songs heard again after two years or more, the most played first. */
+            came_back: components["schemas"]["CameBack"][];
+            /** @description Plays on each day from 1 January to the last day. */
+            days: number[];
+            first?: components["schemas"]["FirstSong"] | null;
+            got_away?: components["schemas"]["GotAway"] | null;
+            longest?: components["schemas"]["LongestDay"] | null;
+            /** Format: int32 */
+            minutes: number;
+            morning?: components["schemas"]["PartOfDay"] | null;
+            /** @description Up to a hundred, the most played first: for a playlist. */
+            most_played: components["schemas"]["RecordingUid"][];
+            night?: components["schemas"]["PartOfDay"] | null;
+            personality?: components["schemas"]["Personality"] | null;
+            /** Format: int32 */
+            plays: number;
+            /** @description At most four, the most telling first. */
+            remarkable: components["schemas"]["RemarkableDay"][];
+            /** @description The five most played. */
+            songs: components["schemas"]["WrappedSong"][];
+            /** @description Its last day, `YYYY-MM-DD`: a story comes out in December and ends in the middle of November. */
+            until: string;
+            /** Format: int32 */
+            year: number;
+            /** @description Who was played most in each year there is, the oldest first. */
+            years: components["schemas"]["YearOf"][];
+        };
+        WrappedArtist: {
+            artist: components["schemas"]["ArtistDto"];
+            /** @description From January. */
+            months: number[];
+            /** Format: int32 */
+            plays: number;
+        };
+        WrappedSong: {
+            /** Format: int32 */
+            plays: number;
+            track: components["schemas"]["TrackDto"];
+        };
         /** @description A year some albums of the library are from. */
         YearDto: {
             /** Format: int32 */
             albums: number;
+            /** Format: int32 */
+            year: number;
+        };
+        YearOf: {
+            artist: components["schemas"]["ArtistDto"];
+            /** Format: int32 */
+            plays: number;
             /** Format: int32 */
             year: number;
         };
@@ -11992,6 +12167,7 @@ export type SchemaBeside = components['schemas']['Beside'];
 export type SchemaBringPlaylist = components['schemas']['BringPlaylist'];
 export type SchemaCacheName = components['schemas']['CacheName'];
 export type SchemaCacheUse = components['schemas']['CacheUse'];
+export type SchemaCameBack = components['schemas']['CameBack'];
 export type SchemaCandidateDto = components['schemas']['CandidateDto'];
 export type SchemaChangeDto = components['schemas']['ChangeDto'];
 export type SchemaChangePassword = components['schemas']['ChangePassword'];
@@ -12127,6 +12303,7 @@ export type SchemaFileTagsIn = components['schemas']['FileTagsIn'];
 export type SchemaFilesOf = components['schemas']['FilesOf'];
 export type SchemaFindEntry = components['schemas']['FindEntry'];
 export type SchemaFindSong = components['schemas']['FindSong'];
+export type SchemaFirstSong = components['schemas']['FirstSong'];
 export type SchemaFitsDto = components['schemas']['FitsDto'];
 export type SchemaFolderDto = components['schemas']['FolderDto'];
 export type SchemaFolderPatch = components['schemas']['FolderPatch'];
@@ -12142,6 +12319,8 @@ export type SchemaGenreIndex = components['schemas']['GenreIndex'];
 export type SchemaGenreSongs = components['schemas']['GenreSongs'];
 export type SchemaGenreUid = components['schemas']['GenreUid'];
 export type SchemaGenresOf = components['schemas']['GenresOf'];
+export type SchemaGotAway = components['schemas']['GotAway'];
+export type SchemaHabits = components['schemas']['Habits'];
 export type SchemaHandoff = components['schemas']['Handoff'];
 export type SchemaHeardAlbum = components['schemas']['HeardAlbum'];
 export type SchemaHeardArtist = components['schemas']['HeardArtist'];
@@ -12200,11 +12379,13 @@ export type SchemaListenRecap = components['schemas']['ListenRecap'];
 export type SchemaListenStats = components['schemas']['ListenStats'];
 export type SchemaListenStreak = components['schemas']['ListenStreak'];
 export type SchemaListenUid = components['schemas']['ListenUid'];
+export type SchemaListeningAge = components['schemas']['ListeningAge'];
 export type SchemaLockedSettingDto = components['schemas']['LockedSettingDto'];
 export type SchemaLogLevel = components['schemas']['LogLevel'];
 export type SchemaLogLine = components['schemas']['LogLine'];
 export type SchemaLoggedOut = components['schemas']['LoggedOut'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
+export type SchemaLongestDay = components['schemas']['LongestDay'];
 export type SchemaLookUpClientDto = components['schemas']['LookUpClientDto'];
 export type SchemaLookUpDto = components['schemas']['LookUpDto'];
 export type SchemaLookupIn = components['schemas']['LookupIn'];
@@ -12278,6 +12459,7 @@ export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
 export type SchemaPageArtistDto = components['schemas']['Page_ArtistDto'];
 export type SchemaPageReleaseGroupDto = components['schemas']['Page_ReleaseGroupDto'];
 export type SchemaPageTrackDto = components['schemas']['Page_TrackDto'];
+export type SchemaPartOfDay = components['schemas']['PartOfDay'];
 export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
 export type SchemaPastQueueDto = components['schemas']['PastQueueDto'];
 export type SchemaPastQueueSongs = components['schemas']['PastQueueSongs'];
@@ -12287,6 +12469,7 @@ export type SchemaPathRuleSet = components['schemas']['PathRuleSet'];
 export type SchemaPatternPreview = components['schemas']['PatternPreview'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
 export type SchemaPersonDto = components['schemas']['PersonDto'];
+export type SchemaPersonality = components['schemas']['Personality'];
 export type SchemaPictureDto = components['schemas']['PictureDto'];
 export type SchemaPlayEventIn = components['schemas']['PlayEventIn'];
 export type SchemaPlayEventKind = components['schemas']['PlayEventKind'];
@@ -12371,6 +12554,8 @@ export type SchemaReleaseGroupPage = components['schemas']['ReleaseGroupPage'];
 export type SchemaReleaseGroupUid = components['schemas']['ReleaseGroupUid'];
 export type SchemaReleaseStatus = components['schemas']['ReleaseStatus'];
 export type SchemaReleaseUid = components['schemas']['ReleaseUid'];
+export type SchemaRemarkable = components['schemas']['Remarkable'];
+export type SchemaRemarkableDay = components['schemas']['RemarkableDay'];
 export type SchemaRemote = components['schemas']['Remote'];
 export type SchemaRemoteHitDto = components['schemas']['RemoteHitDto'];
 export type SchemaRemoteKind = components['schemas']['RemoteKind'];
@@ -12559,7 +12744,11 @@ export type SchemaWaveformDto = components['schemas']['WaveformDto'];
 export type SchemaWebLinkDto = components['schemas']['WebLinkDto'];
 export type SchemaWhoseSongs = components['schemas']['WhoseSongs'];
 export type SchemaWishDto = components['schemas']['WishDto'];
+export type SchemaWrapped = components['schemas']['Wrapped'];
+export type SchemaWrappedArtist = components['schemas']['WrappedArtist'];
+export type SchemaWrappedSong = components['schemas']['WrappedSong'];
 export type SchemaYearDto = components['schemas']['YearDto'];
+export type SchemaYearOf = components['schemas']['YearOf'];
 export type SchemaYearPlays = components['schemas']['YearPlays'];
 export type SchemaYoutubeCookies = components['schemas']['YoutubeCookies'];
 export type SchemaYoutubeCookiesFailure = components['schemas']['YoutubeCookiesFailure'];
@@ -26366,6 +26555,56 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wrapped: {
+        parameters: {
+            query: {
+                year: number;
+                /** @description How far the caller's clock is ahead of UTC in January (default 0). */
+                january_offset_minutes?: number;
+                /** @description The same in July. */
+                july_offset_minutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wrapped"] | null;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description it isn't out yet */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
