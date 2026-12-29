@@ -3,6 +3,8 @@
 
 /** Where the last searches are (ui/searched.svelte.ts). */
 export const SEARCHED = "chorus.searched";
+/** The year of birth, for those who compare it with their listening age (pages/Wrapped.svelte). */
+export const BORN = "chorus.born";
 
 /** The object kept under `key`, or an empty one. */
 export function readStored(key: string): Partial<Record<string, unknown>> {

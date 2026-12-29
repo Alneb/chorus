@@ -1,6 +1,7 @@
 <script lang="ts">
   // A year told as a story, one screen after the other: tap the right side to go on, the left to go back. Only the
   // person themselves sees it; a screen can be sent as a picture.
+  import { Portal } from "bits-ui";
   import { api, type Schemas } from "../lib/api/client";
   import { mediaUrl } from "../lib/app";
   import { changes } from "../lib/changes.svelte";
@@ -8,9 +9,11 @@
   import { notices } from "../lib/notices.svelte";
   import { shareCard } from "../lib/recapCard";
   import { router } from "../lib/router.svelte";
+  import { BORN, readStored, writeStored } from "../lib/stored";
+  import { ask } from "../lib/ui/ask.svelte";
   import Load from "../lib/ui/Load.svelte";
   import { pageName } from "../lib/ui/pageName.svelte";
-  import { clocks, guesses, HABITS, latestOut, RACERS, screens, type Screen } from "../lib/wrapped";
+  import { besideReal, bornIn, clocks, guesses, HABITS, latestOut, RACERS, screens, type Screen } from "../lib/wrapped";
   import { wrappedCard } from "../lib/wrappedCard";
   type Year = Schemas["Wrapped"];
 
@@ -21,6 +24,15 @@
   let guessed: string | undefined = $state();
   let making = $state(false);
   let count = $state(0);
+
+  // Kept in this browser only, and forgotten when signing out.
+  let born = $state(bornIn(String(readStored(BORN)["year"] ?? ""), newest));
+  async function compare(): Promise<void> {
+    const typed = await ask.name({ title: "When were you born?", text: "It stays in this browser. Type 0 to forget it.", action: "Compare", what: "Year", name: String(born ?? "") });
+    if (typed === undefined) return;
+    born = bornIn(typed, year);
+    writeStored(BORN, born === undefined ? {} : { year: born });
+  }
 
   const load = (y: number) => async (): Promise<Year | null> => {
     const told = must(await api.GET("/api/wrapped", { params: { query: { year: y, ...clocks(y) } } })) as Year | null;
@@ -70,7 +82,7 @@
   };
 
   function key(e: KeyboardEvent): void {
-    if (e.target instanceof HTMLSelectElement) return;
+    if (e.target instanceof HTMLSelectElement || ask.question !== undefined) return;
     if (e.key === "ArrowRight") at = Math.min(Math.max(0, count - 1), at + 1);
     else if (e.key === "ArrowLeft") at = Math.max(0, at - 1);
     else if (e.key === "Escape") leave();
@@ -79,6 +91,7 @@
 
 <svelte:window onkeydown={key} />
 
+<Portal>
 <div class="room">
   <header>
     <h1 {@attach pageName.is("Wrapped")}>Wrapped</h1>
@@ -123,6 +136,7 @@
                     {/each}
                   </svg>
                 {/if}
+                {#if s.id === "age" && born !== undefined && y.age}<p class="rise later"><b>{besideReal(y.age.age, born, year)}</b></p>{/if}
                 {#if s.text !== undefined}<p class="rise later">{s.text}</p>{/if}
                 {#if s.rows !== undefined}
                   <ul class="rise later">{#each s.rows as r, i (i)}<li class:strong={r.strong}>{#if r.dot !== undefined}<i style:background={r.dot}></i>{/if}<span><b>{r.name}</b>{#if r.by !== undefined}<small>{r.by}</small>{/if}</span>{#if r.count !== undefined}<em>{r.count}</em>{/if}</li>{/each}</ul>
@@ -160,6 +174,7 @@
           {/key}
           <p class="acts">
             {#if s.id !== "guess"}<button type="button" class="plain" disabled={making} onclick={() => { notices.attempt(share(s, y)); }}>{making ? "Drawing…" : "Share this screen"}</button>{/if}
+            {#if s.id === "age"}<button type="button" class="plain" onclick={() => { notices.attempt(compare()); }}>{born === undefined ? "Compare with my age" : "Change my age"}</button>{/if}
             {#if s.id === "end"}<button type="button" class="plain" onclick={() => { notices.attempt(keep(y)); }}>Make a playlist of your top {y.most_played.length}</button><button type="button" class="plain" onclick={() => { tell(year); }}>Again</button>{/if}
           </p>
         {/if}
@@ -167,12 +182,13 @@
     {/snippet}
   </Load>
 </div>
+</Portal>
 
 <style>
   /* A room of its own, with its own colours: the story isn't a page of the library. */
   .room {
     position: fixed;
-    z-index: 60;
+    z-index: 32;
     inset: 0;
     display: flex;
     flex-direction: column;

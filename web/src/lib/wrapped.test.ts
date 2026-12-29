@@ -1,7 +1,7 @@
 // A year's story in words. `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changed, clocks, dayOf, isOut, latestOut, screens } from "./wrapped.ts";
+import { besideReal, bornIn, changed, clocks, dayOf, isOut, latestOut, screens } from "./wrapped.ts";
 
 type Year = Parameters<typeof screens>[0];
 const artist = (name: string) => ({ id: name, name, album_count: 1, picture_url: null });
@@ -31,6 +31,13 @@ void test("a personality is told against the year before", () => {
   assert.equal(changed({ name: "", is, was }, 2026), "Compared with 2025: fewer repeats, more new releases and more new artists.");
   assert.equal(changed({ name: "", is, was: is }, 2026), "You listen as you did in 2025.");
   assert.equal(changed({ name: "", is, was: null }, 2026), "This is how you listen.");
+});
+
+void test("the listening age beside the real one", () => {
+  assert.equal(besideReal(26, 1996, 2026), "You turned 30: your ears are 4 years younger.");
+  assert.equal(besideReal(31, 1996, 2026), "You turned 30: your ears are a year older.");
+  assert.equal(besideReal(30, 1996, 2026), "Just as old as you turned in 2026.");
+  assert.deepEqual([bornIn(" 1996 ", 2026), bornIn("96", 2026), bornIn("2030", 2026), bornIn("", 2026)], [1996, undefined, undefined, undefined]);
 });
 
 void test("a story comes out in December", () => {

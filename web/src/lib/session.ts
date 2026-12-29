@@ -4,7 +4,7 @@ import { answered } from "./trouble";
 import { api, type Schemas } from "./api/client";
 import { forgetLasting, lastingFor } from "./lasting";
 import { live } from "./live.svelte";
-import { readStored, SEARCHED, writeStored } from "./stored";
+import { BORN, readStored, SEARCHED, writeStored } from "./stored";
 
 export type Me = Schemas["Me"];
 
@@ -101,6 +101,7 @@ export async function signOut(): Promise<void> {
   await forgetLasting();
   writeStored(LAST, {});
   writeStored(SEARCHED, {});
+  writeStored(BORN, {});
   if (inApp) {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("sign_out");

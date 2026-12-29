@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.chorus.android.ui.Born
 import org.chorus.android.ui.Searched
 import org.chorus.android.ui.downloadsFolder
 import org.chorus.android.ui.signOutOfBandcamp
@@ -370,6 +371,7 @@ class Model(private val context: Context) : Listener {
     sought = Sought()
     answers.forget()
     Searched.forget(context)
+    Born.keep(context, null)
     updates.newer.value = null
     corrects.value = false
     who.value = null

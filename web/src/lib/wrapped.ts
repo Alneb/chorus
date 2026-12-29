@@ -109,6 +109,20 @@ function age(y: Year, a: Schemas["ListeningAge"]): Screen {
   };
 }
 
+/** A year of birth as somebody typed it; nothing for one that can't be. */
+export function bornIn(typed: string, year: number): number | undefined {
+  const born = Number(typed.trim());
+  return Number.isInteger(born) && born > year - 120 && born < year ? born : undefined;
+}
+
+/** The listening age beside the real one. */
+export function besideReal(age: number, born: number, year: number): string {
+  const real = year - born;
+  if (age === real) return `Just as old as you turned in ${String(year)}.`;
+  const by = Math.abs(age - real);
+  return `You turned ${String(real)}: your ears are ${by === 1 ? "a year" : `${String(by)} years`} ${age > real ? "older" : "younger"}.`;
+}
+
 /** What `y` says, screen by screen. */
 export function screens(y: Year): Screen[] {
   const out: Screen[] = [];

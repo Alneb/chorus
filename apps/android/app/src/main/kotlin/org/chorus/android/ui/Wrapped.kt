@@ -1,5 +1,6 @@
 package org.chorus.android.ui
 
+import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -67,9 +68,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.edit
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -91,6 +94,26 @@ fun latestStory(today: LocalDate): Int = if (today.monthValue == 12) today.year 
 
 /** The clock's distance from UTC on a day, in minutes. */
 private fun offsetOn(day: LocalDate): Int = day.atStartOfDay(ZoneId.systemDefault()).offset.totalSeconds / 60
+
+/** A year of birth as somebody typed it; null for one that can't be. */
+fun bornIn(typed: String, year: Int): Int? = typed.trim().toIntOrNull()?.takeIf { it > year - 120 && it < year }
+
+/** The listening age beside the real one; the web says the same. */
+fun besideReal(age: Int, born: Int, year: Int): String {
+  val real = year - born
+  val by = abs(age - real)
+  if (by == 0) return "Just as old as you turned in $year."
+  return "You turned $real: your ears are ${if (by == 1) "a year" else "$by years"} ${if (age > real) "older" else "younger"}."
+}
+
+/** The year of birth, for those who say it: kept on this phone only, and forgotten when signing out. */
+object Born {
+  private fun store(context: Context) = context.getSharedPreferences("born", Context.MODE_PRIVATE)
+
+  fun read(context: Context): Int? = store(context).getInt("year", 0).takeIf { it != 0 }
+
+  fun keep(context: Context, year: Int?) = store(context).edit { putInt("year", year ?: 0) }
+}
 
 private fun colour(rgb: UInt) = Color(0xFF000000L or rgb.toLong())
 
@@ -150,6 +173,9 @@ private fun ColumnScope.Screens(story: Story, close: () -> Unit) {
   var at by rememberSaveable(story.year.toInt()) { mutableIntStateOf(0) }
   var guessed by rememberSaveable(story.year.toInt()) { mutableStateOf<Int?>(null) }
   var problem by remember { mutableStateOf<String?>(null) }
+  var born by remember { mutableStateOf(Born.read(context)) }
+  var asking by remember { mutableStateOf<Question?>(null) }
+  asking?.let { Asked(it, { next -> asking = next }) { asking = null } }
   val screen = story.screens[at.coerceIn(story.screens.indices)]
   BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
     val wide = minOf(maxWidth, maxHeight * 9 / 16)
@@ -165,7 +191,7 @@ private fun ColumnScope.Screens(story: Story, close: () -> Unit) {
           Box(Modifier.weight(1f).fillMaxHeight().semantics { contentDescription = "Back" }.clickable(null, null, enabled = at > 0) { at-- })
           Box(Modifier.weight(2f).fillMaxHeight().semantics { contentDescription = "Next" }.clickable(null, null, enabled = at < story.screens.lastIndex) { at++ })
         }
-        Drawn(story, screen, wide, guessed) { guessed = it }
+        Drawn(story, screen, wide, guessed, born) { guessed = it }
         Row(Modifier.fillMaxWidth().padding(wide * 0.04f, wide * 0.03f), Arrangement.spacedBy(3.dp)) {
           repeat(story.screens.size) { Box(Modifier.weight(1f).height(3.dp).background(colour(screen.ink).copy(alpha = if (it <= at) 1f else 0.3f), CircleShape)) }
         }
@@ -177,6 +203,12 @@ private fun ColumnScope.Screens(story: Story, close: () -> Unit) {
     // The guess would tell the answer to whoever gets the picture.
     if (screen.part != StoryPart.GUESS) Pill("Share") {
       scope.launch { CoverFiles.share(context, "chorus ${story.year} ${at + 1}.png", picture.toImageBitmap().asAndroidBitmap()) }
+    }
+    if (screen.part == StoryPart.AGE) Pill(if (born == null) "Compare with my age" else "Change my age") {
+      asking = Question.Name("When were you born?", "Compare", born?.toString().orEmpty(), label = "Year", empty = true, says = "It stays on this phone. Leave it empty to forget it.") {
+        born = bornIn(it, story.year.toInt())
+        Born.keep(context, born)
+      }
     }
     if (screen.part == StoryPart.END) Pill("Playlist of your top ${story.mostPlayed.size}") {
       scope.launch {
@@ -211,7 +243,7 @@ private fun rising(after: Int, by: Dp): Modifier {
 }
 
 @Composable
-private fun Drawn(story: Story, s: StoryScreen, wide: Dp, guessed: Int?, guess: (Int) -> Unit) {
+private fun Drawn(story: Story, s: StoryScreen, wide: Dp, guessed: Int?, born: Int?, guess: (Int) -> Unit) {
   val density = LocalDensity.current
   val sizes = remember(wide, density) { Sizes(wide) { with(density) { it.toSp() } } }
   val ink = colour(s.ink)
@@ -231,6 +263,8 @@ private fun Drawn(story: Story, s: StoryScreen, wide: Dp, guessed: Int?, guess: 
       StoryPart.END -> Sums(story, sizes, ink)
       else -> if (s.big != "") Text(s.big, later.weight(1f).offset(x = -sizes.of(1f)), style = sizes.loud(38f, 1.2f), color = ink, maxLines = 1)
     }
+    val age = story.age?.toIntOrNull()
+    if (s.part == StoryPart.AGE && born != null && age != null) Text(besideReal(age, born, story.year.toInt()), later, style = sizes.text(4.5f, FontWeight.Bold), color = ink)
     if (s.text != "") Text(s.text, later, style = sizes.text(4.5f), color = ink)
     if (s.rows.isNotEmpty()) Column(later, Arrangement.spacedBy(sizes.of(if (s.rows.any { it.by != "" }) 5f else 1.6f))) { s.rows.forEach { Line(it, sizes, ink) } }
     if (s.part == StoryPart.PERSONALITY) {
