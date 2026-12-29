@@ -9,6 +9,7 @@ use chorus_client_core::whole::{self, Absent};
 use chorus_domain::id::TrackUid;
 use chorus_domain::queue::{ContextRef, QueueOp};
 use chorus_wire::whole::PlayWithDto;
+use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use crate::app::Chorus;
@@ -112,6 +113,9 @@ pub async fn had(live: &Live, play: &str) -> Result<TrackUid, Trouble> {
     How::read(play)?.track(live, false).await
 }
 
+/// Songs after the first whose place is asked for at a time.
+const AT_ONCE: usize = 3;
+
 /// Songs whose place here is being asked for, by their number in the list.
 type Asked = JoinSet<(usize, Result<TrackUid, Trouble>)>;
 
@@ -211,24 +215,28 @@ impl Playlisting {
     }
 
     /// The songs that have a place here, and song `first`, which begins. The others whose stream is known are asked
-    /// for at once, and nobody waits for them: a song kept on the phone began only once the server had answered for
-    /// every other one of its album (the owner, 2026-12-26).
+    /// for without anybody waiting for them: a song kept on the phone began only once the server had answered for
+    /// every other one of its album (the owner, 2026-12-26). They are asked for after it, a few at a time: the server
+    /// gives one song its place after the other, and among forty asked for at once the tapped one could be the last
+    /// (16.8 s, reports of 2026-12-28).
     async fn known(&mut self, first: usize) -> Asked {
-        let mut asked = JoinSet::new();
+        if matches!(self.songs.get(first), Some(How::Hit(_))) {
+            let answer = self.songs[first].track(&self.live, true).await;
+            self.put(first, answer);
+        }
+        let (mut asked, few) = (JoinSet::new(), Arc::new(Semaphore::new(AT_ONCE)));
         for (i, song) in self.songs.iter().enumerate() {
             match song {
                 How::Track(track) => self.got[i] = Some(*track),
-                How::Hit(_) => {
-                    let (live, song) = (self.live.clone(), song.clone());
-                    asked.spawn(async move { (i, song.track(&live, i == first).await) });
+                How::Hit(_) if i != first => {
+                    let (live, song, few) = (self.live.clone(), song.clone(), few.clone());
+                    asked.spawn(async move {
+                        let _turn = few.acquire().await;
+                        (i, song.track(&live, false).await)
+                    });
                 }
-                How::Find(_) => {}
+                How::Hit(_) | How::Find(_) => {}
             }
-        }
-        let mut waits = matches!(self.songs.get(first), Some(How::Hit(_)));
-        while waits && let Some(Ok((i, answer))) = asked.join_next().await {
-            waits = i != first;
-            self.put(i, answer);
         }
         asked
     }
