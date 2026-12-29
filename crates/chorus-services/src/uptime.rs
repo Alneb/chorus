@@ -121,7 +121,9 @@ impl Uptime<'_> {
             .collect();
         all.sort_by_key(|s| s.purpose);
         if !numbers {
-            all.iter_mut().for_each(|s| s.detail = None);
+            for s in &mut all {
+                s.detail = None;
+            }
         }
         Ok(all)
     }
