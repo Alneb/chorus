@@ -605,7 +605,7 @@ async fn shrunk(seed: u64, mut steps: Vec<usize>, mut why: String) -> (Vec<usize
         while at < steps.len() {
             let mut fewer = steps.clone();
             fewer.drain(at..(at + size).min(steps.len()));
-            match storm(seed, &fewer).await {
+            match Box::pin(storm(seed, &fewer)).await {
                 Err(e) if !fewer.is_empty() => (steps, why) = (fewer, e),
                 _ => at += size,
             }
@@ -628,10 +628,10 @@ async fn phones_and_server_agree_after_any_storm() {
     let mut failed = Vec::new();
     for seed in from..from + many {
         let steps = only.clone().unwrap_or_else(|| (0..steps).collect());
-        let Err(mut why) = storm(seed, &steps).await else { continue };
+        let Err(mut why) = Box::pin(storm(seed, &steps)).await else { continue };
         let mut fewest = steps;
         if std::env::var_os("STORM_SHRINK").is_some() {
-            (fewest, why) = shrunk(seed, fewest, why).await;
+            (fewest, why) = Box::pin(shrunk(seed, fewest, why)).await;
         }
         eprintln!(
             "=== STORM_SEED={seed} STORM_ONLY={}\n{why}\n",
