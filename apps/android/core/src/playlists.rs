@@ -109,7 +109,7 @@ async fn songs(live: &Live, place: &Place) -> Result<(Vec<RecordingUid>, u32), T
     Ok((vec![recording_of(live, only).await?], 0))
 }
 
-async fn add(live: &Live, playlist: PlaylistUid, songs: (Vec<RecordingUid>, u32)) -> Result<Added, Trouble> {
+pub(crate) async fn add(live: &Live, playlist: PlaylistUid, songs: (Vec<RecordingUid>, u32)) -> Result<Added, Trouble> {
     let (songs, unknown) = songs;
     let op = Op::add_entries(playlist, songs);
     let entries = if let Op::AddEntries { ids, .. } = &op { ids.clone() } else { Vec::new() };
@@ -118,7 +118,7 @@ async fn add(live: &Live, playlist: PlaylistUid, songs: (Vec<RecordingUid>, u32)
 }
 
 /// Made here at once, and on the server now or later; the lists on the screen follow, a refused one's too.
-async fn changed(live: &Live, op: Op) -> Result<(), Trouble> {
+pub(crate) async fn changed(live: &Live, op: Op) -> Result<(), Trouble> {
     let done = live.session.client.write_and_see(op).await.map_err(Trouble::of);
     live.playlists_changed().await;
     done

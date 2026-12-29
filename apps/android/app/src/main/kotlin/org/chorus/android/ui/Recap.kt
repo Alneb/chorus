@@ -70,7 +70,10 @@ fun RecapView() {
       if (recap == null && model.answers.of<Recap>("recap $year $month ${!families}") != null) families = !families
     }
   }
+  var story by rememberSaveable { mutableStateOf(false) }
+  if (story) WrappedStory { story = false }
   Column(Modifier.fillMaxSize()) {
+    Goes("Your ${latestStory(today)} Wrapped", "The year told as a story, only for you") { story = true }
     val years = recapYears(first, today.year)
     if (years.size > 1) Chips(years.map { "$it" }, years.indexOf(year)) { year = years[it]; month = 0 }
     val months = listOf(0) + recapMonths(year, today)

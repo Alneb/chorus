@@ -99,6 +99,8 @@ private fun family(font: Int, vararg weights: Int) = FontFamily(
 
 private val TEXT = family(R.font.figtree, 400, 600, 700)
 private val TITLE = family(R.font.hanken_grotesk, 800)
+/** The heaviest there is: only for a year told as a story. */
+internal val LOUD = family(R.font.hanken_grotesk, 900)
 
 /** The sizes of STYLE.md §4. Times and counts use `tnum`. */
 object Type {

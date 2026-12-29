@@ -440,7 +440,7 @@ fn recap_says(r: &ListenRecap) -> Vec<String> {
 }
 
 /// "2026-01-05" as "5 January".
-fn day_said(date: &str) -> Option<String> {
+pub(crate) fn day_said(date: &str) -> Option<String> {
     const MONTHS: [&str; 12] = [
         "January",
         "February",
