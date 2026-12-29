@@ -358,7 +358,15 @@ impl RemoteAudio {
                     "the stream's URL stopped working: resolving again"
                 );
                 self.renew().await?;
-                self.send(range).await
+                let second = self.send(range).await;
+                // YouTube refuses a fresh address now and then, and gives a good one a moment later (2026-12-29).
+                if second.as_ref().is_ok_and(|r| r.status() == StatusCode::FORBIDDEN) {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    self.renew().await?;
+                    self.send(range).await
+                } else {
+                    second
+                }
             }
             Ok(r) if !r.status().is_server_error() => Ok(r),
             // A hiccup (a refused connection, a 5xx): once more.
