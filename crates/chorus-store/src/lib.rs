@@ -118,6 +118,8 @@ mod radio;
 mod radio_kin;
 mod rating;
 mod reach;
+#[cfg(any(test, feature = "test-util"))]
+mod ready;
 mod recap;
 mod refused;
 mod relations;
@@ -416,6 +418,8 @@ fn create_private(path: &Path) {
 impl Store {
     /// Open (creating if needed) the database at `path` and run pending migrations.
     pub async fn open(path: &Path, opts: &StoreOptions) -> Result<Self> {
+        #[cfg(any(test, feature = "test-util"))]
+        let ready = ready::lay(path).await?;
         create_private(path);
         let base = SqliteConnectOptions::from_str("sqlite:")?
             .filename(path)
@@ -443,6 +447,10 @@ impl Store {
             .connect_with(writing.clone().create_if_missing(true).optimize_on_close(true, None))
             .await?;
         MIGRATOR.run(&writer).await?;
+        #[cfg(any(test, feature = "test-util"))]
+        if ready {
+            ready::own(&writer).await?;
+        }
         title_key::fill(&writer).await?;
         sorts_as::fill(&writer).await?;
         labels::fill(&writer).await?;

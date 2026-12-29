@@ -96,7 +96,8 @@ def self_test():
     def changed(check, path):
         return artifact(check, base.items()) != artifact(check, {**base, path: "2"}.items())
 
-    assert changed("rust", "crates/a/tests/it/x.rs") and changed("rust", "docs/design/A.md")
+    assert artifact("rust lint", base.items()) != artifact("rust tests rest", base.items())
+    assert changed("rust tests rest", "crates/a/tests/it/x.rs") and changed("rust lint", "docs/design/A.md")
     assert not changed("rust", "web/src/App.svelte") and changed("web", "web/src/App.svelte")
     assert not changed("web", "crates/a/src/lib.rs") and changed("walk 1/6", "crates/a/src/lib.rs")
     assert not changed("walk 1/6", "crates/a/tests/it/x.rs")

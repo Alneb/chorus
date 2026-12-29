@@ -6,7 +6,8 @@
 # .cargo/config.toml), so they need no database. This script builds a throwaway database from the
 # migrations, points sqlx at it and rewrites `.sqlx/`. Commit the result with the query change.
 #
-# `--check` only verifies that `.sqlx/` is current (used by the gate).
+# `--check` only verifies that `.sqlx/` is current (used by the gate). `--database` only builds the database and says
+# how to compile against it: CI's jobs then need no `.sqlx/`, which may be behind on a work branch.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
@@ -15,9 +16,13 @@ mkdir -p "$ROOT/target"
 rm -f "$DB" "$DB-wal" "$DB-shm"
 export DATABASE_URL="sqlite://$DB"
 export SQLX_OFFLINE=false
-echo "== sqlx: building $DB from crates/chorus-store/migrations"
-cargo sqlx database create
-cargo sqlx migrate run --source crates/chorus-store/migrations
+echo "== sqlx: building $DB from crates/chorus-store/migrations" >&2
+cargo sqlx database create >&2
+cargo sqlx migrate run --source crates/chorus-store/migrations >&2
+if [[ ${1:-} == --database ]]; then
+  printf 'DATABASE_URL=%s\nSQLX_OFFLINE=false\n' "$DATABASE_URL"
+  exit
+fi
 echo "== sqlx: preparing offline query data ${1:-}"
 cargo sqlx prepare --workspace ${1:-} -- --all-targets --keep-going
 echo "== sqlx: done"

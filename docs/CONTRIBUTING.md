@@ -46,8 +46,8 @@ bash docs/scripts/gate.sh web      # API client, types, lints, tests, contrast o
 | `rust` | `rustfmt`; `clippy` (pedantic, warnings are errors); `cargo test --workspace`; `.sqlx/` is current |
 | `web` | the generated API client is current; `svelte-check`; `eslint`; unit tests; every theme is readable |
 
-The `docs` part needs Node and the Python package `regex`. CI (`.github/workflows/ci.yml`) runs the three parts as separate
-jobs and shows failures as annotations.
+The `docs` part needs Node and the Python package `regex`. CI (`.github/workflows/ci.yml`) runs them side by
+side, `rust` as five jobs, and shows failures as annotations.
 
 ## Generated files
 

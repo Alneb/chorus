@@ -2,7 +2,8 @@
 # gate.sh: chorus's quality gate. Run before every commit; a milestone is done only when it passes.
 #
 #   bash docs/scripts/gate.sh          # everything available
-#   bash docs/scripts/gate.sh rust     # only the Rust stages
+#   bash docs/scripts/gate.sh rust     # only the Rust stages; CI runs them side by side, each on a machine of its own:
+#                                      # rust-lint, rust-sqlx, rust-tests-store, rust-tests-services, rust-tests-rest
 #   bash docs/scripts/gate.sh docs     # only the docs checks (the gap registry)
 #   GATE_ALL=1 bash …/gate.sh rust     # go on after a failing Rust stage, fail at the end (CI's work branches)
 #
@@ -67,15 +68,29 @@ if [[ "$only" == all || "$only" == docs ]]; then
   ((bad)) && exit 1
 fi
 
-if [[ "$only" == all || "$only" == rust ]]; then
+if [[ "$only" == all || "$only" == rust || "$only" == rust-lint ]]; then
   stage "rustfmt (formatting is not a matter of taste here)"
   run cargo fmt --all -- --check
   run cargo fmt --manifest-path apps/chorus/Cargo.toml -- --check
   run cargo fmt --manifest-path apps/android/Cargo.toml --all -- --check
   stage "clippy, all targets, pedantic, warnings are errors"
   run cargo clippy --workspace --all-targets ${GATE_ALL:+--keep-going} -- -D warnings
+fi
+
+# The two crates with the most tests, and all the others: whatever is new is among those.
+case "$only" in
+  all | rust) crates=(--workspace) ;;
+  rust-tests-store) crates=(-p chorus-store) ;;
+  rust-tests-services) crates=(-p chorus-services) ;;
+  rust-tests-rest) crates=(--workspace --exclude chorus-store --exclude chorus-services) ;;
+  *) crates=() ;;
+esac
+if ((${#crates[@]})); then
   stage "tests (unit + property tests)"
-  run cargo test --workspace ${GATE_ALL:+--no-fail-fast}   # includes chorus-api's openapi test: docs/api/openapi.json must match the code
+  run cargo test "${crates[@]}" ${GATE_ALL:+--no-fail-fast}   # includes chorus-api's openapi test: docs/api/openapi.json must match the code
+fi
+
+if [[ "$only" == all || "$only" == rust || "$only" == rust-sqlx ]]; then
   stage "sqlx offline data matches the queries and migrations (.sqlx/)"
   run bash "$here/sqlx-prepare.sh" --check
 fi

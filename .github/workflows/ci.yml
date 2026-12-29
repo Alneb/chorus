@@ -1,5 +1,5 @@
 # The gate on every push and pull request: the same `docs/scripts/gate.sh` a contributor runs
-# locally, so "green" means one thing. Its Rust, web and docs stages run as three jobs side by side.
+# locally, so "green" means one thing. Its stages run as jobs side by side.
 # docs/scripts/ci-annotate.mjs turns a failing step's errors and tests into annotations, readable
 # without a sign-in. The container image is built by image.yml (main and tags), not here.
 name: CI
@@ -32,74 +32,87 @@ jobs:
     outputs:
       names: ${{ steps.passed.outputs.names }}
       passed: ${{ steps.passed.outputs.passed }}
+      rust: ${{ steps.rust.outputs.parts }}
     steps:
       - uses: actions/checkout@v7
       - id: passed
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 docs/scripts/passed.py rust web
+        run: python3 docs/scripts/passed.py "rust lint" "rust sqlx" "rust tests store" "rust tests services" "rust tests rest" web
+      - id: rust
+        env:
+          LEFT: ${{ steps.passed.outputs.left }}
+        # Queries that are behind are the job "Generated files"' to mend on a work branch.
+        run: |
+          parts=$(jq -cn --argjson left "$LEFT" '[$left[] | select(startswith("rust ")) | ltrimstr("rust ")] - (if env.GITHUB_REF | startswith("refs/heads/work/") then ["sqlx"] else [] end)')
+          echo "parts=$parts" | tee -a "$GITHUB_OUTPUT"
 
+  # Each stage on a machine of its own, the tests on three (gate.sh): one after another they took 42 minutes.
+  # They compile against a database made from the migrations, so a work branch whose .sqlx/ is behind is tested too.
   rust:
-    name: Gate (Rust)
+    name: Gate (Rust, ${{ matrix.part }})
     needs: known
-    if: ${{ !contains(fromJSON(needs.known.outputs.passed), 'rust') }}
+    if: ${{ needs.known.outputs.rust != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.known.outputs.rust) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
-      # a full debug build with its tests fills much of the runner's disk: the preinstalled toolchains
-      # chorus never uses go first (about 20 GB)
-      - name: Disk space
-        run: |
-          df -h / | tail -1
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
-          df -h / | tail -1
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/system-libs
-        timeout-minutes: 15
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-      - uses: ./.github/actions/rust-cache
-        with:
-          image: ubuntu-24.04
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: sqlx-cli@0.9.1
-      # A work branch may arrive with stale generated files: written here, then offered as a patch.
-      - name: Generated files (work branches)
-        if: startsWith(github.ref, 'refs/heads/work/')
+      - uses: ./.github/actions/rust-job
+      - name: Gate
+        env:
+          PART: ${{ matrix.part }}
+          # A work branch's round reports every failing stage, not the first alone.
+          GATE_ALL: ${{ startsWith(github.ref, 'refs/heads/work/') && '1' || '' }}
         run: |
+          case "$PART" in
+            # In memory: every test has a database of its own, and nothing of it is kept.
+            tests*) export TMPDIR=/dev/shm ;;
+          esac
+          node docs/scripts/ci-annotate.mjs bash docs/scripts/gate.sh "rust-${PART// /-}"
+      - uses: ./.github/actions/passed
+        with:
+          name: ${{ fromJSON(needs.known.outputs.names)[format('rust {0}', matrix.part)] }}
+
+  # A work branch may arrive with stale generated files: written here and offered as a patch (the artifact "generated").
+  # Its stale queries fail nothing before it is merged; a stale API description fails its test.
+  generated:
+    name: Generated files
+    if: startsWith(github.ref, 'refs/heads/work/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/rust-job
+      - run: |
           cargo fmt --all
-          node docs/scripts/ci-annotate.mjs bash docs/scripts/sqlx-prepare.sh
           CHORUS_BLESS=1 node docs/scripts/ci-annotate.mjs cargo test -p chorus-api --test it openapi::
+          node docs/scripts/ci-annotate.mjs bash docs/scripts/sqlx-prepare.sh
           git add -A
           git diff --cached --binary > "$RUNNER_TEMP/generated.patch"
           wc -c "$RUNNER_TEMP/generated.patch"
-          # What was tested is not what was pushed, then: it doesn't count as passed.
-          [ -s "$RUNNER_TEMP/generated.patch" ] && echo "STALE=1" >> "$GITHUB_ENV" || true
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.ref, 'refs/heads/work/')
         with:
           name: generated
           path: ${{ runner.temp }}/generated.patch
-      # The server itself, to try a work branch without compiling it at home.
-      - name: chorusd (work branches)
-        if: startsWith(github.ref, 'refs/heads/work/')
-        run: cargo build -p chorus-server && strip -o "$RUNNER_TEMP/chorusd" target/debug/chorusd
+
+  # The server itself, to try a work branch without compiling it at home.
+  chorusd:
+    name: chorusd
+    if: startsWith(github.ref, 'refs/heads/work/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/rust-job
+      - run: cargo build -p chorus-server && strip -o "$RUNNER_TEMP/chorusd" target/debug/chorusd
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.ref, 'refs/heads/work/')
         with:
           name: chorusd
           path: ${{ runner.temp }}/chorusd
-      # A work branch's round reports every failing stage, not the first alone.
-      - name: Gate
-        env:
-          GATE_ALL: ${{ startsWith(github.ref, 'refs/heads/work/') && '1' || '' }}
-        run: node docs/scripts/ci-annotate.mjs bash docs/scripts/gate.sh rust
-      - uses: ./.github/actions/passed
-        if: env.STALE != '1'
-        with:
-          name: ${{ fromJSON(needs.known.outputs.names)['rust'] }}
 
   web:
     name: Gate (web)

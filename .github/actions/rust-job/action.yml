@@ -1,0 +1,17 @@
+name: Rust job
+description: What a job needs to compile the workspace, with a database for sqlx to check the queries against
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/system-libs
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        components: clippy, rustfmt
+    - uses: ./.github/actions/rust-cache
+      with:
+        image: ubuntu-24.04
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: sqlx-cli@0.9.1
+    - shell: bash
+      run: bash docs/scripts/sqlx-prepare.sh --database >> "$GITHUB_ENV"

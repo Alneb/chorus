@@ -61,6 +61,11 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.libsqlite3-sys]
 opt-level = 3
+# Passwords: unoptimised, every sign-in of a test takes about a second.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 lto = "fat"
