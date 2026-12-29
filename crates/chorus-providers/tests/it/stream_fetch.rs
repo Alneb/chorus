@@ -62,6 +62,15 @@ async fn cut(State(asked): State<Asked>, headers: HeaderMap) -> Response {
         .into_response()
 }
 
+/// Refused twice, then the song.
+async fn third(State(asked): State<Asked>) -> Response {
+    if asked.fetch_add(1, Ordering::SeqCst) < 2 {
+        StatusCode::FORBIDDEN.into_response()
+    } else {
+        song().into_response()
+    }
+}
+
 /// Longer than one request asks for.
 fn long_song() -> Vec<u8> {
     (0..=fetch::PART + 70_000).map(|i| u8::try_from(i % 251).unwrap()).collect()
@@ -117,6 +126,7 @@ async fn serve(asked: Asked) -> String {
         .route("/cut", get(cut))
         .route("/away", get(away))
         .route("/gone", get(|| async { StatusCode::FORBIDDEN }))
+        .route("/third", get(third))
         .route("/whole", get(|| async { song() }))
         .route("/mirror/page", get(|| async { axum::response::Html("<p>Are you a person?</p>") }))
         .route("/mirror/down", get(|| async { StatusCode::BAD_GATEWAY }))
@@ -276,7 +286,7 @@ async fn a_song_waits_for_a_server_that_is_away_for_a_moment() {
     assert_eq!(asked.load(Ordering::SeqCst), 5);
 }
 
-/// The provider is asked for one fresh address, not for one after another.
+/// The provider is asked for two fresh addresses, not for one after another.
 #[tokio::test]
 async fn an_address_that_is_refused_again_is_not_resolved_over_and_over() {
     let base = serve(Asked::default()).await;
@@ -285,7 +295,15 @@ async fn an_address_that_is_refused_again_is_not_resolved_over_and_over() {
     let r: StreamRef = "ytmusic:4IJI6soiQhI".parse().unwrap();
     let audio = RemoteAudio::resolve(p.clone(), fetch::client().unwrap(), &r).await.unwrap();
     assert!(read(audio.open(ByteRange::WHOLE).await.unwrap()).await.is_err());
-    assert_eq!(p.forgotten.load(Ordering::SeqCst), 1);
+    assert_eq!(p.forgotten.load(Ordering::SeqCst), 2);
+}
+
+/// `YouTube` refuses an address and the fresh one after it, and takes the third (2026-12-29).
+#[tokio::test]
+async fn the_third_address_plays_when_two_were_refused() {
+    let url = format!("{}/third", serve(Asked::default()).await);
+    let o = open(url.clone(), url, ByteRange::WHOLE).await.unwrap();
+    assert_eq!(read(o).await.unwrap(), song());
 }
 
 /// An Invidious site's proxy that fails, or shows a page, is given up for another address; the page is no song.
