@@ -77,11 +77,12 @@ if [[ "$only" == all || "$only" == rust || "$only" == rust-lint ]]; then
   run cargo clippy --workspace --all-targets ${GATE_ALL:+--keep-going} -- -D warnings
 fi
 
-# The two crates with the most tests, and all the others: whatever is new is among those.
+# The two crates with the most tests, and all the others: whatever is new is among those. By itself a crate lacks the
+# features the others ask of it, and the tests behind them: hence all of them.
 case "$only" in
   all | rust) crates=(--workspace) ;;
-  rust-tests-store) crates=(-p chorus-store) ;;
-  rust-tests-services) crates=(-p chorus-services) ;;
+  rust-tests-store) crates=(-p chorus-store --all-features) ;;
+  rust-tests-services) crates=(-p chorus-services --all-features) ;;
   rust-tests-rest) crates=(--workspace --exclude chorus-store --exclude chorus-services) ;;
   *) crates=() ;;
 esac
