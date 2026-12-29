@@ -266,7 +266,11 @@ async fn a_song_of_known_length_is_asked_for_by_it() {
     }
     let by = r#"recording:"Marea" AND (artist:"Burial" OR artistname:"Burial")"#;
     let asked: Vec<String> = m.seen().iter().map(|s| s.param("query").unwrap()).collect();
-    assert_eq!(asked, ["[234000 TO 246000]", "[0 TO 10000]"].map(|between| format!("{by} AND dur:{between}")));
+    assert_eq!(
+        asked,
+        [(233_999, 246_001), (0, 10_001)]
+            .map(|(under, over)| format!("{by} AND NOT (dur:[0 TO {under}] OR dur:[{over} TO 999999999])"))
+    );
 }
 
 /// An artist known by id is found under a name in another script too; what is no id never gets into the question.

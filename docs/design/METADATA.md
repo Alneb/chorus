@@ -287,6 +287,15 @@ no claim accounts for. What a later row leaves out stays as it was told before.
 - A song asked about in vain waits one to eight weeks for its next question. An id told since makes it due at once, at
   most once a day.
 
+**Weak links** (`metadata/which.rs`, `Weak`). A song that no album's list named is also linked when
+
+- several MusicBrainz records fit and all name the same artists: MusicBrainz lists many songs more than once. The one on
+  the most albums is taken, then the nearest in length, and trusted at most 0.85.
+- none fits to 2 s, but one within 5 s is by exactly the song's artists, known by their MusicBrainz ids. A stream often
+  has a few seconds more than the album. The same for a record whose length nobody wrote there. It is trusted at most 0.8, and never for a song whose ISRC is known.
+
+Such a link says who the artists are. Like the links below it merges no songs and gives the song no MusicBrainz id.
+
 A link that rests on such an id is trusted at most 0.9:
 
 - It never merges songs. The rules for that don't read these ids, nor links made by text, as this one is. The link

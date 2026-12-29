@@ -31,6 +31,8 @@ const IDS_PER_QUERY: usize = 25;
 /// A recording further than this from our song's length is never ours: what the rules allow, and a second for lengths
 /// written in whole ones.
 const LENGTH_AROUND_MS: u64 = REVIEW_LENGTH_MS + 1_000;
+/// Longer than any recording: a search for "from here on".
+const LONGEST_MS: u64 = 999_999_999;
 
 impl MetadataSource for MusicBrainz {
     fn source(&self) -> Source {
@@ -234,7 +236,7 @@ fn track_ids(tracks: &[Facts]) -> Vec<String> {
 }
 
 /// One song: by its ISRC, else by title and artist, and by length where it is known. A famous song is there hundreds of
-/// times, and one page holds a hundred.
+/// times, and one page holds a hundred. Those of another length are left out, so one whose length nobody wrote there is found.
 fn recording_query(f: &Facts) -> Option<String> {
     let isrc = f.isrcs.iter().find(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_alphanumeric()));
     if let Some(isrc) = isrc {
@@ -242,7 +244,8 @@ fn recording_query(f: &Facts) -> Option<String> {
     }
     let title = Title::parse(f.title.as_deref()?);
     let length = f.length.map_or_else(String::new, |l| {
-        format!(" AND dur:[{} TO {}]", l.ms.saturating_sub(LENGTH_AROUND_MS), l.ms.saturating_add(LENGTH_AROUND_MS))
+        let (least, most) = (l.ms.saturating_sub(LENGTH_AROUND_MS), l.ms.saturating_add(LENGTH_AROUND_MS));
+        format!(" AND NOT (dur:[0 TO {}] OR dur:[{} TO {LONGEST_MS}])", least.saturating_sub(1), most.saturating_add(1))
     });
     Some(format!("{} AND ({}){length}", titled("recording", &title), by_any(f)?))
 }

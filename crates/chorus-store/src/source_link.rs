@@ -66,6 +66,14 @@ const LINK: &str = "link";
 const UNLINK: &str = "unlink";
 const BLOCKED: &str = "blocked";
 
+/// Whether a link made for this reason also gives its entity the record's MBID. A scan puts a file with that MBID to the
+/// song that has it: too much for an id only a match told [G-307] (`told`), and for a song that is one of several alike or
+/// isn't as long to the second (`weak`), of which only the artists are sure.
+fn gives_mbid(entity: EntityKind, why: &Decision) -> bool {
+    let says = |key: &str| why.features.as_ref().is_some_and(|f| !f[key].is_null());
+    !says("told") && !(entity == EntityKind::Recording && says("weak"))
+}
+
 impl WriteTx {
     /// Link entities to a source's records as one decision about `(entity, id)`. A pair that is
     /// already linked is skipped, and so is a blocked one unless a person asks for it.
@@ -107,8 +115,7 @@ impl WriteTx {
                 self.delete_link_row(row, &mut steps).await?;
             }
             self.insert_link(l, event, why, &mut steps).await?;
-            // A scan puts a file with this MBID to the song that has it: too much for an id only a match told [G-307].
-            if why.features.as_ref().is_none_or(|f| f["told"].is_null()) {
+            if gives_mbid(l.entity, why) {
                 done.taken += usize::from(!self.fill_mbid(l, &mut steps).await?);
             }
             self.record_linked(l.entity, l.id);

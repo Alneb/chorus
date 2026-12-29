@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex};
 
 use chorus_domain::id::Isrc;
 use chorus_domain::time::{DurationMs, UnixMs};
-use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, SourceError, Stated};
+use chorus_metadata::lookup::{
+    Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError, Stated,
+};
 use chorus_metadata::model::{
     ArtistField, EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, RecordingField, Share, Source,
 };
@@ -243,6 +245,103 @@ async fn what_a_match_told_chooses_between_records_that_fit_alike() {
     says("4IJI6soiQhI", "GBBKS0700009").await;
     metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
     assert!(linked(song).await.is_none());
+}
+
+/// Lists "Etched Headplate" twice, the second on two albums, "Raver" once, 4 s longer than ours, and "Homeless" without a length; all by [`THEM`].
+struct Alike;
+
+const ONCE: &str = "77777777-7777-4777-8777-777777777771";
+const MAIN: &str = "77777777-7777-4777-8777-777777777772";
+const LONGER: &str = "77777777-7777-4777-8777-777777777773";
+const UNTIMED: &str = "77777777-7777-4777-8777-777777777774";
+
+impl Alike {
+    fn songs() -> Vec<Record> {
+        let related = |relation, kind, id: &str, name: &str| RelatedRecord {
+            relation,
+            reference: RecordRef::new(Source::MusicBrainz, kind, id).unwrap(),
+            name: name.into(),
+            credited_as: None,
+            share: Share::FULL,
+        };
+        let one = |id: &str, title: &str, ms: Option<u64>, albums: u32| {
+            let mut r = recording(Source::MusicBrainz, RecordKind::Recording, id, (title, "GBBKS0700010"));
+            r.facts.artists = vec!["Yoshimasa Terui".into()];
+            r.facts.length = ms.map(Length::millis);
+            r.related = vec![related(Related::CreditedArtist, RecordKind::Artist, THEM, "Yoshimasa Terui")];
+            r.related.extend((0..albums).map(|n| {
+                let id = format!("88888888-8888-4888-8888-88888888888{n}");
+                related(Related::Group, RecordKind::ReleaseGroup, &id, &format!("Album {n}"))
+            }));
+            r
+        };
+        vec![
+            one(ONCE, "Etched Headplate", Some(115_000), 1),
+            one(MAIN, "Etched Headplate", Some(116_000), 2),
+            one(LONGER, "Raver", Some(119_000), 1),
+            one(UNTIMED, "Homeless", None, 1),
+        ]
+    }
+}
+
+impl MetadataSource for Alike {
+    fn source(&self) -> Source {
+        Source::MusicBrainz
+    }
+    fn capabilities(&self) -> Capabilities {
+        Capabilities { kinds: &[RecordKind::Recording], by_isrc: true, by_barcode: false, text_search: true }
+    }
+    fn by_id(&self, r: &RecordRef) -> impl Future<Output = Result<Option<Record>, SourceError>> + Send {
+        ready(Ok(Self::songs().into_iter().find(|t| t.reference == *r)))
+    }
+    fn decode(&self, r: &RecordRef, _: &str) -> Result<Record, SourceError> {
+        Ok(Self::songs().into_iter().find(|t| t.reference == *r).unwrap())
+    }
+    fn candidates(&self, q: &Query, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> + Send {
+        let mut all = Self::songs();
+        all.retain(|t| q.kind == RecordKind::Recording && t.facts.title == q.facts.title);
+        ready(Ok(all))
+    }
+}
+
+/// Listed twice by the same artist, a song is the one on more albums, and its artist is known by it. A song 4 s longer
+/// there is ours only once the artist is known by id. Neither gives the song an MBID, by which files are put to it.
+#[tokio::test]
+async fn a_song_listed_twice_or_a_few_seconds_longer_is_linked_weakly() {
+    let (store, _dir) = store().await;
+    let longer = streamed(&store, "4IJI6soiQh3", "Raver").await;
+    let untimed = streamed(&store, "4IJI6soiQh5", "Homeless").await;
+    let metadata = Metadata::new(store.clone(), vec![Arc::new(Alike)]);
+    let linked = async |id: i64| {
+        let links = store.source_links(EntityKind::Recording, id).await.unwrap();
+        links.into_iter().find(|l| !l.blocked).map(|l| (l.link.record.external_id().to_owned(), l.link.confidence))
+    };
+    for _ in 0..2 {
+        metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    }
+    assert_eq!(
+        (linked(longer).await, linked(untimed).await),
+        (None, None),
+        "an artist of that name may be another one"
+    );
+
+    let twice = streamed(&store, "4IJI6soiQh4", "Etched Headplate").await;
+    for _ in 0..2 {
+        metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    }
+    assert_eq!(linked(twice).await, Some((MAIN.to_owned(), 0.85)));
+    let facts = store.recording_facts_of(twice).await.unwrap().unwrap();
+    assert_eq!((facts.mbid, facts.artist_mbids), (None, vec![THEM.to_owned()]));
+
+    let mut tx = store.write().await.unwrap();
+    tx.ask_anew(Source::MusicBrainz, "way:next").await.unwrap();
+    tx.commit().await.unwrap();
+    metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    for (song, theirs) in [(longer, LONGER), (untimed, UNTIMED)] {
+        let (record, confidence) = linked(song).await.unwrap();
+        assert!(record == theirs && confidence <= 0.8, "{record} {confidence}");
+        assert_eq!(store.recording_facts_of(song).await.unwrap().unwrap().mbid, None);
+    }
 }
 
 /// Has one song, by an artist it writes in another script: found by their id only.
