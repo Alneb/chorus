@@ -238,12 +238,12 @@ fn screen(part: StoryPart, ground: u32, ink: u32, title: impl Into<String>) -> S
 
 fn minutes(y: &Wrapped) -> StoryScreen {
     let days = y.minutes / 1440;
-    let mut text = if days >= 2 { format!("That is {days} days without a break. ") } else { String::new() };
-    text.push_str("Each line is one day of the year.");
-    if let Some(l) = &y.longest {
+    let rest = if days >= 2 { format!("That is {days} days without a break. ") } else { String::new() };
+    let most = y.longest.as_ref().map(|l| {
         let long = if l.minutes < 120 { format!("{} minutes", l.minutes) } else { format!("{} hours", l.minutes / 60) };
-        text.push_str(&format!(" The longest listening was on {}: {long}.", day(&l.date)));
-    }
+        format!(" The longest listening was on {}: {long}.", day(&l.date))
+    });
+    let text = format!("{rest}Each line is one day of the year.{}", most.unwrap_or_default());
     StoryScreen {
         big: grouped(y.minutes),
         text,

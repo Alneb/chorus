@@ -96,11 +96,10 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use chorus_domain::audio::Codec;
-    use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
-
     use super::*;
     use crate::testutil::{add_file, file, scrobbler, store};
+    use chorus_domain::audio::Codec;
+    use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
 
     #[tokio::test]
     async fn listens_come_with_their_artist_and_songs_with_their_facts() {
@@ -108,7 +107,7 @@ mod tests {
         let (song, track) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
         let mut tx = store.write().await.unwrap();
         let (user, client) = scrobbler(&mut tx).await;
-        for at in [2_000, 1_000, 9_000] {
+        for at in [1_200_000, 600_000, 5_400_000] {
             let l = NewListen {
                 user,
                 at: UnixMs(at),
@@ -119,8 +118,8 @@ mod tests {
             tx.insert_listen(&l, None, None).await.unwrap();
         }
         tx.commit().await.unwrap();
-        let told = store.listens_told(user, UnixMs(5_000)).await.unwrap();
-        assert_eq!(told.iter().map(|t| t.at.0).collect::<Vec<_>>(), [1_000, 2_000]);
+        let told = store.listens_told(user, UnixMs(3_000_000)).await.unwrap();
+        assert_eq!(told.iter().map(|t| t.at.0).collect::<Vec<_>>(), [600_000, 1_200_000]);
         let row = store.track_rows(&[track.raw()]).await.unwrap().remove(0);
         assert_eq!((told[0].song, Some(told[0].artist)), (song, row.artist_id));
         let facts = store.facts_of_songs(&[song]).await.unwrap();

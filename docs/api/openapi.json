@@ -21272,6 +21272,107 @@
         ]
       }
     },
+    "/api/wrapped": {
+      "get": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "A year of the user's listening told as a story, from 1 January to 15 November. It comes out on 1 December.\n`null`: too little was played.",
+        "operationId": "wrapped",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "january_offset_minutes",
+            "in": "query",
+            "description": "How far the caller's clock is ahead of UTC in January (default 0).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 840,
+              "minimum": -840
+            }
+          },
+          {
+            "name": "july_offset_minutes",
+            "in": "query",
+            "description": "The same in July.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 840,
+              "minimum": -840
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Wrapped"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "it isn't out yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/artist-image/{id}": {
       "get": {
         "tags": [
@@ -23627,6 +23728,28 @@
           },
           "name": {
             "$ref": "#/components/schemas/CacheName"
+          }
+        }
+      },
+      "CameBack": {
+        "type": "object",
+        "required": [
+          "track",
+          "plays",
+          "silent_since"
+        ],
+        "properties": {
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "silent_since": {
+            "type": "string",
+            "description": "When it was last heard before that."
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
           }
         }
       },
@@ -28332,6 +28455,26 @@
           }
         }
       },
+      "FirstSong": {
+        "type": "object",
+        "required": [
+          "track",
+          "date",
+          "time"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string",
+            "description": "`HH:MM`."
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          }
+        }
+      },
       "FitsDto": {
         "oneOf": [
           {
@@ -28865,6 +29008,60 @@
               "type": "string"
             },
             "description": "The strongest first."
+          }
+        }
+      },
+      "GotAway": {
+        "type": "object",
+        "description": "Played a lot, then no more.",
+        "required": [
+          "artist",
+          "plays",
+          "date"
+        ],
+        "properties": {
+          "artist": {
+            "$ref": "#/components/schemas/ArtistDto"
+          },
+          "date": {
+            "type": "string",
+            "description": "When last."
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Habits": {
+        "type": "object",
+        "required": [
+          "new_artists",
+          "variety",
+          "new_releases",
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "number",
+            "format": "float",
+            "description": "How often the next song was from the same album."
+          },
+          "new_artists": {
+            "type": "number",
+            "format": "float",
+            "description": "Plays of artists first heard that year."
+          },
+          "new_releases": {
+            "type": "number",
+            "format": "float",
+            "description": "Plays of songs at most three years old."
+          },
+          "variety": {
+            "type": "number",
+            "format": "float",
+            "description": "Plays of songs that were played fewer than five times."
           }
         }
       },
@@ -30609,6 +30806,34 @@
         "format": "uuid",
         "description": "A Listen's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
+      "ListeningAge": {
+        "type": "object",
+        "description": "Half of the plays came out in `middle_year` or later; whoever was 18 then is `age` now.",
+        "required": [
+          "age",
+          "middle_year"
+        ],
+        "properties": {
+          "age": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "middle_year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "was": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The year before.",
+            "minimum": 0
+          }
+        }
+      },
       "LockedSettingDto": {
         "type": "object",
         "description": "A setting held by a `chorusd serve` flag.",
@@ -30689,6 +30914,23 @@
           "oidc",
           "proxy"
         ]
+      },
+      "LongestDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "minutes"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
       },
       "LookUpClientDto": {
         "type": "object",
@@ -33166,6 +33408,34 @@
           }
         }
       },
+      "PartOfDay": {
+        "type": "object",
+        "required": [
+          "plays",
+          "artists",
+          "theirs"
+        ],
+        "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistDto"
+            },
+            "description": "The most played first, three at most."
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "theirs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of the first one.",
+            "minimum": 0
+          }
+        }
+      },
       "PasswordLogin": {
         "type": "object",
         "description": "A username and password.",
@@ -33423,6 +33693,33 @@
               "null"
             ],
             "description": "What the role leaves out, in Discogs' words: \"electric guitar\"."
+          }
+        }
+      },
+      "Personality": {
+        "type": "object",
+        "description": "Four questions, each answered by a share from 0 to 1, and the name of what they make together.",
+        "required": [
+          "name",
+          "is"
+        ],
+        "properties": {
+          "is": {
+            "$ref": "#/components/schemas/Habits"
+          },
+          "name": {
+            "type": "string"
+          },
+          "was": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Habits",
+                "description": "The year before."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -36445,6 +36742,119 @@
         "type": "string",
         "format": "uuid",
         "description": "A Release's public id (a uuid; a merged-away one answers 308 with the survivor)."
+      },
+      "Remarkable": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "One artist nearly all day.",
+            "required": [
+              "artist",
+              "plays",
+              "of",
+              "kind"
+            ],
+            "properties": {
+              "artist": {
+                "$ref": "#/components/schemas/ArtistDto"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "one_artist"
+                ]
+              },
+              "of": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "plays": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The most artists heard for the first time ever.",
+            "required": [
+              "artists",
+              "kind"
+            ],
+            "properties": {
+              "artists": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "new_artists"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The oldest music: the average year it came out.",
+            "required": [
+              "year",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "old"
+                ]
+              },
+              "year": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The genres one plays least.",
+            "required": [
+              "genres",
+              "kind"
+            ],
+            "properties": {
+              "genres": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "unusual"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "RemarkableDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "why"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "why": {
+            "$ref": "#/components/schemas/Remarkable"
+          }
+        }
       },
       "Remote": {
         "oneOf": [
@@ -43200,6 +43610,211 @@
           }
         }
       },
+      "Wrapped": {
+        "type": "object",
+        "description": "The story. A part with too little to say is absent, and its screen is left out.",
+        "required": [
+          "year",
+          "until",
+          "plays",
+          "minutes",
+          "days",
+          "songs",
+          "artists",
+          "remarkable",
+          "came_back",
+          "years",
+          "most_played"
+        ],
+        "properties": {
+          "age": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ListeningAge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WrappedArtist"
+            },
+            "description": "The five most played, with their plays in each month."
+          },
+          "came_back": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CameBack"
+            },
+            "description": "Songs heard again after two years or more, the most played first."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Plays on each day from 1 January to the last day."
+          },
+          "first": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FirstSong"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "got_away": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GotAway"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "longest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LongestDay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "morning": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartOfDay",
+                "description": "Six to eleven."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "most_played": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordingUid"
+            },
+            "description": "Up to a hundred, the most played first: for a playlist."
+          },
+          "night": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartOfDay",
+                "description": "Midnight to five."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "personality": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Personality"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "remarkable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemarkableDay"
+            },
+            "description": "At most four, the most telling first."
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WrappedSong"
+            },
+            "description": "The five most played."
+          },
+          "until": {
+            "type": "string",
+            "description": "Its last day, `YYYY-MM-DD`: a story comes out in December and ends in the middle of November."
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearOf"
+            },
+            "description": "Who was played most in each year there is, the oldest first."
+          }
+        }
+      },
+      "WrappedArtist": {
+        "type": "object",
+        "required": [
+          "artist",
+          "plays",
+          "months"
+        ],
+        "properties": {
+          "artist": {
+            "$ref": "#/components/schemas/ArtistDto"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "From January."
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "WrappedSong": {
+        "type": "object",
+        "required": [
+          "track",
+          "plays"
+        ],
+        "properties": {
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          }
+        }
+      },
       "YearDto": {
         "type": "object",
         "description": "A year some albums of the library are from.",
@@ -43216,6 +43831,29 @@
           "year": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "YearOf": {
+        "type": "object",
+        "required": [
+          "year",
+          "artist",
+          "plays"
+        ],
+        "properties": {
+          "artist": {
+            "$ref": "#/components/schemas/ArtistDto"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },

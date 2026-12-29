@@ -80,7 +80,7 @@ impl Namer<'_> {
         self.names.artists.get(&id).map(|a| artist_dto(self.state, self.urls, a))
     }
 
-    fn part(&self, p: Part) -> Option<PartOfDay> {
+    fn part(&self, p: &Part) -> Option<PartOfDay> {
         let artists: Vec<_> = p.artists.iter().filter_map(|a| self.artist(*a)).collect();
         (!artists.is_empty()).then_some(PartOfDay { plays: p.plays, artists, theirs: p.theirs })
     }
@@ -123,8 +123,8 @@ impl Namer<'_> {
             remarkable: remarkable.collect(),
             personality: s.personality.map(|(name, is, was)| Personality { name: name.to_owned(), is, was }),
             age: s.age,
-            night: s.night.and_then(|p| self.part(p)),
-            morning: s.morning.and_then(|p| self.part(p)),
+            night: s.night.as_ref().and_then(|p| self.part(p)),
+            morning: s.morning.as_ref().and_then(|p| self.part(p)),
             got_away: s
                 .got_away
                 .and_then(|(a, plays, last)| Some(GotAway { artist: self.artist(a)?, plays, date: last.to_string() })),
