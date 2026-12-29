@@ -101,6 +101,11 @@ impl Report {
         self.probes.iter().all(|p| p.passed)
     }
 
+    /// Whether YouTube's refusal of this server is all that failed, which says nothing of the set.
+    pub fn only_refused(&self) -> bool {
+        !self.passed() && self.failures().iter().all(|p| budget::refuses(&p.detail))
+    }
+
     pub fn failures(&self) -> Vec<&ProbeResult> {
         self.probes.iter().filter(|p| !p.passed).collect()
     }

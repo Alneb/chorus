@@ -6,8 +6,8 @@ use chorus_domain::title::Title;
 use serde::Deserialize;
 
 use super::RemoteHit;
-use super::cover::pictures_client;
-use crate::http::{self, Answer, ProviderError};
+use super::cover::shown_elsewhere;
+use crate::http::ProviderError;
 
 pub const YOUTUBE: &str = "https://www.youtube.com";
 
@@ -23,17 +23,7 @@ struct Page {
 pub async fn called(base: &str, video: &VideoId) -> Result<RemoteHit, ProviderError> {
     const WHAT: &str = "YouTube's name of a video";
     let page = format!("https://www.youtube.com/watch?v={}", video.as_str());
-    let asked = pictures_client()?.get(format!("{base}/oembed")).query(&[("format", "json"), ("url", &page)]);
-    let answer = asked.send().await.map_err(|e| ProviderError::from_transport(&e, WHAT))?;
-    let status = answer.status();
-    if !status.is_success() {
-        let message = format!("{WHAT}: its server answered {status}");
-        let gone = matches!(status.as_u16(), 400 | 401 | 403 | 404 | 410);
-        return Err(if gone { ProviderError::permanent(message) } else { ProviderError::transient(message) });
-    }
-    let body = http::read_body(answer, Answer::Page, WHAT).await?;
-    let page: Page =
-        serde_json::from_str(&body).map_err(|e| ProviderError::transient(format!("{WHAT} doesn't read: {e}")))?;
+    let page: Page = shown_elsewhere(base, &page, WHAT).await?;
     Ok(RemoteHit {
         target: RemoteRef::Track { stream: StreamRef::YouTube(video.clone()), kind: TrackKind::Video },
         version: Title::parse(&page.title).version(),

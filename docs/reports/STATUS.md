@@ -5,7 +5,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md).
 
 ## Schema
 
-80 migrations, 134 tables, 132 in use.
+82 migrations, 134 tables, 132 in use.
 
 | Kept ready, not in use | Waits for |
 |---|---|

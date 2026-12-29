@@ -193,6 +193,7 @@ impl Store {
     /// Albums in sight that a stream of `service` stands on and whose list nobody has given, `service` not asked since
     /// `before`: those whose page is known first, then the last that came. A song that is its own single is left out.
     pub async fn releases_to_list(&self, service: &str, before: UnixMs, limit: u32) -> Result<Vec<Id<Release>>> {
+        let limit = i64::from(limit);
         let ids: Vec<i64> = sqlx::query_scalar(
             "SELECT r.id FROM release r
                LEFT JOIN album_list l ON l.release_id = r.id
@@ -206,7 +207,7 @@ impl Store {
         )
         .bind(service)
         .bind(before.0)
-        .bind(i64::from(limit))
+        .bind(limit)
         .fetch_all(self.reader())
         .await?;
         Ok(ids.into_iter().map(Id::from_raw).collect())

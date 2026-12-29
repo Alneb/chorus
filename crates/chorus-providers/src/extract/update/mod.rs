@@ -403,6 +403,11 @@ impl Updater {
             return Ok(Outcome::NotNow(name));
         }
         let report = self.canary(&name).await;
+        if report.only_refused() {
+            // Of the address, and gone in an hour: written off for it, a good set was never tried again.
+            self.log(step(Stage::Canary, Some(&name), false, report.summary())).await;
+            return Ok(Outcome::NotNow(name));
+        }
         if !report.passed() {
             let failures: Vec<String> =
                 report.failures().iter().map(|p| format!("{}: {}", p.probe, p.detail)).collect();

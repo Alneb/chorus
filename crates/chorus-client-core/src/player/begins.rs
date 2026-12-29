@@ -11,6 +11,8 @@ use crate::audio::Source;
 
 /// Longer than this is told.
 const SLOW: Duration = Duration::from_millis(1_500);
+/// The same for a stream: YouTube takes a second and a half to say where one is, and that isn't news.
+const SLOW_STREAM: Duration = Duration::from_millis(3_000);
 
 /// The slow beginnings since the start: how many, and what is to say of the last one. Never which song it was.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -50,7 +52,7 @@ impl Begin {
         let all = now.saturating_duration_since(self.asked);
         let (found, here) = self.found?;
         let s = |from: Instant, to: Instant| to.saturating_duration_since(from).as_secs_f32();
-        (all >= SLOW).then(|| {
+        (all >= if here { SLOW } else { SLOW_STREAM }).then(|| {
             format!(
                 "a song took {:.1} s to begin: {:.1} s until the player turned to it, {:.1} s to find what plays it ({}), \
                  {:.1} s to open it",

@@ -83,24 +83,32 @@ impl CoverUrl {
         }
         const WHAT: &str = "SoundCloud's page of a song";
         let page = format!("https://api.soundcloud.com/tracks/{}", song.get());
-        let asked = pictures_client()?.get(format!("{base}/oembed")).query(&[("format", "json"), ("url", &page)]);
-        let answer = asked.send().await.map_err(|e| ProviderError::from_transport(&e, WHAT))?;
-        let status = answer.status();
-        if !status.is_success() {
-            let message = format!("{WHAT}: its server answered {status}");
-            // Gone, or not to be shown elsewhere: tomorrow is soon enough to ask again.
-            let no = matches!(status.as_u16(), 401 | 403 | 404 | 410);
-            return Err(if no { ProviderError::permanent(message) } else { ProviderError::transient(message) });
-        }
-        let body = http::read_body(answer, Answer::Page, WHAT).await?;
-        let page: Page =
-            serde_json::from_str(&body).map_err(|e| ProviderError::transient(format!("{WHAT} doesn't read: {e}")))?;
+        let page: Page = shown_elsewhere(base, &page, WHAT).await?;
         Ok(page.thumbnail_url.and_then(|u| Self::parse(&u, ProviderId::SoundCloud)))
     }
 
     pub async fn fetch(&self) -> Result<Vec<u8>, ProviderError> {
         fetch_picture(&self.url).await
     }
+}
+
+/// What a service tells other sites of its `page`, for them to show a link with (oEmbed), asked at `base`. A permanent
+/// error: it is gone, or not to be shown elsewhere, and tomorrow is soon enough to ask again.
+pub(super) async fn shown_elsewhere<T: serde::de::DeserializeOwned>(
+    base: &str,
+    page: &str,
+    what: &'static str,
+) -> Result<T, ProviderError> {
+    let asked = pictures_client()?.get(format!("{base}/oembed")).query(&[("format", "json"), ("url", page)]);
+    let answer = asked.send().await.map_err(|e| ProviderError::from_transport(&e, what))?;
+    let status = answer.status();
+    if !status.is_success() {
+        let message = format!("{what}: its server answered {status}");
+        let no = matches!(status.as_u16(), 400 | 401 | 403 | 404 | 410);
+        return Err(if no { ProviderError::permanent(message) } else { ProviderError::transient(message) });
+    }
+    let body = http::read_body(answer, Answer::Page, what).await?;
+    serde_json::from_str(&body).map_err(|e| ProviderError::transient(format!("{what} doesn't read: {e}")))
 }
 
 /// The picture at an address its caller checked.
@@ -120,7 +128,7 @@ pub(crate) async fn fetch_picture(url: &Url) -> Result<Vec<u8>, ProviderError> {
 
 /// One client for every picture: its connection pool is kept, and the names it resolved outlive the
 /// pool's idle connections ([`http::CachingResolver`]; a lookup costs 5 s with a dead first resolver).
-pub(super) fn pictures_client() -> Result<&'static reqwest::Client, ProviderError> {
+fn pictures_client() -> Result<&'static reqwest::Client, ProviderError> {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     if let Some(c) = CLIENT.get() {
         return Ok(c);
