@@ -13,7 +13,9 @@ use chorus_domain::id::{
     Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId, PlaylistId, PlaylistUid, RecordingId, UserId,
 };
 use chorus_domain::playlist::{Access, EntryHints, EntryMatch, FolderContents, Role};
+use chorus_domain::stream::RemoteRef;
 use chorus_domain::time::UnixMs;
+use chorus_providers::stream::called;
 use chorus_store::{
     DeletedImport, DeletedPlaylist, EntryFacts, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistEditRow,
     PlaylistFollow, PlaylistOnLb, PlaylistRow, StoreError, TrackRow, TransferBy,
@@ -36,7 +38,7 @@ use chorus_store::{KeptGuess, RetryBefore};
 use tracing::warn;
 
 use crate::art::ArtCache;
-use crate::guess::{best_guess, place, voice, wished};
+use crate::guess::{best_guess, place, place_as_it_is, voice, wished};
 
 area!(
     /// Playlists, folders, members, history and the file mirror.
@@ -381,13 +383,63 @@ impl Playlists<'_> {
                 Ok(FoundEntry::NotFound(NotFound::NoProvider)) => Ok(Looked::NoProvider),
                 Ok(_) => Ok(Looked::Nothing),
                 Err(err) => {
-                    tracing::warn!(entry = %e.entry.raw(), error = %err, "looking up a playlist song failed");
+                    warn!(entry = %e.entry.raw(), error = %err, "looking up a playlist song failed");
                     self.store.note_entry_lookup(e.entry, with.now, StreamLookup::Failed).await?;
                     Ok(Looked::Nothing)
                 }
             }
         })
         .await
+    }
+
+    /// Give the entries that are nothing but an address at YouTube the very song they lead to, up to `limit`, by what
+    /// YouTube calls it (`base`: [`called::YOUTUBE`]). No search and no guess, and no stream is asked for before
+    /// somebody plays one. How many have their song now.
+    pub async fn name_addresses(
+        &self,
+        with: Finder<'_>,
+        base: &str,
+        before: UnixMs,
+        limit: u32,
+        pause: std::time::Duration,
+    ) -> Result<u32> {
+        let mut found = Vec::new();
+        for (entry, at) in self.store.addresses_to_name(before, limit).await? {
+            let target = RemoteRef::from_url(&at);
+            let video = target.as_ref().and_then(|t| match t {
+                RemoteRef::Track { stream, .. } => Some((t, stream.video()?)),
+                _ => None,
+            });
+            let Some((target, video)) = video else {
+                self.store.note_entry_lookup(entry, with.now, StreamLookup::NoName).await?;
+                continue;
+            };
+            match called::called(base, video).await.map(|hit| RemoteHit { target: target.clone(), ..hit }) {
+                Ok(hit) => match place_as_it_is(self.store, with, &hit).await {
+                    Ok(song) => found.push((entry, song)),
+                    Err(e) => {
+                        warn!(entry = entry.raw(), error = %e, "a playlist's address has no place");
+                        self.store.note_entry_lookup(entry, with.now, StreamLookup::NoResult).await?;
+                    }
+                },
+                Err(e) if e.class.retryable() => {
+                    tracing::info!(error = %e, "naming the addresses of playlists stops for now");
+                    break;
+                }
+                // Gone, or private.
+                Err(_) => self.store.note_entry_lookup(entry, with.now, StreamLookup::NoResult).await?,
+            }
+            tokio::time::sleep(pause).await;
+        }
+        // In one step: an app reads a playlist again each time it changes.
+        write(self.store, async |tx| {
+            for (entry, song) in &found {
+                tx.set_entry_match(*entry, EntryMatch::Resolved(*song)).await?;
+            }
+            Ok(())
+        })
+        .await?;
+        Ok(u32::try_from(found.len()).unwrap_or(u32::MAX))
     }
 
     /// The entries a player sees, in order: those whose recording has a playable track.

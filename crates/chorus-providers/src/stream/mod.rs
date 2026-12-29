@@ -12,6 +12,7 @@
 pub mod bandcamp;
 pub mod breaker;
 pub mod budget;
+pub mod called;
 pub mod canned;
 pub mod cover;
 pub mod fetch;

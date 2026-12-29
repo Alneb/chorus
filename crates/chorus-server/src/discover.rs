@@ -36,6 +36,7 @@ use chorus_providers::extract::update::{Config, HoldChange, Outcome, Updater, se
 use chorus_providers::stream::StreamProvider;
 use chorus_providers::stream::bandcamp::{self, Bandcamp};
 use chorus_providers::stream::budget::{self, Budget, Who};
+use chorus_providers::stream::called::YOUTUBE;
 use chorus_providers::stream::guard::Guarded;
 use chorus_providers::stream::innertube::{self, Innertube};
 use chorus_providers::stream::invidious::{self, Mirrors};
@@ -621,6 +622,7 @@ pub fn background(
     let mut sweeps = vec![
         looking_for_saved(store.clone(), discover.clone(), metadata, art.clone(), key.clone()),
         looking_up_playlist_songs(store.clone(), discover.clone(), art.clone(), key.clone()),
+        naming_addresses(store.clone(), discover.clone(), art.clone(), key.clone()),
         crate::smart::filling(store.clone()),
         learning_lengths(store.clone(), discover.clone()),
         keeping_cookies(discover.clone()),
@@ -686,6 +688,30 @@ pub fn looking_up_playlist_songs(store: Store, discover: Discover, art: ArtCache
                 info!(tried = also.tried, found = also.found, "songs only another library has looked up");
             }
             Ok(done.more || also.more)
+        }
+    })
+    .when_due()
+}
+
+/// How many addresses in playlists a pass names, the pause between two, and how often one runs.
+const NAMES: u32 = 150;
+const NAMES_PAUSE: Duration = Duration::from_secs(1);
+const NAMES_EVERY: Duration = Duration::from_secs(10 * 60);
+
+/// Songs a playlist only has the address of get their names: some exporters write nothing else.
+fn naming_addresses(store: Store, discover: Discover, art: ArtCache, key: Arc<ServerKey>) -> Job {
+    Job::new("addresses in playlists", NAMES_EVERY, move || {
+        let (store, discover, art, key) = (store.clone(), discover.clone(), art.clone(), key.clone());
+        async move {
+            let now = chorus_services::scrobble::now();
+            let with = Finder { discover: &discover, key: &key, art: &art, now };
+            let before = retry_before(now).answered;
+            let playlists = Services::new(&store);
+            let named = playlists.playlists().name_addresses(with, YOUTUBE, before, NAMES, NAMES_PAUSE).await?;
+            if named > 0 {
+                info!(songs = named, "addresses in playlists have their songs");
+            }
+            Ok(false)
         }
     })
     .when_due()

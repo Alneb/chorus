@@ -153,6 +153,25 @@ impl Store {
             .collect())
     }
 
+    /// Unmatched entries that hold nothing but an address at YouTube, not asked for since `before`, in the playlists'
+    /// order.
+    pub async fn addresses_to_name(&self, before: UnixMs, limit: u32) -> Result<Vec<(PlaylistEntryId, String)>> {
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT e.id, json_extract(e.hints, '$.location') FROM playlist_entry e
+               LEFT JOIN playlist_entry_lookup l ON l.entry_id = e.id
+              WHERE e.resolution <> 'resolved' AND json_extract(e.hints, '$.title') IS NULL
+                AND (json_extract(e.hints, '$.location') LIKE 'https://%youtube.com/%'
+                     OR json_extract(e.hints, '$.location') LIKE 'https://youtu.be/%')
+                AND (l.tried_at IS NULL OR l.outcome = 'failed' OR l.tried_at < ?)
+              ORDER BY e.playlist_id, e.sort_key LIMIT ?",
+        )
+        .bind(before.0)
+        .bind(i64::from(limit))
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(|(entry, at)| (Id::from_raw(entry), at)).collect())
+    }
+
     /// Remember a stream lookup for an entry (see [`Self::entries_to_look_up`]). When nothing has its song, the
     /// guess of before goes.
     pub async fn note_entry_lookup(&self, entry: PlaylistEntryId, at: UnixMs, outcome: StreamLookup) -> Result<()> {

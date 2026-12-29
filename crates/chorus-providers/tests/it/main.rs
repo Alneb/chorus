@@ -10,6 +10,7 @@ mod mock;
 
 mod bandcamp_buys;
 mod bounded_answers;
+mod called;
 mod extract_sidecar;
 mod extract_update;
 mod genius_client;

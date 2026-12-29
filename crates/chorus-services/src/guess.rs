@@ -10,10 +10,10 @@ use chorus_providers::stream::RemoteHit;
 use chorus_store::{KeptGuess, Store};
 
 use crate::discover::cover::keep_cover_soon;
-use crate::discover::hits::{Wished, hit_cover, keep_hits, sign_found};
+use crate::discover::hits::{Wished, hit_cover, keep_hits, sign_found, sign_hit};
 use crate::discover::identify::{Identified, NotFound, best_guessed};
 use crate::discover::on_album::OnAlbum;
-use crate::error::Result;
+use crate::error::{Result, ServiceError};
 use crate::playlists::{Finder, FoundEntry};
 
 /// Give `hit`, found for the song `wanted`, its place: the recording it now is, its cover kept. `None`: the row is no song.
@@ -38,6 +38,14 @@ async fn place_as(
     let placed = with.discover.materialise(store, with.key, &signed, with.now, known).await?;
     keep_picture(store, with, &signed, placed.track).await?;
     Ok(Some(placed.recording))
+}
+
+/// Give `hit` its place under its own names: it is the very song, looked for by nobody.
+pub(crate) async fn place_as_it_is(store: &Store, with: Finder<'_>, hit: &RemoteHit) -> Result<RecordingId> {
+    let signed = sign_hit(with.key, hit, with.now).ok_or(ServiceError::NotFound("stream"))?;
+    let placed = with.discover.materialise(store, with.key, &signed, with.now, None).await?;
+    keep_picture(store, with, &signed, placed.track).await?;
+    Ok(placed.recording)
 }
 
 /// Keep the picture `signed` came with for the album of `track`, unless it has one.

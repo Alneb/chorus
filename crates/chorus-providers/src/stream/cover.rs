@@ -120,7 +120,7 @@ pub(crate) async fn fetch_picture(url: &Url) -> Result<Vec<u8>, ProviderError> {
 
 /// One client for every picture: its connection pool is kept, and the names it resolved outlive the
 /// pool's idle connections ([`http::CachingResolver`]; a lookup costs 5 s with a dead first resolver).
-fn pictures_client() -> Result<&'static reqwest::Client, ProviderError> {
+pub(super) fn pictures_client() -> Result<&'static reqwest::Client, ProviderError> {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     if let Some(c) = CLIENT.get() {
         return Ok(c);
