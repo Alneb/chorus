@@ -18377,6 +18377,54 @@
         ]
       }
     },
+    "/api/services": {
+      "get": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Which outside services work, now and over the last day. The numbers and the last error are for administrators.",
+        "operationId": "services",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Services"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/sinks": {
       "get": {
         "tags": [
@@ -22694,6 +22742,26 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "Answers": {
+        "type": "object",
+        "description": "How often it was asked, and how often it answered.",
+        "required": [
+          "asked",
+          "answered"
+        ],
+        "properties": {
+          "answered": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "asked": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -38261,6 +38329,98 @@
           "itunes"
         ]
       },
+      "ServicePurpose": {
+        "type": "string",
+        "enum": [
+          "songs",
+          "facts",
+          "lyrics",
+          "listens"
+        ]
+      },
+      "ServiceUptime": {
+        "type": "object",
+        "description": "One service.",
+        "required": [
+          "name",
+          "purpose",
+          "state",
+          "hours"
+        ],
+        "properties": {
+          "detail": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UptimeDetail",
+                "description": "For administrators."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UptimeState"
+            },
+            "description": "The last 24 hours, the oldest first, this hour last."
+          },
+          "last_ok": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/ServicePurpose"
+          },
+          "state": {
+            "$ref": "#/components/schemas/UptimeState"
+          },
+          "waiting_until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "It asked chorus to wait until then."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Services": {
+        "type": "object",
+        "description": "Everything chorus asks elsewhere.",
+        "required": [
+          "services"
+        ],
+        "properties": {
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceUptime"
+            },
+            "description": "By what they are for, then by name. Only those asked in the last week."
+          },
+          "youtube_cookies": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether YouTube accepts the uploaded cookies. For administrators; `None`: there are none."
+          }
+        }
+      },
       "SetAdmin": {
         "type": "object",
         "description": "Grant or withdraw admin.",
@@ -42442,6 +42602,49 @@
           "sending",
           "added",
           "here"
+        ]
+      },
+      "UptimeDetail": {
+        "type": "object",
+        "description": "The numbers behind it.",
+        "required": [
+          "day",
+          "week"
+        ],
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/Answers"
+          },
+          "failed_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What went wrong the last time, never with an address or a key."
+          },
+          "week": {
+            "$ref": "#/components/schemas/Answers"
+          }
+        }
+      },
+      "UptimeState": {
+        "type": "string",
+        "enum": [
+          "works",
+          "trouble",
+          "down",
+          "waiting",
+          "quiet"
         ]
       },
       "UseClaimIn": {
