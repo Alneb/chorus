@@ -145,6 +145,6 @@ mod tests {
             ]
         );
         assert_eq!(youtube.hours, [ServiceHourState::Quiet, ServiceHourState::Bad, ServiceHourState::Good]);
-        assert!(got[1].services[0].numbers.is_empty());
+        assert_eq!(got[1].services[0].numbers, Vec::<String>::new());
     }
 }
