@@ -70,7 +70,7 @@ impl Metadata {
             let pages = a.pages.iter().filter_map(|p| ArtistRef::parse(ProviderId::YtMusic, p).ok());
             Asked { artist: a.artist, question: a.question, pages: pages.flat_map(|p| addresses(&p)).collect() }
         });
-        self.whose_pages(Source::YtMusic, asked.collect()).await
+        self.whose_pages(Source::YouTubeMusic, asked.collect()).await
     }
 
     /// Ask MusicBrainz whose the pages are, which `told` named, and link the artists.
