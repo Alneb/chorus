@@ -73,6 +73,16 @@ pub struct Gap {
 }
 
 impl Gap {
+    /// It is known what song it is, and its stream is looked for once it is played.
+    pub fn is_ready(&self) -> bool {
+        !self.gone && self.lookup.is_none() && !self.artist.is_empty()
+    }
+
+    /// Worth looking for when its turn comes: no answer of before says that nobody has it.
+    pub const fn may_be_found(&self) -> bool {
+        !matches!(self.lookup, Some(StreamLookup::NoResult | StreamLookup::NoName))
+    }
+
     /// Why it isn't found, in words for a row.
     pub fn why(&self) -> &'static str {
         match self.lookup {
@@ -225,5 +235,22 @@ mod tests {
         assert_eq!(plays, [Some(Uid::from_u128(7)), Some(Uid::from_u128(8)), None, None]);
         let gaps: Vec<_> = gaps(&all, &known).iter().map(|g| (g.title.clone(), g.after, g.why())).collect();
         assert_eq!(gaps, [("Named 3".into(), 2, "Its file is gone"), ("Named 4".into(), 2, "No service has it")]);
+    }
+
+    #[test]
+    fn a_song_that_is_only_not_looked_for_yet_is_ready_to_play() {
+        let gap = |artist: &str, lookup, gone| Gap {
+            entry: Uid::from_u128(1),
+            title: "Named".into(),
+            artist: artist.into(),
+            after: 0,
+            lookup,
+            gone,
+        };
+        assert!(gap("Somebody", None, false).is_ready());
+        assert!(!gap("", None, false).is_ready(), "a bare address has no name to show");
+        assert!(!gap("Somebody", None, true).is_ready() && gap("Somebody", None, true).may_be_found());
+        let answered = |a| gap("Somebody", Some(a), false).may_be_found();
+        assert!(answered(StreamLookup::Failed) && !answered(StreamLookup::NoResult));
     }
 }

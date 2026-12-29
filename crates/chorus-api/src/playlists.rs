@@ -16,7 +16,7 @@ use crate::extract::{Path, Query};
 use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
-use chorus_domain::id::{EventUid, Id, PlaylistFolderUid, PlaylistUid, RecordingUid, Uid, UserId};
+use chorus_domain::id::{EventUid, Id, PlaylistEntryId, PlaylistFolderUid, PlaylistUid, RecordingUid, Uid, UserId};
 use chorus_domain::playlist::{Access, EntryHints, FolderContents, PlaylistKind, Resolution, Role};
 use chorus_domain::scope::{PlaylistsScope, Scope};
 use chorus_domain::smart::SmartRules;
@@ -26,6 +26,7 @@ use chorus_services::model::{
     DeletedPlaylist, EntryEdit, EntryRow, HasUid, Place, PlaylistEditRow, PlaylistRow, TransferBy,
 };
 use chorus_services::playlists::{Finder, FoundEntry};
+use chorus_wire::library::TrackDto;
 use chorus_wire::playlists::{
     AddEntries, CopyPlaylist, DeletedImportDto, DeletedPlaylistDto, EntriesAdded, EntryDto, EntryFound, EntryLookup,
     FindEntry, FolderDto, FolderPatch, Followed, LikeAll, LikedAll, MatchEntry, MemberDto, Members, MoveEntry,
@@ -450,7 +451,25 @@ pub async fn find_entry(
     let now = chorus_domain::time::UnixMs(crate::now_ms());
     let with = Finder { discover: &state.discover, key: &state.key, art: &state.art, now };
     let found = state.svc().playlists().find_entry(me(&auth.principal), id, entry, with).await.map_err(service_err)?;
-    Ok(Json(entry_found(&state, &auth.principal, found, now).await?))
+    let unsure = matches!(found, FoundEntry::Unsure { .. });
+    let mut answer = entry_found(&state, &auth.principal, found, now).await?;
+    if unsure {
+        answer.guess = guess_of(&state, &auth.principal, entry).await?;
+    }
+    Ok(Json(answer))
+}
+
+/// The best guess kept for an entry, as it plays.
+async fn guess_of(
+    state: &ApiState,
+    principal: &crate::Principal,
+    entry: PlaylistEntryId,
+) -> Result<Option<TrackDto>, ApiError> {
+    let kept = state.svc().playlists().entry_guesses(&[entry]).await.map_err(service_err)?;
+    let Some(guess) = kept.get(&entry) else { return Ok(None) };
+    let tracks = state.svc().playlists().playable_tracks(&[guess.recording]).await.map_err(service_err)?;
+    let urls = Urls::for_principal(principal);
+    Ok(tracks.get(&guess.recording).map(|t| track_dto(state, &urls, t)))
 }
 
 /// A found song as the API answers it: its track, or the rows to choose from.
@@ -460,7 +479,7 @@ pub(crate) async fn entry_found(
     found: FoundEntry,
     now: chorus_domain::time::UnixMs,
 ) -> Result<EntryFound, ApiError> {
-    let ended = |outcome| EntryFound { outcome, track: None, kept: false, offers: Vec::new(), why: None };
+    let ended = |outcome| EntryFound { outcome, track: None, kept: false, offers: Vec::new(), guess: None, why: None };
     Ok(match found {
         FoundEntry::Plays { recording, kept } => {
             let tracks = state.svc().playlists().playable_tracks(&[recording]).await.map_err(service_err)?;

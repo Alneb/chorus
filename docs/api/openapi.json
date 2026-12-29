@@ -26921,6 +26921,17 @@
           "offers"
         ],
         "properties": {
+          "guess": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrackDto",
+                "description": "`unsure` only: the best of `offers`, which plays for the entry until a person says which song it is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kept": {
             "type": "boolean",
             "description": "The entry keeps the match (the caller may edit the playlist); else it only plays now."

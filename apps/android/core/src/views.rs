@@ -239,7 +239,7 @@ pub struct Gap {
     pub artist: String,
     /// How many of [`Page::songs`] stand before it.
     pub at: u32,
-    /// Why it isn't found, in words.
+    /// Why it isn't found, in words. Empty: its stream is looked for when it is played, and nothing is wrong.
     pub why: String,
 }
 

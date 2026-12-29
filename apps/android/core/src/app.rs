@@ -20,6 +20,7 @@ use chorus_wire::lyrics::LyricsSayIn;
 use tokio::runtime::Runtime;
 use tokio::task::AbortHandle;
 
+use crate::ahead;
 use crate::browse::Sorting;
 use crate::kept;
 use crate::live::Live;
@@ -314,7 +315,14 @@ impl Chorus {
     pub fn play(&self, place: Place, at: Option<At>, shuffle: bool) -> Option<String> {
         let live = self.live()?;
         let Some(list) = live.shelf().playing(&place).filter(|l| !l.tracks.is_empty()) else {
-            return Some("There is nothing to play in it.".to_owned());
+            return Some(match ahead::steps(&live.shelf(), &place).filter(|(_, s)| s.iter().any(|s| s.wanted)) {
+                Some((list, steps)) => {
+                    let start = live.starts.begin();
+                    self.runtime.spawn(ahead::first(live, list, steps, start));
+                    "Looking for its songs…".to_owned()
+                }
+                None => "There is nothing to play in it.".to_owned(),
+            });
         };
         let at = at.and_then(|at| position(&list.tracks, &at));
         let wanted = shuffle.then_some(live.shelf().shuffler);
@@ -324,6 +332,7 @@ impl Chorus {
         let begun = steer::begin(&live, &list.tracks, at, shuffled);
         if !begun.nothing {
             live.starts.begin();
+            live.ahead.begin(&live.shelf(), &place);
             let at = begun.at.or_else(|| steer::opens(&live, &queue, &list.tracks, wanted));
             live.ask(Ask::Edit(steer::start(&queue, list.source, list.tracks, at, wanted)));
         }

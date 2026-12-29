@@ -17,7 +17,7 @@ impl Shelf {
         let tracks = self.playing(place).map(|p| p.tracks).unwrap_or_default();
         let songs = self.rows(&tracks);
         let page = Page {
-            facts: facts(None, &songs, 0),
+            facts: facts(None, &songs, 0, 0),
             covers: self.covers(&tracks),
             songs,
             kept: pin(place).is_some_and(|p| self.pins.contains(&p)),
@@ -79,7 +79,7 @@ impl Shelf {
             title: album.title,
             by: album.artist,
             by_id: by.map(|a| a.id.to_string()),
-            facts: facts(album.year, &page.songs, 0),
+            facts: facts(album.year, &page.songs, 0, 0),
             covers: album.cover.into_iter().collect(),
             labels: self.library.album(id).map(|a| a.labels.clone()).unwrap_or_default(),
             ..page
@@ -108,7 +108,7 @@ impl Shelf {
         Some(Page {
             title: p.name.clone(),
             by: p.owner.clone(),
-            facts: facts(None, &page.songs, gaps.len()),
+            facts: facts(None, &page.songs, gaps.len(), gaps.iter().filter(|g| !g.why.is_empty()).count()),
             entries: if p.editable { shown.iter().map(ToString::to_string).collect() } else { Vec::new() },
             guesses,
             gaps,
@@ -136,7 +136,7 @@ impl Shelf {
             title: g.title.clone(),
             artist: g.artist.clone(),
             at: count(shown(g.after.max(before))),
-            why: g.why().to_owned(),
+            why: if g.is_ready() { String::new() } else { g.why().to_owned() },
         };
         p.gaps.iter().map(one).collect()
     }
@@ -158,11 +158,11 @@ fn in_library(songs: usize) -> String {
 }
 
 /// "2007 · 13 songs · 52 min".
-/// `lost`: how many more songs nobody could tell.
-fn facts(year: Option<i32>, songs: &[Song], lost: usize) -> String {
+/// `more`: how many more songs it names, and `lost` of them nobody could tell.
+fn facts(year: Option<i32>, songs: &[Song], more: usize, lost: usize) -> String {
     let ms = songs.iter().map(|s| s.duration_ms).sum::<u64>();
     let length = (ms > 0).then(|| length(ms / 1000));
-    let all = songs.len() + lost;
+    let all = songs.len() + more;
     let number = if all == 1 { "1 song".to_owned() } else { format!("{all} songs") };
     let lost = (lost > 0).then(|| format!("{lost} not found"));
     year.map(|y| y.to_string()).into_iter().chain([number]).chain(lost).chain(length).collect::<Vec<_>>().join(" · ")
@@ -174,12 +174,12 @@ mod tests {
 
     #[test]
     fn a_length_is_told_in_the_unit_that_fits() {
-        let told = |ms| facts(None, &[Song { duration_ms: ms, ..Song::default() }], 0);
+        let told = |ms| facts(None, &[Song { duration_ms: ms, ..Song::default() }], 0, 0);
         assert_eq!(
             [told(41_000), told(60_000), told(3_660_000)],
             ["1 song · 41 s", "1 song · 1 min", "1 song · 1 h 1 min"]
         );
-        assert_eq!(facts(None, &[], 0), "0 songs", "no length of nothing");
+        assert_eq!(facts(None, &[], 0, 0), "0 songs", "no length of nothing");
         assert_eq!([in_library(1), in_library(12)], ["1 song in your library", "12 songs in your library"]);
     }
 }

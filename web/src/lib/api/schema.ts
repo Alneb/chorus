@@ -6817,6 +6817,7 @@ export interface components {
             track?: components["schemas"]["TrackDto"] | null;
         };
         EntryFound: {
+            guess?: components["schemas"]["TrackDto"] | null;
             /** @description The entry keeps the match (the caller may edit the playlist); else it only plays now. */
             kept: boolean;
             /**

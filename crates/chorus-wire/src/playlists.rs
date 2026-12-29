@@ -355,6 +355,9 @@ pub struct EntryFound {
     /// `unsure` only, the likeliest first. Choosing one: give it a track
     /// (`/api/discover/materialise`), then match the entry to its recording.
     pub offers: Vec<RemoteHitDto>,
+    /// `unsure` only: the best of `offers`, which plays for the entry until a person says which song it is.
+    #[serde(default)]
+    pub guess: Option<TrackDto>,
     /// `no_provider` only: who gave no answer and why, a sentence without its end.
     #[serde(default)]
     pub why: Option<String>,

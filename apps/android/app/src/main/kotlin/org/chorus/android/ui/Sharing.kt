@@ -84,7 +84,7 @@ fun UnknownScreen(playlist: String) {
   val turn by model.turn.collectAsStateWithLifecycle()
   val place = remember(playlist) { Place.Playlist(playlist) }
   val page = remember(playlist, turn) { model.core.page(place) }
-  val gaps = page?.gaps.orEmpty()
+  val gaps = page?.gaps.orEmpty().filter { it.why != "" }
   val guesses = page?.guesses.orEmpty().map { it.toInt() }
   val playing = playingSong()
   val causes = remember(gaps) { gaps.groupBy { it.why }.toList().sortedByDescending { it.second.size } }
@@ -152,7 +152,7 @@ fun GapLine(place: Place.Playlist, gap: Gap) {
   Line(
     gap.title, listOf(state, gap.artist).filter { it != "" }.joinToString(" · "), { if (entry != null) seek(entry) },
     // Quieter than what plays: a list may have many.
-    strong = colours.soft,
+    strong = if (state == "") colours.ink else colours.soft,
     onHold = menu,
     whole = true,
     lead = { Cover(null, gap.title, 46.dp) },

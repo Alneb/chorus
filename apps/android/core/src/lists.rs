@@ -38,7 +38,7 @@ pub struct Change {
 /// What came of looking for one.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum Sought {
-    /// It is in the playlist now.
+    /// It is in the playlist now, sure or as the best guess.
     Found,
     /// Nobody is sure: a person picks.
     Pick {
@@ -179,6 +179,11 @@ impl Chorus {
             let nothing = |why: &str| Sought::Nothing { why: why.to_owned() };
             Ok(match found.outcome {
                 EntryLookup::Found => {
+                    changed(&live, Some(id)).await;
+                    Sought::Found
+                }
+                // Its best guess plays, with a "?" to say whether it is the song.
+                EntryLookup::Unsure if found.guess.is_some() => {
                     changed(&live, Some(id)).await;
                     Sought::Found
                 }

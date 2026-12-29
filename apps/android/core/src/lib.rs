@@ -29,6 +29,7 @@
 //! * [`reports`]: what went wrong here, told to the server;
 //! * [`sign_in`]: the stored login, and a new one.
 
+mod ahead;
 pub mod app;
 mod bandcamp;
 mod beyond;

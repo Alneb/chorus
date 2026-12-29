@@ -28,6 +28,7 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 
+use crate::ahead::{self, Ahead};
 use crate::latest::Starts;
 use crate::orders::{self, Orders};
 use crate::reports::Reports;
@@ -77,6 +78,8 @@ pub struct Live {
     tasks: Arc<Mutex<Vec<AbortHandle>>>,
     /// Tells a list or radio still being looked for that another was started.
     pub starts: Starts,
+    /// The playlist that plays, whose next songs are looked for ([`crate::ahead`]).
+    pub ahead: Ahead,
     /// What the server downloads now, and how far it is.
     pub arriving: Arc<Mutex<Option<DownloadNowDto>>>,
     reads: Arc<LibraryReads>,
@@ -119,6 +122,7 @@ impl Live {
             asks,
             tasks: Arc::default(),
             starts: Starts::default(),
+            ahead: Ahead::default(),
             arriving: Arc::default(),
             reads: Arc::default(),
             heard_at: Arc::default(),
@@ -448,6 +452,7 @@ async fn player(live: Live) {
         if !queue.as_ref().is_some_and(|q| Arc::ptr_eq(q, &now)) {
             queue = Some(now);
             live.listener.news(News::Queue);
+            ahead::look(&live);
         }
         // Each set of unknown songs is asked for once; the next song or edit asks again, and so does the
         // server's return.

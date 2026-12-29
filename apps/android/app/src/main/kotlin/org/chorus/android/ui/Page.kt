@@ -134,7 +134,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, PaddingValues(bottom = 20.dp)) {
-      item("head") { Head(place, page, full, arrange, page.songs.isNotEmpty()) { shuffle -> if (whole.isEmpty()) model.play(place, null, shuffle) else model.playListed(whole, null, shuffle, place) } }
+      item("head") { Head(place, page, full, arrange, page.songs.isNotEmpty() || page.gaps.isNotEmpty()) { shuffle -> if (whole.isEmpty()) model.play(place, null, shuffle) else model.playListed(whole, null, shuffle, place) } }
       page.follows?.let { item("follows") { FollowedFrom(it) } }
       if (editions.isNotEmpty()) item("editions") { Editions(editions) }
       if (page.albums.isNotEmpty()) item("albums") { AlbumShelf(page.albums, tile) }
@@ -313,7 +313,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   if (list != null) add(Choice(Glyph.HEART, "Love every song", group = Group.MORE) { model.lovePlaylist(list.id) })
   page.byId?.takeIf { place is Place.Album || place is Place.Composer }?.let { id -> add(Choice(Glyph.ARTISTS, "Go to the artist", note = page.by, group = Group.MAIN) { nav.open(Place.Artist(id)) }) }
   if (list != null) {
-    val check = page.gaps.size + page.guesses.size
+    val check = page.gaps.count { it.why != "" } + page.guesses.size
     if (check > 0) add(Choice(Glyph.SEARCH, "Songs to check ($check)", group = Group.MAIN) { nav.go(Screen.Aside(Side.UNKNOWN, list.id)) })
     add(Choice(Glyph.PIN, if (page.pinned) "Unpin" else "Pin to the top", group = Group.MAIN) { model.pinPlaylist(list.id, !page.pinned) })
     if (!page.smart) {
