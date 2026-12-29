@@ -15,7 +15,7 @@
 //! Nothing is stored here (the cache is B4's).
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use chorus_domain::stream::StreamRef;
@@ -143,6 +143,9 @@ pub struct RemoteAudio {
     resolved: Resolved,
     /// The address was resolved again, and no byte came since: the provider isn't asked for yet another one.
     renewed: bool,
+    /// How many addresses it took so far, and since when: for the log.
+    links: u32,
+    began: Instant,
 }
 
 /// One answer: which bytes follow, and the bytes.
@@ -179,6 +182,12 @@ impl Place {
     }
 }
 
+/// As which of its own apps `YouTube` gave the address (`c=` in it): it refuses some more than others. The address
+/// itself is never logged.
+fn asked_as(url: &str) -> &str {
+    url.split(['?', '&']).find_map(|p| p.strip_prefix("c=")).unwrap_or("?")
+}
+
 /// The length of the whole file `r` is of, when it says so.
 pub(super) fn total_of(r: &Response) -> Option<u64> {
     Place::of(r).total
@@ -191,8 +200,9 @@ impl RemoteAudio {
         client: Client,
         stream: &StreamRef,
     ) -> Result<Self, StreamError> {
+        let began = Instant::now();
         let resolved = provider.resolve(stream).await?;
-        Ok(Self { provider, client, resolved, renewed: false })
+        Ok(Self { provider, client, resolved, renewed: false, links: 1, began })
     }
 
     pub const fn resolved(&self) -> &Resolved {
@@ -212,6 +222,7 @@ impl RemoteAudio {
         self.forget();
         self.resolved = self.provider.resolve(&self.resolved.stream).await?;
         self.renewed = true;
+        self.links += 1;
         Ok(())
     }
 
@@ -220,9 +231,24 @@ impl RemoteAudio {
         self.provider.forget(&self.resolved.stream, &self.resolved.url);
     }
 
-    /// Start reading `range` (see the module docs). Answers once the provider has.
+    /// Start reading `range` (see the module docs). Answers once the provider has. One line of the log says how it
+    /// went, whether it plays or not.
     pub async fn open(mut self, range: ByteRange) -> Result<Opened, FetchError> {
-        let first = self.ask(&range.first_part()).await?;
+        let first = self.ask(&range.first_part()).await;
+        let (stream, links) = (&self.resolved.stream, self.links);
+        let ms = u64::try_from(self.began.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let (client, format) = (asked_as(&self.resolved.url), self.resolved.format_id.as_deref().unwrap_or("?"));
+        let mirror = self.resolved.mirror.as_deref().unwrap_or("none");
+        match &first {
+            Ok(_) => tracing::info!(%stream, ?range, links, ms, client, format, mirror, "stream opened"),
+            Err(FetchError::PastEnd { .. }) => {}
+            Err(e) => tracing::warn!(%stream, ?range, links, ms, client, format, mirror, "stream not opened: {e}"),
+        }
+        self.read(first?, range)
+    }
+
+    /// The bytes of `range`, of which `first` is the first answer.
+    fn read(self, first: Response, range: ByteRange) -> Result<Opened, FetchError> {
         let place = Place::of(&first);
         let (start, stop) = match range {
             ByteRange::From { start, end } => (start, end.map(|e| e.saturating_add(1))),
@@ -322,8 +348,15 @@ impl RemoteAudio {
         let stale = first.as_ref().is_ok_and(|r| self.is_stale(r));
         let answer = match first {
             Ok(r) if stale && self.renewed => Ok(r),
-            Ok(_) if stale => {
-                tracing::info!(stream = %self.resolved.stream, "the stream's URL stopped working: resolving again");
+            Ok(refused) if stale => {
+                let left_s = self.resolved.expires_at.map(|t| (t.0 - now().0) / 1000);
+                tracing::info!(
+                    stream = %self.resolved.stream,
+                    status = refused.status().as_u16(),
+                    client = asked_as(&self.resolved.url),
+                    left_s,
+                    "the stream's URL stopped working: resolving again"
+                );
                 self.renew().await?;
                 self.send(range).await
             }
