@@ -628,7 +628,8 @@ def a_best_guess_is_said_to_be_right(p: Phone) -> None:
     p.see("Best guess")
     look(p, "playlist-guess")
     p.tap("More about From elsewhere")
-    p.scroll_tap("Songs to check (2)")
+    # Slow Tide isn't one: nobody looked for it yet.
+    p.scroll_tap("Songs to check (1)")
     p.see("Best guesses (1)")
     look(p, "songs-to-check")
     p.tap("Lantern is the best guess")
@@ -648,7 +649,7 @@ def a_best_guess_is_said_to_be_right(p: Phone) -> None:
     p.tap("Lantern is the best guess")
     p.tap("Yes, it’s Lantern")
     p.gone("Best guesses")
-    p.see("Slow Tide")
+    p.see("Nothing to check")
 
 
 @step
