@@ -6,6 +6,7 @@ import { besideReal, bornIn, changed, clocks, dayOf, isOut, latestOut, screens }
 type Year = Parameters<typeof screens>[0];
 const artist = (name: string) => ({ id: name, name, album_count: 1, picture_url: null });
 const song = (title: string, by: string, plays: number) => ({ track: { id: title, recording: title, title, artist: by, album: "", cover_url: null }, plays });
+// eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- only what a story looks at
 const year = {
   year: 2026, until: "2026-11-15", plays: 100, minutes: 20_425, days: [1, 0, 3],
   longest: { date: "2026-07-01", minutes: 458 }, first: { track: song("Tap", "Gizz", 1).track, date: "2026-01-01", time: "01:00" },

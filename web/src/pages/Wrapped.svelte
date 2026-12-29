@@ -23,10 +23,11 @@
   let at = $state(0);
   let guessed: string | undefined = $state();
   let making = $state(false);
+  let card: HTMLElement | undefined = $state();
   let count = $state(0);
 
   // Kept in this browser only, and forgotten when signing out.
-  let born = $state(bornIn(String(readStored(BORN)["year"] ?? ""), newest));
+  let born = $state(bornIn(JSON.stringify(readStored(BORN)["year"] ?? 0), newest));
   async function compare(): Promise<void> {
     const typed = await ask.name({ title: "When were you born?", text: "It stays in this browser. Type 0 to forget it.", action: "Compare", what: "Year", name: String(born ?? "") });
     if (typed === undefined) return;
@@ -35,7 +36,7 @@
   }
 
   const load = (y: number) => async (): Promise<Year | null> => {
-    const told = must(await api.GET("/api/wrapped", { params: { query: { year: y, ...clocks(y) } } })) as Year | null;
+    const told = must(await api.GET("/api/wrapped", { params: { query: { year: y, ...clocks(y) } } }));
     count = told === null ? 0 : screens(told).length;
     first = Math.min(first, ...(told?.years ?? []).map((x) => x.year));
     return told;
@@ -48,9 +49,10 @@
   const leave = (): void => { router.go({ page: "recap" }); };
 
   async function share(s: Screen, y: Year): Promise<void> {
+    if (card === undefined) return;
     making = true;
     try {
-      await shareCard(await wrappedCard(s, y), `chorus ${String(y.year)} ${s.title}`.replaceAll(/[\\/:*?"<>|]/g, ""));
+      await shareCard(await wrappedCard(card, `chorus ${String(y.year)}`), `chorus ${String(y.year)} ${s.title}`.replaceAll(/[\\/:*?"<>|]/g, ""));
     } finally {
       making = false;
     }
@@ -107,7 +109,7 @@
         {@const s = all[Math.min(at, all.length - 1)]}
         {#if s !== undefined}
           {#key `${String(year)} ${String(at)}`}
-            <section class="card {s.id}" style:--ground={s.ground} style:--text={s.ink} aria-label="Screen {at + 1} of {all.length}">
+            <section bind:this={card} class="card {s.id}" style:--ground={s.ground} style:--text={s.ink} aria-label="Screen {at + 1} of {all.length}">
               {#if s.picture !== undefined}<img class="photo {s.picture.as}" src={mediaUrl(s.picture.url)} alt="" />{/if}
               <div class="in" class:low={s.picture?.as === "top"}>
                 {#if s.over !== undefined}<p class="rise">{s.over}</p>{/if}
@@ -119,7 +121,7 @@
                   </div>
                 {:else if s.big !== undefined}<b class="big rise later">{s.big}</b>{/if}
                 {#if s.id === "guess"}
-                  <div class="guess">
+                  <div class="choices">
                     {#each guesses(y) as g (g.track.recording)}
                       <button type="button" class:yes={guessed !== undefined && g === y.songs[0]} class:no={guessed !== undefined && g !== y.songs[0]} disabled={guessed !== undefined} onclick={() => { guessed = g.track.recording; }}>{g.track.title}<small>{g.track.artist}</small></button>
                     {/each}
@@ -144,7 +146,7 @@
                 {#if s.id === "personality" && y.personality}
                   <div class="habits">
                     {#each HABITS as [key, left, right] (key)}
-                      <div><b>{left}</b><b>{right}</b><meter min="0" max="1" value={y.personality.is[key]} aria-label="{left} or {right}"></meter><i style:left="{y.personality.is[key] * 100}%"></i></div>
+                      <div><b>{left}</b><b>{right}</b><span role="meter" aria-valuemin="0" aria-valuemax="1" aria-valuenow={y.personality.is[key]} aria-label="{left} or {right}"></span><i style:left="{y.personality.is[key] * 100}%"></i></div>
                     {/each}
                   </div>
                 {/if}
@@ -167,9 +169,10 @@
                   <p class="foot" aria-live="polite">{s.id !== "guess" || guessed === undefined ? s.foot : guessed === y.songs[0]?.track.recording ? "Right. You know yourself." : `It was ${y.songs[0]?.track.title ?? ""}.`}</p>
                 {/if}
               </div>
-              <div class="bars" aria-hidden="true">{#each all as x, i (i)}<i class:done={i <= at}></i>{/each}</div>
-              <button type="button" class="back" aria-label="Back" disabled={at === 0} onclick={() => { at--; }}></button>
-              <button type="button" class="on" aria-label="Next" disabled={at >= all.length - 1} onclick={() => { at++; }}></button>
+              <b class="mark" data-mark aria-hidden="true"></b>
+              <div class="bars" data-unshared aria-hidden="true">{#each all as part, i (part.id + String(i))}<i class:done={i <= at}></i>{/each}</div>
+              <button type="button" class="back" data-unshared aria-label="Back" disabled={at === 0} onclick={() => { at--; }}></button>
+              <button type="button" class="on" data-unshared aria-label="Next" disabled={at >= all.length - 1} onclick={() => { at++; }}></button>
             </section>
           {/key}
           <p class="acts">
@@ -341,14 +344,14 @@
     font: 500 3.8cqw var(--font-text);
     letter-spacing: 0;
   }
-  .guess {
+  .choices {
     position: relative;
     z-index: 3;
     display: grid;
     gap: 2.4cqw;
     margin-top: 4cqw;
   }
-  .guess button {
+  .choices button {
     padding: 3.2cqw 4.4cqw;
     border: 0;
     border-radius: 3.4cqw;
@@ -358,16 +361,16 @@
     text-align: left;
     opacity: 1;
   }
-  .guess small {
+  .choices small {
     display: block;
     font-size: 3.5cqw;
     font-weight: 500;
   }
-  .guess .yes {
+  .choices .yes {
     background: #fff;
     color: #1a1030;
   }
-  .guess .no {
+  .choices .no {
     background: #4a2ba8;
   }
   .race path {
@@ -432,6 +435,13 @@
     font: 800 6cqw / 1.1 var(--font-title);
     letter-spacing: -0.03em;
   }
+  .card small {
+    color: inherit;
+  }
+  .first li.strong > span > b,
+  .unusual li.strong > span > b {
+    font-size: 9cqw;
+  }
   .years li.strong > span > b {
     font-size: 5cqw;
   }
@@ -453,20 +463,11 @@
   .habits b:nth-of-type(2) {
     text-align: right;
   }
-  .habits meter {
+  .habits span {
     grid-column: 1 / 3;
-    width: 100%;
     height: 1.6cqw;
-    border: 0;
     border-radius: 9px;
-    appearance: none;
     background: color-mix(in srgb, var(--text) 22%, transparent);
-  }
-  .habits meter::-webkit-meter-bar,
-  .habits meter::-webkit-meter-optimum-value,
-  .habits meter::-moz-meter-bar {
-    border: 0;
-    background: transparent;
   }
   .habits i {
     position: absolute;
@@ -509,6 +510,18 @@
   .sums strong {
     font: 900 8cqw / 1 var(--font-title);
     letter-spacing: -0.04em;
+  }
+  /* Only on a picture that is sent: it says where it came from. */
+  .mark {
+    position: absolute;
+    top: 3.4cqw;
+    right: 7cqw;
+    left: 7cqw;
+    font-size: 3.6cqw;
+  }
+  .song .mark {
+    color: #fff;
+    text-shadow: 0 0 1.4cqw #000;
   }
   .bars {
     position: absolute;

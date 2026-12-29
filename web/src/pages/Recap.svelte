@@ -59,7 +59,7 @@
 {/snippet}
 
 <HistoryHead page="recap">
-  {#snippet children()}<a class="wrapped" href="/wrapped">Play your {latestOut(now)} Wrapped</a>{/snippet}
+  <a class="wrapped" href="/wrapped">Play your {latestOut(now)} Wrapped</a>
 </HistoryHead>
 <header>
   {#if years.length > 1}<div role="group" aria-label="Year">{#each years as y (y)}{@render chip(String(y), y === time.year, { year: y, month: null })}{/each}</div>{/if}

@@ -57,8 +57,9 @@ function minutes(y: Year): Screen {
 function race(y: Year): Screen {
   const rows = y.artists.map((a, i) => ({ name: a.artist.name, count: number(a.plays), dot: RACERS[i] ?? RACERS[0] }));
   const [first, second] = y.artists;
-  const close = first !== undefined && second !== undefined && first.plays - second.plays <= first.plays / 10;
-  return { id: "race", ground: DARK, ink: "#ffffff", title: "The race for your top artist", rows, ...(first === undefined ? {} : { foot: close ? `${first.artist.name} won it by ${number(first.plays - (second?.plays ?? 0))}.` : `${first.artist.name} won it with ease.` }) };
+  const by = (first?.plays ?? 0) - (second?.plays ?? 0);
+  const foot = first === undefined ? "" : by <= first.plays / 10 ? `${first.artist.name} won it by ${number(by)}.` : `${first.artist.name} won it with ease.`;
+  return { id: "race", ground: DARK, ink: "#ffffff", title: "The race for your top artist", rows, foot };
 }
 
 function remarkable(d: Year["remarkable"][number]): Screen {
@@ -90,8 +91,8 @@ export function changed({ is, was }: Schemas["Personality"], year: number): stri
   ];
   const real = says.filter(([by]) => Math.abs(by) >= 0.05).toSorted(([a], [b]) => Math.abs(b) - Math.abs(a)).map(([, say]) => say);
   if (real.length === 0) return `You listen as you did in ${String(year - 1)}.`;
-  const last = real.pop() ?? "";
-  return `Compared with ${String(year - 1)}: ${real.length === 0 ? last : `${real.join(", ")} and ${last}`}.`;
+  const first = real.slice(0, -1).join(", ");
+  return `Compared with ${String(year - 1)}: ${first === "" ? "" : `${first} and `}${real.slice(-1).join("")}.`;
 }
 
 export const HABITS = [

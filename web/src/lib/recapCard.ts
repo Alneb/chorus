@@ -13,7 +13,7 @@ const COVER = 132;
 interface Row { name: string; by: string; cover: string | null | undefined; round: boolean }
 
 /** A picture that can't be read leaves its place plain. */
-export async function picture(url: string | null | undefined): Promise<ImageBitmap | null> {
+async function picture(url: string | null | undefined): Promise<ImageBitmap | null> {
   if (url === null || url === undefined) return null;
   try {
     const r = await fetch(mediaUrl(url));

@@ -1,117 +1,70 @@
-// One screen of a year's story as a picture to send, 1080 by 1920. Drawn here: nothing leaves the browser unless the
-// person shares it.
-import { picture, sheet } from "./recapCard";
-import { HABITS, type Screen } from "./wrapped";
-import type { Schemas } from "./api/client";
+// A screen of a year's story as a picture to send, 1080 pixels wide: the card as it stands on the page, drawn anew
+// from a copy that carries its own styles, letters and pictures. Nothing leaves the browser unless it is shared.
+import { sheet } from "./recapCard";
 
 const WIDE = 1080;
-const TALL = 1920;
-const EDGE = 84;
-const FACE = '"Hanken Grotesk Variable", system-ui, sans-serif';
 
-/** `words` in lines no wider than `width`. */
-function broken(on: CanvasRenderingContext2D, words: string, width: number): string[] {
-  const lines: string[] = [];
-  let line = "";
-  for (const word of words.split(" ")) {
-    const longer = line === "" ? word : `${line} ${word}`;
-    if (line !== "" && on.measureText(longer).width > width) {
-      lines.push(line);
-      line = word;
-    } else line = longer;
-  }
-  return [...lines, line];
+async function within(url: string): Promise<string> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("A picture on it couldn’t be read.");
+  const blob = await r.blob();
+  return new Promise((done, failed) => {
+    const reader = new FileReader();
+    reader.onload = () => { done(typeof reader.result === "string" ? reader.result : ""); };
+    reader.onerror = () => { failed(new Error("A picture on it couldn’t be read.")); };
+    reader.readAsDataURL(blob);
+  });
 }
 
-/** Fill the box with the picture's middle. */
-function cover(on: CanvasRenderingContext2D, p: ImageBitmap, x: number, y: number, w: number, h: number): void {
-  const scale = Math.max(w / p.width, h / p.height);
-  const [sw, sh] = [w / scale, h / scale];
-  on.drawImage(p, (p.width - sw) / 2, (p.height - sh) / 2, sw, sh, x, y, w, h);
+/** The page's letters with their files inside: a picture can't fetch any. */
+async function letters(): Promise<string> {
+  const faces = Array.from(document.styleSheets).flatMap((s) => Array.from(s.cssRules, (rule) => ({ rule, base: s.href ?? location.href })));
+  const own = faces.map(async ({ rule, base }) => {
+    const file = rule instanceof CSSFontFaceRule ? /url\("?([^")]+)"?\)/.exec(rule.cssText) : null;
+    const [whole, url] = file ?? [];
+    // Other alphabets' files only when the page has loaded them itself.
+    if (whole === undefined || url === undefined) return "";
+    const range = rule instanceof CSSFontFaceRule ? rule.style.getPropertyValue("unicode-range") : "";
+    const used = Array.from(document.fonts).some((f) => f.status === "loaded" && f.unicodeRange.replaceAll(" ", "") === range.replaceAll(" ", ""));
+    return used ? rule.cssText.replace(whole, `url("${await within(new URL(url, base).href)}")`) : "";
+  });
+  return (await Promise.all(own)).join("\n");
 }
 
-export async function wrappedCard(s: Screen, y: Schemas["Wrapped"]): Promise<Blob> {
-  const { on, png } = sheet(WIDE, TALL);
+/** `copy` looks as `from` does now, wherever it stands. */
+function dress(from: Element, copy: Element): void {
+  if (!(copy instanceof HTMLElement || copy instanceof SVGElement)) return;
+  const look = getComputedStyle(from);
+  for (const name of look) copy.style.setProperty(name, look.getPropertyValue(name));
+  copy.style.setProperty("animation", "none");
+  copy.style.setProperty("transition", "none");
+}
+
+export async function wrappedCard(card: HTMLElement, mark: string): Promise<Blob> {
   await document.fonts.ready;
-  on.fillStyle = s.ground;
-  on.fillRect(0, 0, WIDE, TALL);
-  const shown = await picture(s.picture?.url);
-  let at = 190;
-  if (shown !== null && s.picture !== undefined) {
-    const { as } = s.picture;
-    on.save();
-    if (as === "disc") {
-      on.beginPath();
-      on.arc(WIDE - 330, TALL - 560, 430, 0, 2 * Math.PI);
-      on.clip();
-      cover(on, shown, WIDE - 760, TALL - 990, 860, 860);
-    } else if (as === "top") {
-      cover(on, shown, 0, 0, WIDE, 940);
-      at = 1070;
-    } else if (as === "bottom") cover(on, shown, 0, 900, WIDE, TALL - 900);
-    else cover(on, shown, EDGE, 330, WIDE - 2 * EDGE, 560);
-    on.restore();
-  }
-  on.fillStyle = s.ink;
-  const say = (words: string, font: string, height: number, x = EDGE, width = WIDE - EDGE - x): void => {
-    on.font = `${font} ${FACE}`;
-    for (const line of broken(on, words, width)) {
-      on.fillText(line, x, at);
-      at += height;
-    }
-  };
-  if (s.over !== undefined) say(s.over, "500 46px", 60);
-  at += 90;
-  say(s.title, "900 144px", 136);
-  if (s.big !== undefined) {
-    at += 190;
-    say(s.big, `900 ${s.big.length > 5 ? "240px" : "360px"}`, 110);
-  }
-  if (s.id === "end") at = 1010;
-  if (s.text !== undefined) say(s.text, "500 48px", 62);
-  at += 40;
-  const rows = s.id === "end" ? [] : (s.rows ?? []);
-  for (const r of rows) {
-    const from = at;
-    if (r.count !== undefined) {
-      on.font = `800 48px ${FACE}`;
-      on.textAlign = "right";
-      on.fillText(r.count, WIDE - EDGE, from);
-      on.textAlign = "left";
-    }
-    say(r.name, r.strong === true && r.count === undefined ? "800 72px" : "700 48px", 74, EDGE, WIDE - 2 * EDGE - (r.count === undefined ? 0 : 200));
-    if (r.by !== undefined) say(r.by, "500 42px", 60);
-    at += 14;
-  }
-  if (s.id === "personality" && y.personality) {
-    for (const [i, [key, left, right]] of HABITS.entries()) {
-      const h = 1330 + i * 120;
-      on.font = `700 40px ${FACE}`;
-      on.fillText(left, EDGE, h);
-      on.textAlign = "right";
-      on.fillText(right, WIDE - EDGE, h);
-      on.textAlign = "left";
-      on.globalAlpha = 0.25;
-      on.fillRect(EDGE, h + 24, WIDE - 2 * EDGE, 14);
-      on.globalAlpha = 1;
-      on.beginPath();
-      on.arc(EDGE + (WIDE - 2 * EDGE) * y.personality.is[key], h + 31, 24, 0, 2 * Math.PI);
-      on.fill();
-    }
-  }
-  if (s.id === "end") {
-    const half = (WIDE - 2 * EDGE) / 2 - 20;
-    const lists: [string, string[], number][] = [["Artists", y.artists.map((a) => a.artist.name), EDGE], ["Songs", y.songs.map((x) => x.track.title), EDGE + half + 40]];
-    for (const [head, names, x] of lists) {
-      at = 1010;
-      say(head, "900 48px", 68, x, half);
-      for (const n of names) say(n, "500 42px", 52, x, half);
-    }
-    at = 1660;
-    say(y.minutes.toLocaleString("en"), "900 96px", 56, EDGE, half);
-    say("minutes", "500 42px", 50, EDGE, half);
-  }
-  on.font = `800 44px ${FACE}`;
-  on.fillText(`chorus ${String(y.year)}`, EDGE, TALL - 70);
+  const { width, height } = card.getBoundingClientRect();
+  const copy = card.cloneNode(true);
+  if (!(copy instanceof HTMLElement)) throw new Error("The picture couldn’t be made.");
+  dress(card, copy);
+  const [real, made] = [card.querySelectorAll("*"), copy.querySelectorAll("*")];
+  real.forEach((from, i) => { const to = made[i]; if (to !== undefined) dress(from, to); });
+  copy.style.setProperty("border-radius", "0");
+  copy.style.setProperty("margin", "0");
+  for (const b of copy.querySelectorAll("[data-unshared]")) b.remove();
+  for (const b of copy.querySelectorAll("[data-mark]")) b.textContent = mark;
+  await Promise.all(Array.from(copy.querySelectorAll("img"), async (img) => {
+    // One that can't be read is left out, as on the page.
+    try { img.src = await within(img.src); } catch { img.remove(); }
+  }));
+  const style = document.createElement("style");
+  style.textContent = await letters();
+  copy.prepend(style);
+  const size = `width="${String(width)}" height="${String(height)}"`;
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" ${size} viewBox="0 0 ${String(width)} ${String(height)}"><foreignObject ${size}>${new XMLSerializer().serializeToString(copy)}</foreignObject></svg>`;
+  const image = new Image();
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawing)}`;
+  await image.decode();
+  const { on, png } = sheet(WIDE, Math.round((WIDE * height) / width));
+  on.drawImage(image, 0, 0, WIDE, Math.round((WIDE * height) / width));
   return png();
 }
