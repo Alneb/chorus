@@ -135,7 +135,7 @@ impl WrappedYears<'_> {
             .collect();
         let since = from.with_year(from.year() - 1).unwrap_or(from);
         let lately: HashSet<Song> = plays.iter().filter(|p| p.day >= since).map(|p| p.song).collect();
-        let facts = self.store.song_facts(&lately.into_iter().collect::<Vec<_>>()).await?;
+        let facts = self.store.facts_of_songs(&lately.into_iter().collect::<Vec<_>>()).await?;
         // Sorting a hundred thousand plays in a few ways: not on the thread that serves everybody.
         let told = tokio::task::spawn_blocking(move || tell(&plays, &facts, (from, until))).await;
         told.map_err(|e| ServiceError::Refused(e.to_string()))

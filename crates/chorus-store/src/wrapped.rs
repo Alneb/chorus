@@ -60,7 +60,7 @@ impl Store {
     }
 
     /// What is known about these songs. One on no album that is shown is left out.
-    pub async fn song_facts(&self, songs: &[Id<Recording>]) -> Result<HashMap<Id<Recording>, SongFacts>> {
+    pub async fn facts_of_songs(&self, songs: &[Id<Recording>]) -> Result<HashMap<Id<Recording>, SongFacts>> {
         let list = id_list(&songs.iter().map(|s| s.raw()).collect::<Vec<_>>())?;
         let rows: Vec<FactRow> = sqlx::query_as(
             "WITH shown AS MATERIALIZED (
@@ -123,7 +123,7 @@ mod tests {
         assert_eq!(told.iter().map(|t| t.at.0).collect::<Vec<_>>(), [1_000, 2_000]);
         let row = store.track_rows(&[track.raw()]).await.unwrap().remove(0);
         assert_eq!((told[0].song, Some(told[0].artist)), (song, row.artist_id));
-        let facts = store.song_facts(&[song]).await.unwrap();
+        let facts = store.facts_of_songs(&[song]).await.unwrap();
         assert_eq!((facts[&song].track, facts[&song].album), (track.raw(), row.album_id.raw()));
         assert_eq!(facts[&song].year, Some(2007));
     }

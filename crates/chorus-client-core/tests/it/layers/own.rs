@@ -1,11 +1,27 @@
 //! Libraries and what is sent into them, for `call_every_method`.
 
 use chorus_client_core::api::Api;
-use chorus_domain::id::Uid;
+use chorus_domain::id::{ArtistUid, RecordingUid, Uid};
 use serde_json::json;
 
 use super::{Seen, de};
 use crate::support;
+
+/// What the listens add up to; apart, as one function making every call outgrows a test's stack.
+pub(super) async fn call_what_was_heard(api: &Api, seen: &mut Seen, rec: RecordingUid) {
+    seen.note(&api.heard_albums(true, Some(30), 5).await);
+    seen.note(&api.heard_songs(false, None, 5).await);
+    seen.note(&api.skipped_songs(None, 5).await);
+    seen.note(&api.heard_songs_of(ArtistUid::from_u128(77), 5).await);
+    seen.note(&api.play_counts().await);
+    seen.note(&api.song_played(rec).await);
+    seen.note(&api.heard_artists(true, None, 5, false).await);
+    seen.note(&api.heard_artists(true, None, 5, true).await);
+    seen.note(&api.listen_stats(Some(30), 60).await);
+    seen.note(&api.listen_recap(2026, Some(12), 60, true).await);
+    seen.note(&api.wrapped(2025, (60, 120)).await);
+    seen.note(&api.services().await);
+}
 
 /// By a key that may not; and a guest's albums.
 pub(super) async fn call_libraries(api: &Api, seen: &mut Seen) {
