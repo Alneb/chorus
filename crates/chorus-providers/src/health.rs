@@ -3,6 +3,9 @@
 //! already passes to [`crate::http`]: an answer read there counts as a success or a failure, a
 //! transport error as a failure. In memory only: a restart starts it again (nothing to migrate, and
 //! the log keeps the history).
+//!
+//! Beside it each answer is counted by the hour ([`tally`]), for the page that says which services work: those counts
+//! are taken away and stored every few minutes ([`take_hours`]).
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
@@ -34,6 +37,43 @@ impl Health {
     }
 }
 
+/// One hour of one service, counted since [`take_hours`] last ran.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Hour {
+    pub ok: u32,
+    pub failed: u32,
+    pub last_ok: Option<UnixMs>,
+    /// The last failure and what was said.
+    pub failure: Option<(UnixMs, String)>,
+}
+
+/// By the hour since 1970 and the service.
+pub type Hours = BTreeMap<(i64, String), Hour>;
+
+static HOURS: Mutex<Hours> = Mutex::new(BTreeMap::new());
+
+/// Count one answer of `service`, or its `trouble`. What isn't asked through [`crate::http`] calls it itself.
+pub fn tally(service: &str, trouble: Option<&str>) {
+    let now = crate::http::now();
+    let mut hours = HOURS.lock().unwrap_or_else(PoisonError::into_inner);
+    let h = hours.entry((now.0.div_euclid(3_600_000), service.to_owned())).or_default();
+    match trouble {
+        None => {
+            h.ok = h.ok.saturating_add(1);
+            h.last_ok = Some(now);
+        }
+        Some(why) => {
+            h.failed = h.failed.saturating_add(1);
+            h.failure = Some((now, crate::http::clip(why)));
+        }
+    }
+}
+
+/// What was counted since the last call.
+pub fn take_hours() -> Hours {
+    std::mem::take(&mut *HOURS.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
 static RECORD: Mutex<BTreeMap<String, Health>> = Mutex::new(BTreeMap::new());
 
 fn with<R>(f: impl FnOnce(&mut BTreeMap<String, Health>) -> R) -> R {
@@ -49,6 +89,7 @@ pub fn known(service: &str) {
 
 /// `service` answered.
 pub fn ok(service: &str) {
+    tally(service, None);
     let now = crate::http::now();
     with(|r| {
         let h = r.entry(service.to_owned()).or_default();
@@ -60,6 +101,7 @@ pub fn ok(service: &str) {
 
 /// `service` failed with `message`; `class` says whether it asked to wait.
 pub fn failed(service: &str, class: RetryClass, message: &str) {
+    tally(service, Some(message));
     let now = crate::http::now();
     with(|r| {
         let h = r.entry(service.to_owned()).or_default();

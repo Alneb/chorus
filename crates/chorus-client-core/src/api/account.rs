@@ -29,6 +29,11 @@ impl Api {
         self.get("api/alerts").await
     }
 
+    /// Which outside services work, now and over the last day.
+    pub async fn services(&self) -> Result<chorus_wire::uptime::Services, Failure> {
+        self.get("api/services").await
+    }
+
     /// Tell the server that something went wrong here.
     pub async fn report(&self, new: &NewReport) -> Result<(), Failure> {
         self.send_empty(Method::POST, "api/reports", Some(new)).await

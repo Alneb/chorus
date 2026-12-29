@@ -77,6 +77,7 @@ pub mod testutil;
 pub mod transcode;
 pub mod upload_names;
 pub mod uploads;
+pub mod uptime;
 pub mod wanted;
 pub mod whole;
 

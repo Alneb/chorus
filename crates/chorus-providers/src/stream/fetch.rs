@@ -18,13 +18,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
-use chorus_domain::stream::StreamRef;
+use chorus_domain::stream::{ProviderId, StreamRef};
 pub use reqwest::Client;
 use reqwest::header::{CONTENT_RANGE, CONTENT_TYPE, HeaderName, HeaderValue, RANGE};
 use reqwest::{Response, StatusCode};
 use tokio::sync::mpsc;
 
 use super::{Resolved, StreamError, StreamProvider, budget, invidious};
+use crate::health;
 use crate::http::{CONNECT_TIMEOUT, ProviderError, USER_AGENT, now};
 
 /// The most bytes asked for in one request (what yt-dlp uses; more is throttled).
@@ -188,6 +189,15 @@ fn asked_as(url: &str) -> &str {
     url.split(['?', '&']).find_map(|p| p.strip_prefix("c=")).unwrap_or("?")
 }
 
+/// The name the sound itself is counted under: a service may answer every question and still refuse the songs.
+pub const fn sound_of(provider: ProviderId) -> &'static str {
+    match provider {
+        ProviderId::YouTube | ProviderId::YtMusic => "Songs from YouTube",
+        ProviderId::Bandcamp => "Songs from Bandcamp",
+        ProviderId::SoundCloud => "Songs from SoundCloud",
+    }
+}
+
 /// The length of the whole file `r` is of, when it says so.
 pub(super) fn total_of(r: &Response) -> Option<u64> {
     Place::of(r).total
@@ -244,7 +254,19 @@ impl RemoteAudio {
             Err(FetchError::PastEnd { .. }) => {}
             Err(e) => tracing::warn!(%stream, ?range, links, ms, client, format, mirror, "stream not opened: {e}"),
         }
+        match &first {
+            Err(FetchError::PastEnd { .. }) => {}
+            other => self.count(other.as_ref().err()),
+        }
         self.read(first?, range)
+    }
+
+    /// Whether the sound came, for the page that says which services work. An Invidious site is counted by itself.
+    fn count(&self, trouble: Option<&FetchError>) {
+        if self.resolved.mirror.is_none() {
+            let trouble = trouble.map(ToString::to_string);
+            health::tally(sound_of(self.resolved.stream.provider()), trouble.as_deref());
+        }
     }
 
     /// The bytes of `range`, of which `first` is the first answer.
@@ -320,6 +342,7 @@ impl RemoteAudio {
                 }
                 Err(e) => {
                     tracing::warn!(stream = %self.resolved.stream, pos, "stream broke off: {e}");
+                    self.count(Some(&e));
                     let _ = tx.send(Err(e.into())).await;
                     return None;
                 }

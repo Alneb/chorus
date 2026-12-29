@@ -34,7 +34,7 @@ export type Route =
   | { page: "discogs"; at: string }
   | { page: "lost" };
 
-export const SETTINGS_TABS = ["look", "playing", "history", "apps", "account"] as const;
+export const SETTINGS_TABS = ["look", "playing", "history", "apps", "services", "account"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 export const TIDY_TABS = ["todo", "changes", "missing", "names", "files", "sources"] as const;
 export type TidyTab = (typeof TIDY_TABS)[number];

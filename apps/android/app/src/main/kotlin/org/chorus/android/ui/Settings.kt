@@ -92,6 +92,7 @@ fun SettingsScreen() {
     Subject("Everything else") {
       if (corrects) Goes("Server", "What needs looking at, and a scan for new music") { nav.go(Screen.Aside(Side.SERVER)) }
       WhatIsNew()
+      if (account != null) Goes("Outside services", "Whether YouTube, MusicBrainz and the others answer") { nav.go(Screen.Aside(Side.SERVICES)) }
       Goes("More settings", "Hidden music, weekly playlists, about chorus") { nav.go(Screen.Aside(Side.MORE)) }
     }
   }

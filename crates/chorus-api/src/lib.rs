@@ -74,6 +74,7 @@ mod tag_writes;
 #[cfg(feature = "test-util")]
 pub mod testutil;
 mod uploads;
+mod uptime;
 mod wanted;
 pub mod whole;
 
@@ -230,6 +231,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(heard::artist_played))
         .routes(routes!(heard::listen_stats))
         .routes(routes!(heard::listen_recap))
+        .routes(routes!(uptime::services))
         .routes(routes!(likes::list))
         .routes(routes!(likes::put, likes::delete))
         .routes(routes!(likes::delete_listen))

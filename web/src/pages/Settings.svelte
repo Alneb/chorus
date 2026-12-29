@@ -13,12 +13,13 @@
   import Devices from "../lib/ui/settings/Devices.svelte";
   import Listening from "../lib/ui/settings/Listening.svelte";
   import Scrobbling from "../lib/ui/settings/Scrobbling.svelte";
+  import Services from "../lib/ui/settings/Services.svelte";
   import Sound from "../lib/ui/settings/Sound.svelte";
   import ThisDevice from "../lib/ui/settings/ThisDevice.svelte";
   import Totals from "../lib/ui/settings/Totals.svelte";
   import { href, type SettingsTab } from "../lib/router.svelte";
   const { user, admin, tab: asked }: { user: string; admin: boolean; tab: SettingsTab } = $props();
-  const TABS: [SettingsTab, string, IconName][] = [["look", "Look", "albums"], ["playing", "Playing", "volume"], ["history", "Scrobbling & history", "history"], ["apps", "Apps & passwords", "device"], ["account", "Account", "person"]];
+  const TABS: [SettingsTab, string, IconName][] = [["look", "Look", "albums"], ["playing", "Playing", "volume"], ["history", "Scrobbling & history", "history"], ["apps", "Apps & passwords", "device"], ["services", "Outside services", "globe"], ["account", "Account", "person"]];
   const tab = $derived(TABS.some(([t]) => t === asked) ? asked : "look");
 </script>
 
@@ -72,6 +73,8 @@
   <Scrobbling {admin} />
   {:else if tab === "apps"}
   <Devices {admin} />
+  {:else if tab === "services"}
+  <Services />
   {:else}
   <Account {user} {admin} />
   <Totals />

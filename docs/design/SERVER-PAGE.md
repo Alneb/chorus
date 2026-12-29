@@ -66,6 +66,25 @@ All routes are under `/api/admin/` and need the `admin` scope.
 A cache can be emptied at any time; chorus fills it again when needed. Songs the server keeps on purpose and files that
 are being written stay.
 
+### Which services work
+
+`GET /api/services` is for everybody who is signed in: each outside service with how it stands now and in each of the
+last 24 hours. Administrators also get how often it was asked and answered in a day and a week, the last error, and
+whether YouTube accepts the uploaded cookies. The web shows it under Settings, Services; the Android app under
+Settings, Outside services.
+
+The counts come from the questions chorus asks anyway. Nothing is asked only to see whether it answers. They are kept
+by the hour for 30 days (table `service_hour`). "Songs from YouTube" counts the sound itself: YouTube can answer every
+search and still refuse the songs.
+
+| State | Meaning |
+|---|---|
+| `works` | at most one in five of the last two hours' questions failed, or of the last hour it was asked in |
+| `trouble` | more than one in five failed |
+| `down` | it failed more than once and never answered |
+| `waiting` | it asked chorus to wait |
+| `quiet` | nobody asked in that hour |
+
 ### Health of the outside services
 
 Every provider reads its answers through `chorus_providers::http`, which records them by service name in

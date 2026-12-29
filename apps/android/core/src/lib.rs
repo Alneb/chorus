@@ -74,6 +74,7 @@ mod taste_map;
 mod tidy_folders;
 mod took_part;
 mod uploaded;
+mod uptime;
 pub mod views;
 #[cfg(target_os = "android")]
 mod vm;

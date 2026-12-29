@@ -176,6 +176,19 @@ async fn keep_cache_limits(transcoder: Transcoder, art: ArtCache, mut settings: 
     }
 }
 
+/// Store how the outside services answered, every two minutes: a restart loses no more than that.
+pub fn uptime(store: Store) -> Job {
+    Job::new("how the outside services answer", Duration::from_secs(120), move || {
+        let store = store.clone();
+        async move {
+            let counted = chorus_services::health::take_hours();
+            let now = chorus_services::scrobble::now();
+            chorus_services::Services::new(&store).uptime().keep(counted, now).await?;
+            Ok(false)
+        }
+    })
+}
+
 /// How often it is looked whether a scan is due.
 const LOOK: Duration = Duration::from_secs(600);
 

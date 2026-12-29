@@ -267,6 +267,11 @@ impl<P: StreamProvider> Guarded<P> {
         if let Some(b) = &self.budget {
             b.note(what, session, &out);
         }
+        // Bandcamp and YouTube Music are read through `http`, which counts them.
+        if matches!(id, ProviderId::YouTube | ProviderId::SoundCloud) {
+            let trouble = out.as_ref().err().filter(|e| e.trips_breaker()).map(ToString::to_string);
+            crate::health::tally(id.display_name(), trouble.as_deref());
+        }
         let why = self.failure(what, &out);
         let outcome = if why.is_some() { Outcome::Failure } else { Outcome::Success };
         ticket.booked();

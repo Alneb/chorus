@@ -52,6 +52,7 @@ pub mod sync;
 pub mod tag_writes;
 pub mod taste_map;
 pub mod uploads;
+pub mod uptime;
 pub mod wanted;
 pub mod whole;
 

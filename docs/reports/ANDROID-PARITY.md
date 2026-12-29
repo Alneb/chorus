@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 88 done, 0 partial, 0 missing, of 88; and 29 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 89 done, 0 partial, 0 missing, of 89; and 29 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (88)
+## Done (89)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -100,6 +100,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Library scans (start one, see its progress, end it) — `server_now`, `scan`
 - YouTube cookies for when YouTube refuses the server: upload, remove (admin) — `youtube_account`, `signed_in_at_youtube`, `connect_youtube`, `disconnect_youtube`
 - The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) — `server_now`
+- Which outside services work, now and over the last day (numbers and errors for administrators) — `services`
 - Tell that something went wrong (the apps do it by themselves too), and what was told (admin) — `report`, `crashed`
 
 ## Left to the web (29)

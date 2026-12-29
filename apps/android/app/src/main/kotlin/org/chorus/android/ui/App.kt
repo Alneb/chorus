@@ -289,6 +289,7 @@ private fun Pages(nav: Nav) {
             Side.MORE -> MoreSettingsScreen()
             Side.CORRECT -> CorrectScreen(here.id)
             Side.SERVER -> ServerScreen()
+            Side.SERVICES -> ServicesScreen()
           }
         }
       }

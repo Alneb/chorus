@@ -133,6 +133,7 @@ mod scan;
 mod scrobble;
 mod search;
 mod series;
+mod service_hour;
 mod settings;
 mod settle;
 mod silent;
@@ -276,6 +277,7 @@ pub use scrobble::{
     RecordingNames, StoredLink, StoredListen, StoredPlay, TrackListenFacts, UnlinkedKey,
 };
 pub use series::SeriesRow;
+pub use service_hour::ServiceHour;
 #[cfg(any(test, feature = "test-util"))]
 pub use sink::test_support as sink_test_support;
 pub use sink::{AccountRef, NewAccount, Past, PastLeft, SinkAccount, SinkError, SinkNote, SinkSummary};
