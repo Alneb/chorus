@@ -1,5 +1,6 @@
 // A year or a month of listening as one picture to keep or send [G-228]. Drawn here, in the colours
 // and type of the look one uses: nothing leaves the browser unless the person shares it.
+import { mediaUrl } from "./app";
 import { saveFrom } from "./saveFrom";
 import type { Schemas } from "./api/client";
 import { count, span } from "./format";
@@ -12,10 +13,10 @@ const COVER = 132;
 interface Row { name: string; by: string; cover: string | null | undefined; round: boolean }
 
 /** A picture that can't be read leaves its place plain. */
-async function picture(url: string | null | undefined): Promise<ImageBitmap | null> {
+export async function picture(url: string | null | undefined): Promise<ImageBitmap | null> {
   if (url === null || url === undefined) return null;
   try {
-    const r = await fetch(url);
+    const r = await fetch(mediaUrl(url));
     return r.ok ? await createImageBitmap(await r.blob()) : null;
   } catch {
     return null;
@@ -30,12 +31,21 @@ function fitted(on: CanvasRenderingContext2D, text: string, width: number): stri
   return `${letters.join("").trimEnd()}…`;
 }
 
-export async function recapCard(name: string, r: Schemas["ListenRecap"]): Promise<Blob> {
+/** An empty sheet to draw on, and what makes a picture file of it. */
+export function sheet(wide: number, tall: number): { on: CanvasRenderingContext2D; png: () => Promise<Blob> } {
   const canvas = document.createElement("canvas");
-  canvas.width = WIDE;
-  canvas.height = TALL;
+  canvas.width = wide;
+  canvas.height = tall;
   const on = canvas.getContext("2d");
   if (on === null) throw new Error("This browser can’t draw the picture.");
+  const png = (): Promise<Blob> => new Promise((done, failed) => {
+    canvas.toBlob((b) => { if (b === null) failed(new Error("The picture couldn’t be made.")); else done(b); }, "image/png");
+  });
+  return { on, png };
+}
+
+export async function recapCard(name: string, r: Schemas["ListenRecap"]): Promise<Blob> {
+  const { on, png } = sheet(WIDE, TALL);
   const look = getComputedStyle(document.body);
   // The tokens are `light-dark()` pairs: read as the page shows them.
   const probe = document.createElement("span");
@@ -90,9 +100,7 @@ export async function recapCard(name: string, r: Schemas["ListenRecap"]): Promis
     y += 52;
   }
   say("chorus", EDGE, TALL - 50, `700 30px ${text}`, soft);
-  return new Promise((done, failed) => {
-    canvas.toBlob((b) => { if (b === null) failed(new Error("The picture couldn’t be made.")); else done(b); }, "image/png");
-  });
+  return png();
 }
 
 /** Hand it to the system's share sheet where there is one for files, else save it. */

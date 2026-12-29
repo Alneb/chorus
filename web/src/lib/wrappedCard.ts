@@ -1,6 +1,6 @@
 // One screen of a year's story as a picture to send, 1080 by 1920. Drawn here: nothing leaves the browser unless the
 // person shares it.
-import { mediaUrl } from "./app";
+import { picture, sheet } from "./recapCard";
 import { HABITS, type Screen } from "./wrapped";
 import type { Schemas } from "./api/client";
 
@@ -8,16 +8,6 @@ const WIDE = 1080;
 const TALL = 1920;
 const EDGE = 84;
 const FACE = '"Hanken Grotesk Variable", system-ui, sans-serif';
-
-async function picture(url: string | undefined): Promise<ImageBitmap | undefined> {
-  if (url === undefined) return undefined;
-  try {
-    const r = await fetch(mediaUrl(url));
-    return r.ok ? await createImageBitmap(await r.blob()) : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 /** `words` in lines no wider than `width`. */
 function broken(on: CanvasRenderingContext2D, words: string, width: number): string[] {
@@ -41,16 +31,13 @@ function cover(on: CanvasRenderingContext2D, p: ImageBitmap, x: number, y: numbe
 }
 
 export async function wrappedCard(s: Screen, y: Schemas["Wrapped"]): Promise<Blob> {
-  const canvas = document.createElement("canvas");
-  [canvas.width, canvas.height] = [WIDE, TALL];
-  const on = canvas.getContext("2d");
-  if (on === null) throw new Error("This browser can’t draw the picture.");
+  const { on, png } = sheet(WIDE, TALL);
   await document.fonts.ready;
   on.fillStyle = s.ground;
   on.fillRect(0, 0, WIDE, TALL);
   const shown = await picture(s.picture?.url);
   let at = 190;
-  if (shown !== undefined && s.picture !== undefined) {
+  if (shown !== null && s.picture !== undefined) {
     const { as } = s.picture;
     on.save();
     if (as === "disc") {
@@ -126,7 +113,5 @@ export async function wrappedCard(s: Screen, y: Schemas["Wrapped"]): Promise<Blo
   }
   on.font = `800 44px ${FACE}`;
   on.fillText(`chorus ${String(y.year)}`, EDGE, TALL - 70);
-  return new Promise((done, failed) => {
-    canvas.toBlob((b) => { if (b === null) failed(new Error("The picture couldn’t be made.")); else done(b); }, "image/png");
-  });
+  return png();
 }
