@@ -17,7 +17,7 @@ import uniffi.chorus.Song
 import uniffi.chorus.Stood
 
 class DroppedTest {
-  private fun song(n: Int) = Song("$n", "Song $n", "Someone", "Album", null, null, null, null, 1000u, false, false, null, null, false, Own.NO, false, null, false, 0u, false, "", false)
+  private fun song(n: Int) = Song("$n", "Song $n", "Someone", "Album", null, null, null, null, 1000u, false, false, null, null, false, Own.NO, false, null, false, 0u, false, "", false, null, null)
   private fun queue(vararg parts: Pair<Int, Part>) = queueLines(parts.map { (n, part) -> Queued(n.toULong(), part, song(n)) })
   private fun List<QueueLine>.moved(from: Int, to: Int) = toMutableList().apply { add(to, removeAt(from)) }
 
