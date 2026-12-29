@@ -132,7 +132,7 @@ impl Whole<'_> {
                 return Ok((songs.into_iter().map(recorded).collect(), ListFrom::Source(source)));
             }
         }
-        Ok(match self.provider_artist(&row.name, &ours).await {
+        Ok(match self.provider_artist(id, &row.name, &ours).await {
             Some(page) => {
                 crate::metadata::neighbours::page_names_soon(self.store, id, &page);
                 let from = page.target.provider();

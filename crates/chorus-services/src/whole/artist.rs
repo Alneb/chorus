@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use chorus_domain::entity::{Artist, Release};
 use chorus_domain::id::{ArtistUid, Id, Mbid};
 use chorus_domain::release::PartialDate;
-use chorus_domain::stream::{ProviderId, RemoteRef};
+use chorus_domain::stream::{ArtistRef, ProviderId, RemoteRef};
 use chorus_domain::title::{RecordingVersion, Title};
 use chorus_metadata::lookup::Record;
 use chorus_metadata::model::{FieldId, RecordKind, RecordRef, ReleaseGroupField, Source};
@@ -227,7 +227,7 @@ impl Whole<'_> {
         let searches = patience == Patience::Page;
         let mut why = None;
         if !complete && searches {
-            if let Some(page) = self.provider_artist(&row.name, &ours).await {
+            if let Some(page) = self.provider_artist(id, &row.name, &ours).await {
                 crate::metadata::neighbours::page_names_soon(self.store, id, &page);
                 let from = ListFrom::Provider(page.target.provider());
                 list = (remote_cards(page), from);
@@ -261,18 +261,27 @@ impl Whole<'_> {
         }
     }
 
-    /// A provider's page of the artist of this name. Names are shared, so the page must have an album of ours too.
+    /// A provider's page of an artist of ours: the one a song of theirs told, else of the name. Names are shared, so the page must have an album of ours too.
     /// With no file of theirs here it need not: they came by a stream, maybe a single remix that no page lists as an
     /// album, and are found by name like anybody who isn't here ([`Self::artist_named`]).
-    pub(super) async fn provider_artist(&self, name: &str, ours: &[AlbumRow]) -> Option<RemoteArtist> {
+    pub(super) async fn provider_artist(&self, id: Id<Artist>, name: &str, ours: &[AlbumRow]) -> Option<RemoteArtist> {
+        let titles: Vec<_> = ours.iter().map(|a| album_key(&a.name)).collect();
+        let has_ours =
+            |p: &RemoteArtist| p.albums.iter().chain(&p.singles).any(|a| titles.contains(&album_key(&a.title)));
+        if let Some(known) = self.store.page_of_artist(id).await.ok()?
+            && let Ok(at) = ArtistRef::parse(ProviderId::YtMusic, &known.page)
+            && let Ok(page) = self.discover.artist(&at).await
+            && (!known.has_files || has_ours(&page))
+        {
+            return Some(page);
+        }
         let kinds = Kinds { tracks: false, albums: false, artists: true };
         let answer = self.discover.search(name, kinds, 5, SEARCH_WAIT).await.ok()?;
-        let titles: Vec<_> = ours.iter().map(|a| album_key(&a.name)).collect();
         let mut first = None;
         for hit in answer.hits.iter().filter(|h| NameKey::artist(&h.title) == NameKey::artist(name)).take(NAMESAKES) {
             let RemoteRef::Artist(at) = &hit.target else { continue };
             let Ok(page) = self.discover.artist(at).await else { continue };
-            if page.albums.iter().chain(&page.singles).any(|a| titles.contains(&album_key(&a.title))) {
+            if has_ours(&page) {
                 return Some(page);
             }
             first = first.or(Some(page));

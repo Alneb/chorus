@@ -175,6 +175,7 @@ pub use album_people::AlbumPeople;
 pub use album_save::{AlbumSave, Own, SaveState};
 pub use artist_find::{ArtistOfSongs, ArtistToFind, UnknownArtist};
 pub use artist_graph::{ArtistEdge, KnownArtist, SharedMembers};
+pub use artist_page::ArtistsPage;
 pub use artist_taste::{ArtistHeard, ArtistMarks, HEARD_PERIOD_MS, SongHeard};
 pub use artist_top::ArtistTop;
 pub use audio_facts::{AudioFacts, SongSound, UnheardFile, VanishedFile};

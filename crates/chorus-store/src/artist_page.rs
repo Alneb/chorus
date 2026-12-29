@@ -3,10 +3,11 @@
 //! is. A name somebody has is theirs, whatever the page, so that artists a person told apart stay apart.
 
 use chorus_domain::credit::AliasSource;
+use chorus_domain::id::ArtistId;
 use chorus_domain::key::NameKey;
 use sqlx::sqlite::SqliteConnection;
 
-use crate::{Result, WriteTx};
+use crate::{Result, Store, WriteTx};
 
 const NAMESPACE: &str = "ytmusic";
 
@@ -16,6 +17,31 @@ pub(crate) async fn artist_pages(conn: &mut SqliteConnection) -> Result<Vec<(i64
         .bind(NAMESPACE)
         .fetch_all(conn)
         .await?)
+}
+
+/// The page of an artist, as a song of theirs told it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtistsPage {
+    pub page: String,
+    /// They have files here. Their name may then be a namesake's, whose song told the page: it takes something of theirs
+    /// on it to believe it.
+    pub has_files: bool,
+}
+
+impl Store {
+    pub async fn page_of_artist(&self, artist: ArtistId) -> Result<Option<ArtistsPage>> {
+        let row: Option<(String, bool)> = sqlx::query_as(
+            "SELECT x.value, EXISTS (SELECT 1 FROM artist_credit_part p JOIN recording r ON r.credit_id = p.credit_id
+                                       JOIN copy c ON c.recording_id = r.id
+                                      WHERE p.artist_id = x.artist_id AND c.file_id IS NOT NULL)
+               FROM external_id x WHERE x.artist_id = ? AND x.namespace = ? ORDER BY x.id LIMIT 1",
+        )
+        .bind(artist.raw())
+        .bind(NAMESPACE)
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(row.map(|(page, has_files)| ArtistsPage { page, has_files }))
+    }
 }
 
 impl WriteTx {
@@ -61,6 +87,7 @@ impl WriteTx {
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::id::Id;
     use chorus_domain::stream::{ProviderId, StreamRef};
     use chorus_domain::time::DurationMs;
 
@@ -119,6 +146,9 @@ mod tests {
         assert_eq!(found(&store, "3coZho08LJ4", "kensuke ushio", "UCushio").await, 1);
         assert_eq!(found(&store, "Auk6Q8zcNwo", "牛尾憲輔", "UCushio").await, 1, "one artist, two names");
         assert_eq!(store.artist_names("牛尾憲輔").await.unwrap().len(), 2);
+        let id: i64 = sqlx::query_scalar("SELECT id FROM artist").fetch_one(store.reader()).await.unwrap();
+        let page = store.page_of_artist(Id::from_raw(id)).await.unwrap().unwrap();
+        assert_eq!((page.page.as_str(), page.has_files), ("UCushio", false));
         let shown: String = sqlx::query_scalar("SELECT text FROM artist_alias WHERE is_primary = 1")
             .fetch_one(store.reader())
             .await

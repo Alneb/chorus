@@ -1,9 +1,10 @@
 //! The picture of an artist nothing else knows (COVER-ART.md): the one YouTube Music's page of them has. Most
 //! artists who are only streamed are a name and no id, so MusicBrainz, Wikidata and the catalogue can't be asked.
-//! A name isn't enough here either: the page must have a song or an album of theirs that is in the library.
+//! A name isn't enough here either: the page must have a song or an album of theirs that is in the library, unless a
+//! streamed song told which page is theirs.
 
 use chorus_domain::retry::RetryClass;
-use chorus_domain::stream::{ProviderId, RemoteRef};
+use chorus_domain::stream::{ArtistRef, ProviderId, RemoteRef};
 use chorus_metadata::normal::NameKey;
 use chorus_providers::stream::budget::{Who, asked_by};
 use chorus_providers::stream::cover::CoverUrl;
@@ -101,6 +102,18 @@ async fn face_of(
     discover: &Discover,
     a: &FacelessArtist,
 ) -> std::result::Result<Option<CoverUrl>, StreamError> {
+    if let Ok(Some(known)) = store.page_of_artist(a.artist).await
+        && let Ok(at) = ArtistRef::parse(FROM, &known.page)
+    {
+        match discover.artist(&at).await {
+            Ok(page) if !known.has_files || is_theirs(&page, &a.titles) => {
+                crate::metadata::neighbours::page_names(store, a.artist, &page).await;
+                return Ok(page.thumbnail.as_ref().and_then(|t| CoverUrl::parse(t, FROM)));
+            }
+            Ok(_) | Err(StreamError::NotFound) => {}
+            Err(e) => return Err(e),
+        }
+    }
     let Some(query) = SearchQuery::new(&a.name, 5) else { return Ok(None) };
     let kinds = Kinds { tracks: false, albums: false, artists: true };
     let hits = discover.provider(FROM)?.search(&query, kinds).await?;
@@ -132,7 +145,7 @@ mod tests {
 
     use chorus_domain::audio::Codec;
     use chorus_domain::id::Id;
-    use chorus_domain::stream::{AlbumRef, ArtistRef, StreamRef};
+    use chorus_domain::stream::{AlbumRef, StreamRef};
     use chorus_providers::stream::{BoxFuture, ProviderHealth, RemoteAlbum, RemoteHit, Resolved, StreamProvider};
     use chorus_store::testutil::{add_file, artist, file, store};
 
