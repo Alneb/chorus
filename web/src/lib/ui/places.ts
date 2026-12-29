@@ -37,7 +37,7 @@ export const sidePlaces = { library: (): Place[] => [...LIBRARY], more: MORE };
 export const libraryPlaces = (): Place[] => [...LIBRARY, ...MORE, PLAYLISTS];
 
 const PARTS: Partial<Record<Route["page"], readonly Route["page"][]>> = {
-  history: ["stats", "map", "learned", "recap", "marks", "links"], genres: ["genre"], composers: ["composer"], playlists: ["playlist", "folder"],
+  history: ["stats", "map", "learned", "recap", "wrapped", "marks", "links"], genres: ["genre"], composers: ["composer"], playlists: ["playlist", "folder"],
 };
 /** A place stays lit on the pages inside it. */
 export const current = (r: Route): boolean =>

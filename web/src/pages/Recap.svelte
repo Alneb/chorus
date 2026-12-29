@@ -8,6 +8,7 @@
   import { against, aheadOfUtc, called, monthName, monthsOf, yearsSince, type Time } from "../lib/recap";
   import { recapCard, shareCard } from "../lib/recapCard";
   import { href } from "../lib/router.svelte";
+  import { latestOut } from "../lib/wrapped";
   import Cover from "../lib/ui/Cover.svelte";
   import Load from "../lib/ui/Load.svelte";
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
@@ -57,7 +58,9 @@
   {/if}
 {/snippet}
 
-<HistoryHead page="recap" />
+<HistoryHead page="recap">
+  {#snippet children()}<a class="wrapped" href="/wrapped">Play your {latestOut(now)} Wrapped</a>{/snippet}
+</HistoryHead>
 <header>
   {#if years.length > 1}<div role="group" aria-label="Year">{#each years as y (y)}{@render chip(String(y), y === time.year, { year: y, month: null })}{/each}</div>{/if}
   <div role="group" aria-label="Month">
@@ -93,6 +96,13 @@
 </Load>
 
 <style>
+  .wrapped {
+    padding: 11px 20px;
+    border-radius: 99px;
+    background: #e8361d;
+    color: #fff;
+    font-weight: 800;
+  }
   header {
     padding: 0 var(--side) 4px;
   }

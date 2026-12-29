@@ -93,7 +93,7 @@ the process, and the core plays ([APP §6](APP.md#6-android)).
 | `/label/…` | the albums on a label, by its name; an album's page leads there |
 | `/playlists`, `/playlist/…`, `/folder/…` | every playlist in one list, those a service made apart; **Folders** shows them in their folders, and tidies the ones an import made. Pinned playlists come first in every order, also here when they lie in a folder |
 | `/found/…` | an album or artist of a streaming service, in full |
-| `/history` | what you played; from there `/stats`, `/recap`, `/marks` (loved and rated) and `/links` (unknown songs) |
+| `/history` | what you played; from there `/stats`, `/recap`, `/wrapped` (a year told as a story, out on 1 December), `/marks` (loved and rated) and `/links` (unknown songs) |
 | `/now` | the player over the whole window; `/now/more` opens the queue and lyrics over it on a phone |
 | `/downloads` | what the server downloads |
 | `/device` | what this device keeps, in the apps |

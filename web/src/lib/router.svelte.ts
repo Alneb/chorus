@@ -5,7 +5,7 @@ import type { Schemas } from "./api/client";
 import { motionOf, moved } from "./motion";
 
 export type Route =
-  | { page: "home" | "search" | "albums" | "artists" | "songs" | "loved" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "map" | "learned" | "recap" | "genres" | "composers" | "server" | "tidy" | "downloads" | "device" | "wanted" }
+  | { page: "home" | "search" | "albums" | "artists" | "songs" | "loved" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "map" | "learned" | "wrapped" | "recap" | "genres" | "composers" | "server" | "tidy" | "downloads" | "device" | "wanted" }
   /** The player with the queue, the words or the facts over it (a phone). */
   | { page: "now"; more: true }
   /** Settings on one of its tabs (`/settings` is the look). */
@@ -47,7 +47,7 @@ function isUid<U extends string>(s: string): s is U {
   return UUID.test(s);
 }
 
-const PLAIN = ["search", "albums", "artists", "songs", "loved", "history", "playlists", "now", "settings", "marks", "links", "stats", "map", "learned", "recap", "genres", "composers", "server", "tidy", "downloads", "device", "wanted"] as const;
+const PLAIN = ["search", "albums", "artists", "songs", "loved", "history", "playlists", "now", "settings", "marks", "links", "stats", "map", "learned", "recap", "wrapped", "genres", "composers", "server", "tidy", "downloads", "device", "wanted"] as const;
 
 /** A hand-typed address may hold a stray `%`. */
 function decoded(s: string): string {
