@@ -336,7 +336,10 @@ async fn a_song_listed_twice_or_a_few_seconds_longer_is_linked_weakly() {
     let mut tx = store.write().await.unwrap();
     tx.ask_anew(Source::MusicBrainz, "way:next").await.unwrap();
     tx.commit().await.unwrap();
-    metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    // The albums are asked about anew as well, and before the songs.
+    for _ in 0..2 {
+        metadata.match_pass(Source::MusicBrainz, 10).await.unwrap();
+    }
     for (song, theirs) in [(longer, LONGER), (untimed, UNTIMED)] {
         let (record, confidence) = linked(song).await.unwrap();
         assert!(record == theirs && confidence <= 0.8, "{record} {confidence}");

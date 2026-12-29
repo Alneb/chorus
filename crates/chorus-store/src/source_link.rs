@@ -71,7 +71,7 @@ const BLOCKED: &str = "blocked";
 /// isn't as long to the second (`weak`), of which only the artists are sure.
 fn gives_mbid(entity: EntityKind, why: &Decision) -> bool {
     let says = |key: &str| why.features.as_ref().is_some_and(|f| !f[key].is_null());
-    !says("told") && !(entity == EntityKind::Recording && says("weak"))
+    !(says("told") || entity == EntityKind::Recording && says("weak"))
 }
 
 impl WriteTx {
