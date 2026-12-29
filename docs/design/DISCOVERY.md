@@ -148,14 +148,18 @@ an unreadable page: the app says that Bandcamp doesn't let it be played, and ano
 | Who asks | Limit |
 |---|---|
 | Somebody who waits | 1 request a second, after a burst of 5 |
-| Work nobody waits for, such as downloads and the next song | 100 an hour |
-| Of these, chorus's own look-ups | 12 an hour, minutes apart |
+| Work nobody waits for, such as downloads and the next song | 140 an hour |
+| Of these, chorus's own look-ups in the catalogue (pictures, albums, artists, names) | 60 an hour; the passes over playlists and listens take 30 of them at most |
+| Of these, streams chorus asks for by itself | none once it made 12 calls in the hour |
 | Both of the last two, in an hour that had 250 requests | none |
 
 After a bot check or "too many requests", the work nobody waits for pauses for 30 minutes, and twice as long each time, up
 to 8 hours. Searches and plays are tried again after 1, 2, 5, 15 and 30 minutes, one at a time; after an hour without a
 refusal the count starts again. A song refused by the bot check is asked once more, in yt-dlp's own way. The counts and
 the pause are in `extract/youtube-budget.json`, so a restart doesn't reset them.
+
+A bot check for a stream pauses only streams. YouTube answers searches, albums and artists all the while, and the look-ups
+behind the pictures and texts of streamed songs go on. "Too many requests" pauses everything.
 
 **Invidious sites.** An operator can list sites that run [Invidious](https://invidious.io)
 ([how](../DEPLOY.md#invidious-sites)). They give a video's sound when YouTube refuses the server. The code is
@@ -364,6 +368,9 @@ A background job looks for streams of the playlist songs that the library lacks,
   goes, or gives way to a better row. No service is asked.
 - A pass runs every hour and looks up 12 songs, with 4 minutes between two.
 - A song that wasn't found is tried again after 60 days, or after a day when not every service answered.
+- An entry that is nothing but an address at YouTube gets that very video, without a search or a guess
+  (`Playlists::name_addresses`, `stream/called.rs`). YouTube tells other sites the title and channel of a video (oEmbed), and
+  asks for no sign-in there. 150 are named every ten minutes, one a second.
 
 - A song that only another library of the server has a file of counts as one the library lacks, for those who keep it
   without the file: a guest with whom a playlist is shared, for example. The playlist stays as it is. What was found becomes
