@@ -287,7 +287,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_albums_page_is_kept_for_the_album_it_is_of() {
-        let (_dir, store) = store().await;
+        let (store, _dir) = store().await;
         let told = |album: &str, page: &str| StreamSays {
             album: Some(album.into()),
             album_page: Some(page.into()),
