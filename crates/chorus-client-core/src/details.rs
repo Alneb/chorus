@@ -16,7 +16,6 @@ use chorus_wire::catalog::{ArtistProfile, CopyDto, EditionDto, OtherVersion, Rec
 use crate::client::Client;
 use crate::explore::{copy_label, service_name};
 use crate::format::{clock, credit};
-use crate::mirror::Mirror;
 use crate::reads::{ReadError, Reads};
 
 /// One line of facts: "ISRC  GBAYE0601498".
@@ -341,9 +340,18 @@ fn version_said(v: RecordingVersion) -> Option<String> {
     }
 }
 
-pub async fn song_page(mirror: &Mirror, id: RecordingUid) -> Result<SongPage, ReadError> {
-    let r = mirror.recording(id).await?;
-    let copies = match mirror.recording_copies(id).await {
+/// A song's page. The mirror holds one's own library: a song that only plays from elsewhere (a radio's, a mix's) is
+/// asked of the server.
+pub async fn any_song_page(client: &Client, id: RecordingUid) -> Result<SongPage, ReadError> {
+    match song_page(client.reads(), id).await {
+        Err(ReadError::NotFound) => song_page(client.api(), id).await,
+        page => page,
+    }
+}
+
+async fn song_page<R: Reads + Sync>(reads: &R, id: RecordingUid) -> Result<SongPage, ReadError> {
+    let r = reads.recording(id).await?;
+    let copies = match reads.recording_copies(id).await {
         Ok(list) => list.copies,
         Err(ReadError::NotFound) => Vec::new(),
         Err(other) => return Err(other),

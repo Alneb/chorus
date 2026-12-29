@@ -4,14 +4,14 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use chorus_client_core::details::{self, Appearance, CopyDetail, Fact, SongPage, song_page};
+use chorus_client_core::details::{self, Appearance, CopyDetail, Fact, SongPage, any_song_page};
 use chorus_domain::catalog::CreditRole;
 use chorus_domain::id::{ArtistUid, RecordingUid};
 use chorus_domain::stream_match::Kin;
 use chorus_wire::catalog::OtherVersion;
 
 use crate::app::{Chorus, recording_of};
-use crate::beyond::{Listed, offered};
+use crate::beyond::{Listed, To, offered};
 use crate::live::Live;
 use crate::shelf::{Shelf, capital};
 use crate::views::{Album, Place, Song, Trouble, unanswered};
@@ -44,10 +44,10 @@ pub struct SongCopy {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Appears {
-    pub place: Place,
+    pub to: To,
     /// "Days · track 1".
     pub name: String,
-    /// "Someone · 1971"; empty when the album isn't in this phone's copy yet.
+    /// "Someone · 1971"; empty when the album isn't in this phone's copy.
     pub under: String,
     pub cover: Option<String>,
 }
@@ -91,11 +91,11 @@ pub struct Elsewhere {
 
 #[uniffi::export]
 impl Chorus {
-    /// From this phone's copy of the library, so without the server too.
+    /// From this phone's copy of the library, so without the server too; a song it doesn't hold is asked of the server.
     pub async fn details(self: Arc<Self>, song: String) -> Result<Details, Trouble> {
         let (live, id) = self.recorded(&song).await?;
         self.on_core(async move {
-            song_page(live.session.client.reads(), id).await.map(|p| of(&live.shelf(), p)).map_err(Trouble::of)
+            any_song_page(&live.session.client, id).await.map(|p| of(&live.shelf(), p)).map_err(Trouble::of)
         })
         .await
     }
@@ -103,9 +103,9 @@ impl Chorus {
     /// What another app is told of a song: its name, who it is by, and where anybody can hear it, when it streams.
     pub async fn told(self: Arc<Self>, song: String) -> Result<String, Trouble> {
         let (live, id) = self.recorded(&song).await?;
-        self.on_core(async move {
-            song_page(live.session.client.reads(), id).await.map(|p| told_of(&p)).map_err(Trouble::of)
-        })
+        self.on_core(
+            async move { any_song_page(&live.session.client, id).await.map(|p| told_of(&p)).map_err(Trouble::of) },
+        )
         .await
     }
 
@@ -197,7 +197,7 @@ fn of(shelf: &Shelf, p: SongPage) -> Details {
             .collect(),
         albums: once(p.appearances)
             .into_iter()
-            .map(|a| appears(a.label, a.group.to_string(), shelf.album(a.group)))
+            .map(|a| appears(a.label, a.edition.to_string(), shelf.album(a.group)))
             .collect(),
     }
 }
@@ -216,12 +216,14 @@ fn their_place(id: String, role: CreditRole, artist_here: bool) -> Option<Place>
     (role == CreditRole::Composer).then_some(Place::Composer { id })
 }
 
-fn appears(name: String, id: String, album: Option<Album>) -> Appears {
-    let (under, cover) = album.map_or_else(Default::default, |a| {
-        let under = a.year.map_or_else(|| a.artist.clone(), |y| format!("{} · {y}", a.artist));
-        (under, a.cover)
-    });
-    Appears { place: Place::Album { id }, name, under, cover }
+/// `edition`: for the server's page of an album that isn't here.
+fn appears(name: String, edition: String, album: Option<Album>) -> Appears {
+    let Some(a) = album else {
+        let to = To::Album { at: format!("chorus:{edition}") };
+        return Appears { to, name, under: String::new(), cover: Some(edition) };
+    };
+    let under = a.year.map_or_else(|| a.artist.clone(), |y| format!("{} · {y}", a.artist));
+    Appears { to: To::Here { place: Place::Album { id: a.id } }, name, under, cover: a.cover }
 }
 
 #[cfg(test)]
@@ -259,6 +261,7 @@ mod tests {
         album.year = None;
         assert_eq!(on(Some(album)).under, "Someone");
         assert_eq!(on(None).name, "Days · track 1");
+        assert_eq!(on(None).to, To::Album { at: "chorus:7".into() }, "the server has its page");
     }
 
     #[test]

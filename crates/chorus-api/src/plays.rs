@@ -17,7 +17,7 @@ use crate::extract::Json;
 use crate::extract::Query;
 use axum::extract::State;
 use chorus_domain::id::{DeviceId, TrackUid};
-use chorus_domain::listen::{EventSeq, PlayEvent, PlayId, check_listen_time};
+use chorus_domain::listen::{EventSeq, PlayEvent, PlayEventKind, PlayId, check_listen_time};
 use chorus_domain::scope::ScrobbleScope;
 use chorus_domain::time::UnixMs;
 use chorus_services::model::{ListenOrder, ListenRange};
@@ -62,6 +62,25 @@ const CLOCK_SLACK_MS: i64 = 60_000;
 const fn clock_off(theirs: UnixMs, ours: UnixMs) -> i64 {
     let off = theirs.0.saturating_sub(ours.0);
     if off.saturating_abs() > CLOCK_SLACK_MS { off } else { 0 }
+}
+
+/// A play that began this long ago at most is playing now, not a phone's telling of its day without the server.
+const JUST_BEGUN_MS: i64 = 10 * 60 * 1000;
+
+fn just_begun(events: &[PlayEvent], now: UnixMs) -> bool {
+    let begins = |e: &PlayEvent| matches!(e.kind, PlayEventKind::Started { .. });
+    events.iter().any(|e| begins(e) && now.0.saturating_sub(e.at.0) < JUST_BEGUN_MS)
+}
+
+/// Have the album of a song that begins looked up, if it is due. Some apps fetch their streams themselves, and a radio's
+/// songs come from no search, so this is where the server hears of them, whatever plays them.
+async fn learn(state: &ApiState, track: chorus_domain::id::TrackId) {
+    let Some(metadata) = &state.ports.metadata else { return };
+    match state.svc().library().track(track).await {
+        Ok(Some(row)) => metadata.learn_soon(row.album_id),
+        Ok(None) => {}
+        Err(e) => warn!(error = %e, "the album of what plays couldn't be read"),
+    }
 }
 
 /// Post raw play events; chorus counts the listens.
@@ -110,6 +129,9 @@ pub async fn post_events(
             Err(ScrobbleError::Refused(why)) => return Err(ApiError::Conflict(why.to_owned())),
             Err(e) => return Err(internal(&e)),
         };
+        if r.new_events > 0 && just_begun(&events, now) {
+            learn(&state, track).await;
+        }
         let mut new_listens = Vec::with_capacity(r.new_listens.len());
         for id in r.new_listens {
             new_listens.push(
@@ -293,4 +315,27 @@ pub async fn listens(
             })
             .collect(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::time::Position;
+
+    use super::*;
+
+    #[test]
+    fn only_a_play_that_begins_now_has_its_album_looked_up() {
+        let now = UnixMs(1_800_000_000_000);
+        let event = |ago: i64, kind| PlayEvent {
+            device: DeviceId::from_raw(1),
+            play: PlayId::parse("0b0e7a4e-1f6e-4b0c-9a53-0d3f5c1f2a77").unwrap(),
+            seq: EventSeq(0),
+            at: UnixMs(now.0 - ago),
+            kind,
+        };
+        let started = PlayEventKind::Started { at: Position(0) };
+        assert!(just_begun(&[event(3_000, started)], now));
+        assert!(!just_begun(&[event(JUST_BEGUN_MS, started)], now), "told of later, by a phone that was away");
+        assert!(!just_begun(&[event(0, PlayEventKind::Paused { at: Position(9) })], now));
+    }
 }

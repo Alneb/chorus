@@ -202,11 +202,11 @@ impl Services {
         });
     }
 
-    /// A song's page (TUI.md §Details): read from the mirror, so it opens offline too.
+    /// A song's page (TUI.md §Details): read from the mirror, so it opens offline too, else from the server.
     pub fn song_page(&self, id: RecordingUid) {
         let client = self.session.client.clone();
         self.spawn(async move {
-            let page = details::song_page(client.reads(), id).await;
+            let page = details::any_song_page(&client, id).await;
             Event::Page { page: page.map(|p| Page::new(Kind::Song(p))).map_err(|e| e.to_string()), replace: false }
         });
     }

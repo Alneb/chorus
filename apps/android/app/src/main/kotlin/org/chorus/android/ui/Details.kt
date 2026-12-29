@@ -37,6 +37,7 @@ import uniffi.chorus.Listed
 import uniffi.chorus.Made
 import uniffi.chorus.Place
 import uniffi.chorus.SongCopy
+import uniffi.chorus.To
 import uniffi.chorus.Told
 
 /** Everything about one song. */
@@ -96,9 +97,11 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
     }
     if (d.albums.isNotEmpty()) {
       item("on") { Section(if (d.albums.size == 1) "On the album" else "On these albums") }
-      items(d.albums, { "on ${it.name} ${it.place}" }) { on ->
-        Picked(on.place) { mark, tap, hold ->
-          Line(on.name, on.under, tap { nav.open(on.place) }, mark, onHold = hold, lead = { Cover(on.cover, on.name, 52.dp) }) { MoreOf(on.place, on.name) }
+      items(d.albums, { "on ${it.name} ${it.to}" }) { on ->
+        val here = (on.to as? To.Here)?.place
+        if (here == null) Line(on.name, on.under, { nav.follow(on.to) }, lead = { Cover(on.cover, on.name, 52.dp) })
+        else Picked(here) { mark, tap, hold ->
+          Line(on.name, on.under, tap { nav.open(here) }, mark, onHold = hold, lead = { Cover(on.cover, on.name, 52.dp) }) { MoreOf(here, on.name) }
         }
       }
     }

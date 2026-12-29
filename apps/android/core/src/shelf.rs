@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use chorus_client_core::cover::Of;
+use chorus_client_core::format::artists_of;
 use chorus_client_core::heard::Heard;
 use chorus_client_core::library::{self, Hit, Library, Marks};
 use chorus_client_core::offline::Pin;
@@ -97,6 +98,11 @@ pub(crate) fn service(of: ProviderId) -> String {
     .to_owned()
 }
 
+/// The address of an album or an artist of the server's, whether or not the library here has it.
+fn at_server(id: impl std::fmt::Display) -> String {
+    format!("chorus:{id}")
+}
+
 /// `Place`, in the core's terms.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Playing {
@@ -161,6 +167,8 @@ impl Shelf {
                 here: self.here.contains(&id),
                 pinned: self.pins.contains(&Pin::Track(id)),
                 kept_with: self.covered.get(&id).map(ToString::to_string),
+                far_album: t.album.is_none().then_some(t.edition).flatten().map(at_server),
+                far_artist: t.by.first().map(|a| at_server(a.id)),
                 ..self.marked(t.recording, (t.streamed, t.also_streams), t.explicit)
             });
         }
@@ -173,12 +181,13 @@ impl Shelf {
     }
 
     fn stranger(&self, t: &TrackDto) -> Song {
+        let album = self.library.by_edition.get(&t.album_id);
         Song {
             id: t.id.to_string(),
             title: t.title.clone(),
             artist: t.artist.clone(),
             album: t.album.clone(),
-            album_id: self.library.by_edition.get(&t.album_id).map(ToString::to_string),
+            album_id: album.map(ToString::to_string),
             cover: Some(t.album_id.to_string()),
             number: None,
             disc: None,
@@ -187,6 +196,8 @@ impl Shelf {
             here: self.here.contains(&t.id),
             pinned: self.pins.contains(&Pin::Track(t.id)),
             kept_with: self.covered.get(&t.id).map(ToString::to_string),
+            far_album: album.is_none().then(|| at_server(t.album_id)),
+            far_artist: artists_of(t).first().map(|a| at_server(a.id)),
             ..self.marked(t.recording, (t.streamed, t.also_streams), t.explicit)
         }
     }
@@ -918,7 +929,7 @@ pub mod tests {
         let track = |id: u128, album: u128| {
             serde_json::from_value::<TrackDto>(serde_json::json!({
                 "id": n::<()>(id), "recording": n::<()>(id), "title": "Loner", "artist": "Burial",
-                "artist_id": null, "album": "Antidawn", "album_id": n::<()>(album), "disc": null, "number": null,
+                "artist_id": n::<()>(77), "album": "Antidawn", "album_id": n::<()>(album), "disc": null, "number": null,
                 "year": null, "duration_ms": 1000, "codec": "opus", "bitrate_kbps": null, "stream_url": null,
             }))
             .unwrap()
@@ -929,6 +940,13 @@ pub mod tests {
         s.put(library);
         let stranger = s.named(&track(9, 8));
         assert_eq!((stranger.title.as_str(), stranger.album_id), ("Loner", None));
+        let far = (format!("chorus:{}", n::<()>(8)), format!("chorus:{}", n::<()>(77)));
+        assert_eq!(
+            (stranger.far_album, stranger.far_artist),
+            (Some(far.0), Some(far.1)),
+            "their pages are the server's"
+        );
+        assert_eq!(s.named(&track(9, 1)).far_album, None, "the library has it");
         assert_eq!(s.named(&track(9, 1)).album_id, Some(n::<()>(1).to_string()));
         assert_eq!(s.named(&track(1, 8)).title, "The Zebra", "the library's own names come first");
     }

@@ -91,6 +91,7 @@ impl Shelf {
         let shown = self.artist(artist);
         Some(Page {
             title: shown.name,
+            facts: in_library(page.songs.len()),
             covers: shown.cover.into_iter().collect(),
             albums: artist.albums.iter().filter_map(|a| self.album(*a)).collect(),
             ..page
@@ -151,6 +152,11 @@ pub fn length(seconds: u64) -> String {
     }
 }
 
+/// Of an artist: what is here is seldom all they made, so no length is told as if it were theirs.
+fn in_library(songs: usize) -> String {
+    if songs == 1 { "1 song in your library".to_owned() } else { format!("{songs} songs in your library") }
+}
+
 /// "2007 · 13 songs · 52 min".
 /// `lost`: how many more songs nobody could tell.
 fn facts(year: Option<i32>, songs: &[Song], lost: usize) -> String {
@@ -174,5 +180,6 @@ mod tests {
             ["1 song · 41 s", "1 song · 1 min", "1 song · 1 h 1 min"]
         );
         assert_eq!(facts(None, &[], 0), "0 songs", "no length of nothing");
+        assert_eq!([in_library(1), in_library(12)], ["1 song in your library", "12 songs in your library"]);
     }
 }

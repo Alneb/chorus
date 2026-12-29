@@ -14,7 +14,7 @@ pub struct Song {
     pub title: String,
     pub artist: String,
     pub album: String,
-    /// `None` for one the library doesn't hold.
+    /// `None` for one the library doesn't hold: [`Self::far_album`] then.
     pub album_id: Option<String>,
     /// For [`crate::app::Chorus::cover`].
     pub cover: Option<String>,
@@ -46,6 +46,10 @@ pub struct Song {
     pub letter: String,
     /// It was to come to this phone and couldn't: "Try again" stands on the Downloads page.
     pub missed: bool,
+    /// Its album at the server, for [`crate::app::Chorus::far_album`], when the library doesn't hold it.
+    pub far_album: Option<String>,
+    /// Its main artist at the server, for [`crate::app::Chorus::far_artist`]: also one the library has no page of.
+    pub far_artist: Option<String>,
 }
 
 /// Somebody credited on a song, for its menu.

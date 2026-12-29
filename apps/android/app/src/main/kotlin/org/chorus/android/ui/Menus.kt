@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import org.chorus.android.DEVICE
 import kotlinx.coroutines.launch
 import org.chorus.android.Model
+import uniffi.chorus.Chorus
 import uniffi.chorus.Own
 import uniffi.chorus.Place
 import uniffi.chorus.Song
@@ -107,7 +108,7 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     starsChoice(song.stars.toInt()) { model.rate(place, it) },
     Choice(Glyph.MIX, "Start radio", group = Group.MAIN) { model.radio(place) },
     Choice(Glyph.SONGS, "About this song", group = Group.MAIN) { nav.go(Screen.Aside(Side.DETAILS, song.id)) },
-    song.albumId?.let { id -> Choice(Glyph.ALBUMS, "Go to the album", note = song.album, group = Group.MAIN) { nav.open(Place.Album(id)) } },
+    albumOf(song)?.let { to -> Choice(Glyph.ALBUMS, "Go to the album", note = song.album, group = Group.MAIN) { nav.go(to) } },
     toArtist(song, model, nav, open),
     keepChoice(song, model),
     ownChoice(listOf(song)) { model.own(place) },
@@ -140,13 +141,19 @@ fun awayChoice(what: String, of: Away, away: Boolean, act: () -> Unit) = Choice(
   act = act,
 )
 
+/** The page of a song's album: the library's, else the server's. */
+fun albumOf(song: Song): Screen? = song.albumId?.let { Screen.Open(Place.Album(it)) } ?: song.farAlbum?.let { Screen.Far(true, it) }
+
+/** The page of who a song is by, in the same way. */
+fun artistOf(song: Song, core: Chorus): Screen? = core.artistOf(song.id)?.let { Screen.Open(Place.Artist(it)) } ?: song.farArtist?.let { Screen.Far(false, it) }
+
 /** To the artist of a song by one; of a song by several, the line that asks which one. */
 private fun toArtist(song: Song, model: Model, nav: Nav, open: (List<Choice>) -> Unit): Choice? {
   val all = model.core.credited(song.id)
-  if (all.size < 2) return model.core.artistOf(song.id)?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", note = song.artist, group = Group.MAIN) { nav.open(Place.Artist(id)) } }
+  if (all.size < 2) return artistOf(song, model.core)?.let { to -> Choice(Glyph.ARTISTS, "Go to the artist", note = song.artist, group = Group.MAIN) { nav.go(to) } }
   // A guest on the song may have no page here: then the server's.
-  fun go(id: String, name: String) = if (model.core.page(Place.Artist(id)) != null) nav.open(Place.Artist(id)) else nav.go(Screen.Far(false, "name:$name"))
-  val lines = all.map { a -> Choice(Glyph.ARTISTS, a.name, group = Group.MAIN) { go(a.id, a.name) } }
+  fun go(id: String) = if (model.core.page(Place.Artist(id)) != null) nav.open(Place.Artist(id)) else nav.go(Screen.Far(false, "chorus:$id"))
+  val lines = all.map { a -> Choice(Glyph.ARTISTS, a.name, group = Group.MAIN) { go(a.id) } }
   return Choice(Glyph.ARTISTS, "Go to one of its artists…", note = all.joinToString(", ") { it.name }, group = Group.MAIN) { open(lines) }
 }
 

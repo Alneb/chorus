@@ -67,8 +67,8 @@ fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
   val nav = LocalNav.current
   val p = heard.player
   val shift = remember { Animatable(0f) }
-  fun leave(to: Place) {
-    nav.open(to)
+  fun leave(to: Screen) {
+    nav.go(to)
     sheets.player.go(false)
   }
   // What is behind must not be pressed through it.
@@ -99,7 +99,7 @@ fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
 
 /** What plays, where it is, and the buttons that steer it: `modifier` is of the one in their middle. */
 @Composable
-private fun Says(heard: Heard, song: Song, leave: (Place) -> Unit, modifier: Modifier = Modifier) {
+private fun Says(heard: Heard, song: Song, leave: (Screen) -> Unit, modifier: Modifier = Modifier) {
   val model = LocalModel.current
   val p = heard.player
   Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -118,31 +118,31 @@ private fun Says(heard: Heard, song: Song, leave: (Place) -> Unit, modifier: Mod
 
 /** The way out, what the queue came from, and the song's menu. */
 @Composable
-private fun FullHead(song: Song, came: String, sheets: PlayerSheets, leave: (Place) -> Unit) {
+private fun FullHead(song: Song, came: String, sheets: PlayerSheets, leave: (Screen) -> Unit) {
   val core = LocalModel.current.core
   val menus = LocalMenus.current
   Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Press(Glyph.DOWN, "Close the player", { sheets.player.go(false) })
     val from = remember(came) { core.queuePlace() }
     val radio = rememberRadio().now
-    Text(if (radio == null) "Playing from $came" else "Radio · ${radio.name}", Modifier.weight(1f).then(if (from == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, pressLook(null), onClickLabel = "Open $came") { leave(from) }).padding(vertical = 12.dp).basicMarquee(), style = Type.small, color = LocalColours.current.soft, textAlign = TextAlign.Center, maxLines = 1)
+    Text(if (radio == null) "Playing from $came" else "Radio · ${radio.name}", Modifier.weight(1f).then(if (from == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, pressLook(null), onClickLabel = "Open $came") { leave(Screen.Open(from)) }).padding(vertical = 12.dp).basicMarquee(), style = Type.small, color = LocalColours.current.soft, textAlign = TextAlign.Center, maxLines = 1)
     Press(Glyph.MORE, "More about ${song.title}", { menus.song(song) })
   }
 }
 
 /** Its title and its artist, each the way to their page. */
 @Composable
-private fun Names(song: Song, leave: (Place) -> Unit) {
+private fun Names(song: Song, leave: (Screen) -> Unit) {
   val core = LocalModel.current.core
-  val album = song.albumId
+  val album = albumOf(song)
   Text(
     song.title,
-    Modifier.goes(if (album == null) null else "Go to the album") { album?.let { leave(Place.Album(it)) } }.basicMarquee(),
+    Modifier.goes(if (album == null) null else "Go to the album") { album?.let(leave) }.basicMarquee(),
     style = Type.title.copy(fontSize = 24.sp()),
     maxLines = 1,
   )
-  val by = remember(song.id) { core.artistOf(song.id) }
-  Text(song.artist, Modifier.goes(if (by == null) null else "Go to the artist") { by?.let { leave(Place.Artist(it)) } }.basicMarquee(), color = LocalColours.current.soft, maxLines = 1)
+  val by = remember(song) { artistOf(song, core) }
+  Text(song.artist, Modifier.goes(if (by == null) null else "Go to the artist") { by?.let(leave) }.basicMarquee(), color = LocalColours.current.soft, maxLines = 1)
 }
 
 /** A line of the player that leads somewhere, if `says` says where: with room for a finger. */
