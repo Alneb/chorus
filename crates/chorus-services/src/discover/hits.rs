@@ -54,6 +54,9 @@ struct Claims {
     /// The artists' pages, one for each.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     g: Vec<String>,
+    /// The page of the album the service has it on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    m: Option<String>,
     /// The ISRC the service tells.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     r: Option<Isrc>,
@@ -107,6 +110,7 @@ pub fn sign_listed(key: &ServerKey, h: &RemoteHit, at: &Listing, now: UnixMs) ->
 /// What a song row's id holds; `None` for albums and artists.
 fn claims_of(h: &RemoteHit, at: &Listing, now: UnixMs) -> Option<Claims> {
     let RemoteRef::Track { stream, kind } = &h.target else { return None };
+    let of_its_album = at.album.as_deref().is_none_or(|l| h.album.as_deref().is_some_and(|a| same_album(a, l)));
     Some(Claims {
         s: stream.to_string(),
         k: *kind,
@@ -115,12 +119,14 @@ fn claims_of(h: &RemoteHit, at: &Listing, now: UnixMs) -> Option<Claims> {
         l: at.album.clone().or_else(|| h.album.clone()),
         d: h.duration_ms,
         // Of its own album, which may not be the one that lists it.
-        y: h.year.filter(|_| at.album.as_deref().is_none_or(|l| h.album.as_deref().is_some_and(|a| same_album(a, l)))),
+        y: h.year.filter(|_| of_its_album),
         p: h.thumbnail.clone(),
         c: at.disc,
         n: at.number,
         o: false,
         g: h.pages.clone(),
+        // As the year: of its own album.
+        m: h.album_page.clone().filter(|_| of_its_album),
         r: h.isrc.clone(),
         e: h.explicit,
         u: None,
@@ -160,6 +166,7 @@ pub fn kept_hits(json: &str) -> Vec<RemoteHit> {
                 album_type: None,
                 plays: None,
                 pages: c.g,
+                album_page: c.m,
             })
         })
         .collect()
@@ -196,7 +203,7 @@ pub(crate) fn hit_says(key: &ServerKey, id: &str, now: UnixMs) -> Option<StreamS
     let stream = stream_of(&claims).ok()?;
     // An upload's text is no title.
     let title = (claims.k == TrackKind::Song).then_some(claims.t);
-    Some(StreamSays { stream, isrc: claims.r, title, album: claims.l, year: claims.y })
+    Some(StreamSays { stream, isrc: claims.r, title, album: claims.l, year: claims.y, album_page: claims.m })
 }
 
 /// What an upload is called at its service, and its channel.
@@ -337,6 +344,7 @@ mod tests {
             album_type: None,
             plays: None,
             pages: Vec::new(),
+            album_page: None,
         }
     }
 

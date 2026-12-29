@@ -93,5 +93,6 @@ pub(super) fn hit(row: &SearchRow) -> Option<RemoteHit> {
         album_type,
         plays: None,
         pages: Vec::new(),
+        album_page: None,
     })
 }

@@ -159,6 +159,8 @@ pub struct RemoteHit {
     /// the same whatever language its name is told in. For an upload at SoundCloud: the account, when it is proven the
     /// artist's.
     pub pages: Vec<String>,
+    /// The page of `album` at YouTube Music, for a song: the album itself, where others may have its name.
+    pub album_page: Option<String>,
 }
 
 impl RemoteHit {
@@ -243,6 +245,7 @@ fn page_row(target: RemoteRef, title: &str, thumbnail: Option<String>) -> Remote
         album_type: None,
         plays: None,
         pages: Vec::new(),
+        album_page: None,
     }
 }
 
@@ -434,6 +437,13 @@ fn target_of(provider: ProviderId, item: &Item) -> Option<RemoteRef> {
     Some(RemoteRef::Track { stream, kind })
 }
 
+/// [`RemoteHit::album_page`] of `item`.
+fn album_page_of(provider: ProviderId, item: &Item) -> Option<String> {
+    let song = provider == ProviderId::YtMusic && item.kind == RemoteKind::Song;
+    let page = item.album.as_ref().filter(|_| song)?.id.as_deref()?;
+    AlbumRef::parse(provider, page).ok().map(|at| at.key().to_owned())
+}
+
 /// [`RemoteHit::pages`] of `item`.
 fn proven_pages(provider: ProviderId, item: &Item) -> Vec<String> {
     match (provider, item.kind) {
@@ -470,6 +480,7 @@ pub(crate) fn hit_from_item(provider: ProviderId, item: &Item) -> Option<RemoteH
         album_type: item.album_type.clone(),
         plays: item.plays,
         pages: proven_pages(provider, item),
+        album_page: album_page_of(provider, item),
     })
 }
 

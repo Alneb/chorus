@@ -202,7 +202,14 @@ mod tests {
     }
 
     fn says(stream: &StreamRef, isrc: &str) -> StreamSays {
-        StreamSays { stream: stream.clone(), isrc: Isrc::parse(isrc).ok(), title: None, album: None, year: None }
+        StreamSays {
+            stream: stream.clone(),
+            isrc: Isrc::parse(isrc).ok(),
+            title: None,
+            album: None,
+            year: None,
+            album_page: None,
+        }
     }
 
     async fn told(store: &Store, song: RecordingId) -> Vec<String> {

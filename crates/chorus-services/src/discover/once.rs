@@ -144,6 +144,7 @@ mod tests {
             album_type: None,
             plays: None,
             pages: Vec::new(),
+            album_page: None,
         }
     }
 

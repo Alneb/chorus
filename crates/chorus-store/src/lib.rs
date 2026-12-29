@@ -388,6 +388,9 @@ pub struct Store {
     behind: SqlitePool,
     /// Read connections kept to one library each ([`narrowed`]), and how those are opened.
     narrowed: Arc<narrowed::Pools>,
+    /// The same for the background jobs: what they make for a person reads that person's library, for seconds, and
+    /// whoever opened a page waited behind it (up to 7 s, measured 2026-12-28).
+    narrowed_behind: Arc<narrowed::Pools>,
     read_only: SqliteConnectOptions,
     /// How the writer is opened.
     writing: SqliteConnectOptions,
@@ -473,7 +476,8 @@ impl Store {
             writer,
             reader,
             behind,
-            narrowed: Arc::default(),
+            narrowed: Arc::new(narrowed::Pools::new(opts.readers)),
+            narrowed_behind: Arc::new(narrowed::Pools::new(opts.behind)),
             read_only,
             writing,
             several,
@@ -516,10 +520,12 @@ impl Store {
 
     /// The read pool (repositories' read methods use it): one library's inside [`within`], the jobs' own inside [`behind`].
     pub(crate) fn reader(&self) -> &SqlitePool {
+        let behind = BEHIND.try_with(|()| ()).is_ok();
         if let Some(library) = own_library::current() {
-            return self.narrowed.of(library, &self.read_only);
+            let pools = if behind { &self.narrowed_behind } else { &self.narrowed };
+            return pools.of(library, &self.read_only);
         }
-        if BEHIND.try_with(|()| ()).is_ok() { &self.behind } else { &self.reader }
+        if behind { &self.behind } else { &self.reader }
     }
 
     /// The database file on disk (`None` in memory): its size on the Server page.
@@ -533,6 +539,7 @@ impl Store {
     /// Close the pools (flushes WAL, runs `PRAGMA optimize` on the writer).
     pub async fn close(&self) {
         self.narrowed.close().await;
+        self.narrowed_behind.close().await;
         self.behind.close().await;
         self.reader.close().await;
         self.writer.close().await;

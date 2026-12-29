@@ -64,6 +64,7 @@ impl Canned {
                     album_type: None,
                     plays: None,
                     pages: Vec::new(),
+                    album_page: None,
                 })
             })
             .collect();

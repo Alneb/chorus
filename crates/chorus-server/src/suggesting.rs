@@ -53,6 +53,7 @@ pub fn for_people(api: &Arc<ApiState>, sealer: Sealer, outside: bool) -> Vec<Job
         picturing(api.clone()),
         mapping(api.clone()),
         parting(api.clone()),
+        listing(api.clone()),
         reviewing(api.clone()),
     ];
     if outside {
@@ -104,6 +105,26 @@ fn parting(api: Arc<ApiState>) -> Job {
             let left = whole.part_mixed().await?;
             if left > 0 {
                 info!(songs = left, "streams of another album of the same name got a release of their own");
+            }
+            Ok(false)
+        }
+    })
+    .when_due()
+}
+
+/// How many lists a pass asks for at most, and how often one runs.
+const LISTS: u32 = 15;
+const LISTS_EVERY: Duration = Duration::from_secs(1800);
+
+/// The whole lists of the albums streamed songs are on.
+fn listing(api: Arc<ApiState>) -> Job {
+    Job::new("lists of streamed albums", LISTS_EVERY, move || {
+        let api = api.clone();
+        async move {
+            let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
+            let found = whole.list_streamed(LISTS, chorus_services::scrobble::now()).await?;
+            if found > 0 {
+                info!(albums = found, "streamed albums have their lists");
             }
             Ok(false)
         }

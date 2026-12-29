@@ -26,13 +26,15 @@ pub struct StreamSays {
     pub album: Option<String>,
     /// When `album` came out.
     pub year: Option<i32>,
+    /// The page of `album` at the service.
+    pub album_page: Option<String>,
 }
 
 impl WriteTx {
     /// Keep what `says` tells about the song its stream is of. What it leaves out stays as it was told before.
     /// Nothing for a stream that has no place here.
     pub async fn keep_stream_says(&mut self, says: &StreamSays) -> Result<()> {
-        if says.isrc.is_none() && says.title.is_none() && says.year.is_none() {
+        if says.isrc.is_none() && says.title.is_none() && says.year.is_none() && says.album_page.is_none() {
             return Ok(());
         }
         let place: Option<(i64, Option<i64>)> = sqlx::query_as(
@@ -45,6 +47,9 @@ impl WriteTx {
         .fetch_optional(self.conn())
         .await?;
         let Some((song, release)) = place else { return Ok(()) };
+        if let (Some(release), Some(album), Some(page)) = (release, &says.album, &says.album_page) {
+            self.know_album_page(release, album, says.stream.provider().as_str(), page).await?;
+        }
         let mut told: Vec<(FieldId, i64, String)> = Vec::new();
         if let Some(isrc) = &says.isrc {
             told.push((FieldId::Recording(RecordingField::Isrc), song, isrc.as_str().to_owned()));
@@ -64,6 +69,29 @@ impl WriteTx {
             return Ok(());
         }
         self.put_stream_claims(&says.stream, (song, release), told).await
+    }
+
+    /// `page` is of `release` when that is the album it has: a song may stand on another one here, or alone.
+    async fn know_album_page(&mut self, release: i64, album: &str, service: &str, page: &str) -> Result<()> {
+        let title: Option<String> =
+            sqlx::query_scalar("SELECT text FROM release_alias WHERE release_id = ? AND is_primary = 1")
+                .bind(release)
+                .fetch_optional(self.conn())
+                .await?;
+        if title.is_none_or(|title| album_key(&title) != album_key(album)) {
+            return Ok(());
+        }
+        // The first one stays: the songs of two editions may stand on one album here.
+        sqlx::query(
+            "INSERT INTO external_id (namespace, value, source, release_id) SELECT ?1, ?2, 'provider', ?3
+              WHERE NOT EXISTS (SELECT 1 FROM external_id WHERE release_id = ?3 AND namespace = ?1)",
+        )
+        .bind(service)
+        .bind(page)
+        .bind(release)
+        .execute(self.conn())
+        .await?;
+        Ok(())
     }
 
     async fn put_stream_claims(
@@ -153,6 +181,7 @@ mod tests {
             title: Some(title.into()),
             album: Some("Untrue".into()),
             year,
+            album_page: None,
         }
     }
 
@@ -254,5 +283,23 @@ mod tests {
             .unwrap();
         found(&store, &row("Archangel", Some(2007))).await;
         assert_eq!(dated(&store, release).await, (Some(2007), Some(11), 0));
+    }
+
+    #[tokio::test]
+    async fn the_albums_page_is_kept_for_the_album_it_is_of() {
+        let (_dir, store) = store().await;
+        let told = |album: &str, page: &str| StreamSays {
+            album: Some(album.into()),
+            album_page: Some(page.into()),
+            ..row("Archangel", None)
+        };
+        let at = found(&store, &told("Untrue", "MPREb_untrue")).await;
+        let mut tx = store.write().await.unwrap();
+        let (release, _) = tx.release_of_track(at.track).await.unwrap();
+        // Of another album, and a second edition: neither takes its place.
+        tx.keep_stream_says(&told("Street Halo", "MPREb_halo")).await.unwrap();
+        tx.keep_stream_says(&told("Untrue", "MPREb_again")).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.album_page(release, "bandcamp").await.unwrap().as_deref(), Some("MPREb_untrue"));
     }
 }

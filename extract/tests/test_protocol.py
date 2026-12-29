@@ -18,7 +18,7 @@ from unittest import mock
 
 from chorus_extract import __main__ as loop
 from chorus_extract import account, handlers, items, options
-from chorus_extract.protocol import Album, Artist, ProtocolError, Resolve, ResolveItem, Search, TryCookies, parse
+from chorus_extract.protocol import Album, Artist, ProtocolError, Resolve, ResolveItem, Search, TryCookies, Watch, parse
 
 
 class Parse(unittest.TestCase):
@@ -225,6 +225,15 @@ class Items(unittest.TestCase):
             a = handlers.artist(Artist("5", "soundcloud"))
         self.assertEqual(([x["title"] for x in a["albums"]], [x["title"] for x in a["singles"]]), (["Long"], ["Short"]))
         self.assertEqual((a["name"], a["thumbnail"]), ("Kai", "https://i1.sndcdn.com/avatars-x-t500x500.jpg"))
+
+    def test_a_song_without_a_radio_is_no_breakage(self):
+        class Page:
+            def get_watch_playlist(self, **_):
+                raise RuntimeError("No content returned by the server.\nEnsure you have access to RDAMVMx - a private playlist may cause this.")
+
+        with mock.patch.object(handlers, "_ytm", Page), self.assertRaises(ProtocolError) as e:
+            handlers.watch(Watch("4IJI6soiQhI", 25))
+        self.assertEqual(e.exception.cls, "not_found")
 
     def test_rows_without_ids_are_dropped(self):
         self.assertIsNone(items.ytmusic_search_row({"resultType": "song", "title": "x"}))

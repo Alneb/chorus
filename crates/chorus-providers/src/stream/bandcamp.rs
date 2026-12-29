@@ -398,6 +398,7 @@ fn artist_of(target: &ArtistRef, root: &str, html: &str) -> Result<RemoteArtist,
             album_type,
             plays: None,
             pages: Vec::new(),
+            album_page: None,
         });
     }
     let thumbnail = meta("og:image");

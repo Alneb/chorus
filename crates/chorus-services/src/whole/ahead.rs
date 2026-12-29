@@ -41,7 +41,7 @@ impl Whole<'_> {
     }
 }
 
-fn may_ask() -> bool {
+pub(super) fn may_ask() -> bool {
     budget::shared().is_none_or(|b| {
         let spent = b.spent();
         spent.paused_until.is_none() && spent.hour_unattended < LEAVES

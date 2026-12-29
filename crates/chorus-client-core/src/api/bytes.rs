@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use reqwest::{Method, StatusCode};
 
-use super::{Api, Failure};
+use super::failure::short_wait;
+use super::{Api, Failure, HELD_BACK};
 use crate::line::stranger;
 
 /// A download's ceiling (an hour-long lossless mix over a thin connection).
@@ -80,10 +81,22 @@ impl Api {
         if from > 0 {
             req = req.header(reqwest::header::RANGE, format!("bytes={from}-"));
         }
-        let resp = req.send().await.map_err(|e| {
-            self.line.look();
-            Failure::Unreachable(e)
-        })?;
+        let mut held = 0;
+        let resp = loop {
+            let again = req.try_clone();
+            let resp = req.send().await.map_err(|e| {
+                self.line.look();
+                Failure::Unreachable(e)
+            })?;
+            match again.zip(short_wait(resp.status(), resp.headers())).filter(|_| held < HELD_BACK) {
+                Some((next, wait)) => {
+                    held += 1;
+                    tokio::time::sleep(wait).await;
+                    req = next;
+                }
+                None => break resp,
+            }
+        };
         let (status, headers) = (resp.status(), resp.headers().clone());
         let kind = headers.get(reqwest::header::CONTENT_TYPE).and_then(|t| t.to_str().ok());
         if status.is_success() && stranger(status, kind, b"").is_none() {

@@ -11,12 +11,13 @@ use chorus_domain::id::LibraryId;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use sqlx::{AssertSqlSafe, Connection as _, SqliteConnection};
 
-/// Read connections of one library, at most; opened when needed, closed when idle.
-const CONNECTIONS: u32 = 4;
-
 /// Each library's read connections. They only ever get more, so one can be lent out for as long as the store lives.
-#[derive(Debug, Default)]
-pub(crate) struct Pools(OnceLock<Box<Pool>>);
+#[derive(Debug)]
+pub(crate) struct Pools {
+    first: OnceLock<Box<Pool>>,
+    /// Connections of each library, at most: opened when needed, closed when idle.
+    each: u32,
+}
 
 #[derive(Debug)]
 struct Pool {
@@ -26,12 +27,17 @@ struct Pool {
 }
 
 impl Pools {
+    pub(crate) const fn new(each: u32) -> Self {
+        Self { first: OnceLock::new(), each }
+    }
+
     pub(crate) fn of(&self, library: LibraryId, options: &SqliteConnectOptions) -> &SqlitePool {
         let mut at = self;
         loop {
             // Whoever comes second finds the first's: perhaps another library's, and looks further.
-            let here = at.0.get_or_init(|| {
-                Box::new(Pool { library, connections: connections_of(library, options.clone()), next: Self::default() })
+            let here = at.first.get_or_init(|| {
+                let connections = connections_of(library, options.clone(), self.each);
+                Box::new(Pool { library, connections, next: Self::new(self.each) })
             });
             if here.library == library {
                 return &here.connections;
@@ -42,16 +48,16 @@ impl Pools {
 
     pub(crate) async fn close(&self) {
         let mut at = self;
-        while let Some(here) = at.0.get() {
+        while let Some(here) = at.first.get() {
             here.connections.close().await;
             at = &here.next;
         }
     }
 }
 
-fn connections_of(library: LibraryId, options: SqliteConnectOptions) -> SqlitePool {
+fn connections_of(library: LibraryId, options: SqliteConnectOptions, most: u32) -> SqlitePool {
     SqlitePoolOptions::new()
-        .max_connections(CONNECTIONS)
+        .max_connections(most.max(1))
         .after_connect(move |conn, _| Box::pin(narrow(conn, library)))
         .connect_lazy_with(options)
 }

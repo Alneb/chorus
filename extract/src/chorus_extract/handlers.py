@@ -548,7 +548,14 @@ def artist(r: Artist) -> dict[str, Any]:
 
 
 def watch(r: Watch) -> dict[str, Any]:
-    w = _ytm().get_watch_playlist(videoId=r.video_id, limit=r.limit)
+    try:
+        w = _ytm().get_watch_playlist(videoId=r.video_id, limit=r.limit)
+    except Exception as e:
+        # A song YouTube makes no radio of. ytmusicapi takes it for a private playlist, a failure that kept every other
+        # song waiting (report of 2026-12-27).
+        if not refused(e) and "no content returned" in _text(e):
+            raise ProtocolError("not_found", "YouTube makes no radio of this song") from e
+        raise
     return {"tracks": items.compact([items.song(t) for t in w.get("tracks") or []])[: r.limit]}
 
 

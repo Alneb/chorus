@@ -89,7 +89,8 @@ impl MetadataSource for ByIsrc {
 /// The service of the stream tells this ISRC.
 async fn tell(tx: &mut WriteTx, id: &str, isrc: &str) {
     let stream = format!("ytmusic:{id}").parse().unwrap();
-    let says = StreamSays { stream, isrc: Isrc::parse(isrc).ok(), title: None, album: None, year: None };
+    let says =
+        StreamSays { stream, isrc: Isrc::parse(isrc).ok(), title: None, album: None, year: None, album_page: None };
     tx.keep_stream_says(&says).await.unwrap();
 }
 

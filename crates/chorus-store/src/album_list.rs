@@ -178,7 +178,55 @@ impl Store {
     }
 }
 
+impl Store {
+    /// The page of an album at a stream service, when a song of it told.
+    pub async fn album_page(&self, release: Id<Release>, service: &str) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT value FROM external_id WHERE release_id = ? AND namespace = ? ORDER BY id LIMIT 1",
+        )
+        .bind(release.raw())
+        .bind(service)
+        .fetch_optional(self.reader())
+        .await?)
+    }
+
+    /// Albums in sight that a stream of `service` stands on and whose list nobody has given, `service` not asked since
+    /// `before`: those whose page is known first, then the last that came. A song that is its own single is left out.
+    pub async fn releases_to_list(&self, service: &str, before: UnixMs, limit: u32) -> Result<Vec<Id<Release>>> {
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT r.id FROM release r
+               LEFT JOIN album_list l ON l.release_id = r.id
+               LEFT JOIN external_id x ON x.release_id = r.id AND x.namespace = ?1
+             WHERE r.hidden = 0 AND l.songs IS NULL AND ifnull(l.provider_asked_at, 0) < ?2
+               AND EXISTS (SELECT 1 FROM track t JOIN copy c ON c.track_id = t.id WHERE t.release_id = r.id AND c.provider = ?1)
+               AND (x.id IS NOT NULL OR EXISTS (
+                     SELECT 1 FROM track t JOIN release_alias a ON a.release_id = t.release_id AND a.is_primary = 1
+                      WHERE t.release_id = r.id AND t.title <> a.text))
+             GROUP BY r.id ORDER BY max(x.id IS NOT NULL) DESC, l.provider_asked_at IS NOT NULL, r.id DESC LIMIT ?3",
+        )
+        .bind(service)
+        .bind(before.0)
+        .bind(i64::from(limit))
+        .fetch_all(self.reader())
+        .await?;
+        Ok(ids.into_iter().map(Id::from_raw).collect())
+    }
+}
+
 impl WriteTx {
+    /// A stream service was asked for an album's list; whether it gave one is [`Self::put_album_list`]'s. The other
+    /// sources stay due.
+    pub async fn note_provider_asked(&mut self, release: Id<Release>) -> Result<()> {
+        let sql = format!(
+            "INSERT INTO album_list (release_id, asked_with, misses, looked_up_at, check_again_at, provider_asked_at)
+             VALUES (?1, {SONGS_KEY} ?1), 0, ?2, ?2, ?2)
+             ON CONFLICT (release_id) DO UPDATE SET provider_asked_at = excluded.provider_asked_at"
+        );
+        let now = self.now().0;
+        sqlx::query(audited(sql)).bind(release.raw()).bind(now).execute(self.conn()).await?;
+        Ok(())
+    }
+
     /// Keep an album's list; `None`: nobody knew it, asked again after a week, then two, up to eight.
     pub async fn put_album_list(
         &mut self,

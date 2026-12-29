@@ -42,6 +42,9 @@ use reqwest::{Method, StatusCode, Url};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+/// How often a request is held back for coming too soon ([`failure::short_wait`]) before that is told.
+const HELD_BACK: u32 = 4;
+
 /// A logged-in connection to one chorus server (a device API key).
 #[derive(Debug, Clone)]
 pub struct Api {
@@ -233,6 +236,14 @@ impl Api {
     }
 
     async fn request(&self, req: reqwest::RequestBuilder) -> Result<(StatusCode, HeaderMap, Vec<u8>), Failure> {
+        let mut req = req;
+        for _ in 0..HELD_BACK {
+            let Some(again) = req.try_clone() else { break };
+            let answer = self.line.send(req).await?;
+            let Some(wait) = failure::short_wait(answer.0, &answer.1) else { return Ok(answer) };
+            tokio::time::sleep(wait).await;
+            req = again;
+        }
         self.line.send(req).await
     }
 

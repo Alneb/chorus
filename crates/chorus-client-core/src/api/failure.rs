@@ -90,6 +90,14 @@ pub enum Admission {
     Refused,
 }
 
+/// How long to hold a request back that a proxy didn't let through for coming too soon after others (429): nothing was
+/// done of it, and in a moment it may pass. `None`: another answer, or a wait somebody should hear of.
+pub(super) fn short_wait(status: StatusCode, headers: &HeaderMap) -> Option<Duration> {
+    const SHORT: u64 = 5;
+    let secs: u64 = headers.get(reqwest::header::RETRY_AFTER)?.to_str().ok()?.trim().parse().ok()?;
+    (status == StatusCode::TOO_MANY_REQUESTS && secs <= SHORT).then(|| Duration::from_secs(secs.max(1)))
+}
+
 impl Failure {
     pub fn admission(&self) -> Admission {
         match self {
@@ -186,6 +194,17 @@ mod tests {
         };
         assert_eq!(wait("30"), Some(Duration::from_secs(30)));
         assert_eq!(wait("Wed, 21 Oct 2026 07:28:00 GMT"), None, "a date reads as nothing said");
+    }
+
+    #[test]
+    fn only_a_short_wait_is_waited_out() {
+        let after = |secs: &str| HeaderMap::from_iter([(reqwest::header::RETRY_AFTER, secs.parse().unwrap())]);
+        let limited = StatusCode::TOO_MANY_REQUESTS;
+        assert_eq!(short_wait(limited, &after("0")), Some(Duration::from_secs(1)));
+        assert_eq!(short_wait(limited, &after("3")), Some(Duration::from_secs(3)));
+        assert_eq!(short_wait(limited, &after("600")), None, "a lock after wrong passwords is told");
+        assert_eq!(short_wait(limited, &HeaderMap::new()), None);
+        assert_eq!(short_wait(StatusCode::SERVICE_UNAVAILABLE, &after("1")), None);
     }
 
     #[test]
