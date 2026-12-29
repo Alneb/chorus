@@ -483,6 +483,7 @@ fn metadata_sweeps(
         // The listen resolver and the release matching, both on MusicBrainz's one client: they
         // send listen texts and album titles out (off with --musicbrainz false).
         sweeps.push(chorus_server::musicbrainz::resolving(scrobbles, MbLookup(client), every));
+        sweeps.push(chorus_server::metadata::channels(metadata.clone(), every));
         sweeps.push(chorus_server::metadata::matching(metadata.clone(), every));
         sweeps.push(chorus_server::metadata::relations(metadata.clone(), every));
     }

@@ -79,7 +79,10 @@ impl MetadataSource for Pages {
     }
     fn artists_at(&self, pages: &[String]) -> impl Future<Output = Answer<Vec<(String, String)>>> + Send {
         self.asked.lock().unwrap().push(pages.to_vec());
-        let whose = self.whose.iter().map(|(page, id)| (WebLink::spotify_artist_page(page), (*id).to_owned()));
+        let whose = self.whose.iter().map(|(page, id)| {
+            let address = if page.contains("://") { (*page).to_owned() } else { WebLink::spotify_artist_page(page) };
+            (address, (*id).to_owned())
+        });
         ready(if self.busy {
             let message = "try later".to_owned();
             Err(SourceError { origin: Source::MusicBrainz, class: RetryClass::Transient, message })
@@ -179,4 +182,24 @@ async fn what_a_person_refused_stays_refused() {
     assert_eq!((again.asked, again.linked), (1, 0));
     assert_eq!(metadata.artists_by_page(9).await.unwrap().asked, 0, "and isn't asked about each time");
     assert_eq!(ids(&store).await, [None]);
+}
+
+/// The page a streamed song told is enough, without the catalogue; YouTube isn't asked.
+#[tokio::test]
+async fn an_artist_is_known_by_their_channel() {
+    const PAGE: &str = "UCabcdefghijklmnopqrstuv";
+    let (store, _dir) = store().await;
+    song(&store, SONG, "Larch").await;
+    song(&store, SECOND, "Alder").await;
+    let mut tx = store.write().await.unwrap();
+    tx.know_artist_pages(&[("Larch".to_owned(), PAGE.to_owned())]).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let brainz = pages(&[("https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv", LARCH)], false);
+    let metadata = Metadata::new(store.clone(), vec![brainz.clone()]);
+    let report = metadata.artists_by_channel(9).await.unwrap();
+    assert_eq!((report.asked, report.linked), (1, 1), "only the one with a page");
+    assert_eq!(ids(&store).await, [Some(LARCH.to_owned()), None]);
+    assert_eq!(metadata.artists_by_channel(9).await.unwrap().asked, 0, "known now");
+    assert_eq!(brainz.asked.lock().unwrap().len(), 1);
 }

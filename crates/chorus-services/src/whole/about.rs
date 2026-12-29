@@ -141,7 +141,7 @@ impl Whole<'_> {
 }
 
 /// A provider's artist page on the web, the ways MusicBrainz may write it.
-fn addresses(page: &ArtistRef) -> Vec<String> {
+pub(crate) fn addresses(page: &ArtistRef) -> Vec<String> {
     let key = page.key();
     if page.provider() == ProviderId::Bandcamp {
         let bare = key.trim_end_matches('/');

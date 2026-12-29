@@ -21,6 +21,9 @@ has that name, and one of their best known songs is here by the same artist. Whe
 With the [catalogue file](CATALOGUE.md), such an artist is also recognised by their Spotify page: the file names it for a song
 of theirs, and MusicBrainz says whose it is, many in one request. A refused match stays refused.
 
+A streamed song tells its artist's page at YouTube Music. MusicBrainz is asked in the same way whose that is, so YouTube isn't
+(`metadata/by_page.rs`). An artist with files here is left out: the page may be a namesake's.
+
 An artist that MusicBrainz doesn't identify is looked for on Wikidata by exact name, and taken only when one of up to
 three of their album titles in your library is by that artist and by no other of the name.
 

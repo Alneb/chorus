@@ -290,7 +290,7 @@ impl Metadata {
         let mut report = MatchReport::default();
         if let Some(ask) = self.store.release_to_ask(source, crate::scrobble::now(), release).await? {
             let book = self.alias_book().await?;
-            self.match_release(source, &ask, (&book, None), &mut report).await?;
+            self.match_release(source, &ask, (book.as_ref(), None), &mut report).await?;
         }
         Ok(report)
     }
@@ -308,7 +308,7 @@ impl Metadata {
             let told = self.texts_together(source, &due).await?;
             for ask in &due {
                 let told = told.get(&ask.release).map(|hits| hits.as_slice());
-                match self.match_release(source, ask, (&book, told), &mut report).await {
+                match self.match_release(source, ask, (book.as_ref(), told), &mut report).await {
                     Ok(()) => {}
                     Err(e) if e.is_passing() => {
                         report.stopped = Some(e.to_string());

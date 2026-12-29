@@ -11,7 +11,7 @@
 //!   for it at the providers when somebody wants to hear it, and only a sure answer is taken without
 //!   asking ([`super::discover::identify`]).
 
-mod about;
+pub(crate) mod about;
 mod ahead;
 mod artist;
 mod best;

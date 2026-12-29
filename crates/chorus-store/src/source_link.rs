@@ -820,22 +820,23 @@ impl Store {
     }
 
     /// Every kept record of one kind, every source's.
-    pub async fn source_records(&self, kind: RecordKind) -> Result<Vec<(RecordRef, String)>> {
+    pub async fn source_records(&self, kind: RecordKind, since: UnixMs) -> Result<Vec<(RecordRef, String, UnixMs)>> {
         let name = kind.as_str();
         // The sources are named for the index, which begins with them: without, every record of every kind was read.
         let sources: Vec<&str> = Source::ALL.iter().map(|s| s.as_str()).collect();
-        let rows: Vec<(String, String, Vec<u8>)> = sqlx::query_as(
-            "SELECT source, external_id, payload FROM source_record
-              WHERE source IN (SELECT value FROM json_each(?)) AND kind = ? ORDER BY id",
+        let rows: Vec<(String, String, Vec<u8>, i64)> = sqlx::query_as(
+            "SELECT source, external_id, payload, fetched_at FROM source_record
+              WHERE source IN (SELECT value FROM json_each(?)) AND kind = ? AND fetched_at >= ? ORDER BY id",
         )
         .bind(serde_json::Value::from(sources).to_string())
         .bind(name)
+        .bind(since.0)
         .fetch_all(self.reader())
         .await?;
         rows.into_iter()
-            .map(|(source, id, payload)| {
+            .map(|(source, id, payload, at)| {
                 let text = crate::packed::unpack(&payload).ok_or_else(|| corrupt("source_record", &id))?;
-                Ok((record_ref(&source, name, id)?, text))
+                Ok((record_ref(&source, name, id)?, text, UnixMs(at)))
             })
             .collect()
     }

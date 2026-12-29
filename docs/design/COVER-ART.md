@@ -58,7 +58,7 @@ When neither the files nor the folder have a picture, one from outside can stand
 | Deezer, then Apple | Covers of suggested songs and albums that are not here and have none from the archive or the catalogue file | The same artist and title | With the Cover Art Archive's option and setting |
 | fanart.tv | Portraits | A matched MusicBrainz artist and a key | `--fanart-key-file` |
 | Wikidata and Wikimedia Commons | Portraits, with author and licence | The artist's Wikidata item, or the name and an album ([details](ARTIST-INFO.md)) | `--wikidata` (on) |
-| YouTube Music | Portraits of artists nothing else pictures: 8 an hour, the most played first | Its page of that name, when it has a song or album of theirs that is here | Streaming (on) |
+| YouTube Music | Portraits of artists nothing else pictures: 15 an hour, the last heard first | The page a streamed song told is theirs, else one of that name that has a song or album of theirs that is here | Streaming (on) |
 | The [catalogue file](CATALOGUE.md) | Covers and portraits | A catalogue file prepared with its extras; an artist by their Spotify page, else as the file credits them on a song of theirs that is matched | `--catalogue` |
 
 - The first that has a picture is kept; YouTube Music is asked last.

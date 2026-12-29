@@ -215,16 +215,16 @@ impl Store {
 }
 
 impl WriteTx {
-    /// A stream service was asked for an album's list; whether it gave one is [`Self::put_album_list`]'s. The other
-    /// sources stay due.
-    pub async fn note_provider_asked(&mut self, release: Id<Release>) -> Result<()> {
+    /// A stream service was asked for an album's list, as of `at`; whether it gave one is [`Self::put_album_list`]'s.
+    /// The other sources stay due.
+    pub async fn note_provider_asked(&mut self, release: Id<Release>, at: UnixMs) -> Result<()> {
         let sql = format!(
             "INSERT INTO album_list (release_id, asked_with, misses, looked_up_at, check_again_at, provider_asked_at)
-             VALUES (?1, {SONGS_KEY} ?1), 0, ?2, ?2, ?2)
+             VALUES (?1, {SONGS_KEY} ?1), 0, ?2, ?2, ?3)
              ON CONFLICT (release_id) DO UPDATE SET provider_asked_at = excluded.provider_asked_at"
         );
         let now = self.now().0;
-        sqlx::query(audited(sql)).bind(release.raw()).bind(now).execute(self.conn()).await?;
+        sqlx::query(audited(sql)).bind(release.raw()).bind(now).bind(at.0).execute(self.conn()).await?;
         Ok(())
     }
 

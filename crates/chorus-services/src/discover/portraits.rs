@@ -18,16 +18,16 @@ use crate::error::Result;
 use crate::metadata::albums::album_key;
 
 const FROM: ProviderId = ProviderId::YtMusic;
-/// Artists asked about in one pass, hourly. Each is two or three calls, of the few chorus has an hour for everything it
+/// Artists asked about in one pass, hourly. Each is one call where a song told their page, else two or three, of the few chorus has an hour for everything it
 /// does by itself (`budget::LOOKS_BY_ITSELF`).
-const AT_ONCE: u32 = 8;
-/// Failures after which the rest waits for the next pass. One alone is that artist's: the most played come first each
+const AT_ONCE: u32 = 15;
+/// Failures after which the rest waits for the next pass. One alone is that artist's: the last heard come first each
 /// time, and would keep everybody else waiting.
 const FAILURES: u32 = 2;
 /// Pages of one name that are read.
 const NAMESAKES: usize = 2;
 
-/// Give the most played artists without a picture the one YouTube Music has; returns how many got one.
+/// Give the last heard artists without a picture the one YouTube Music has; returns how many got one.
 pub async fn fill(store: &Store, art: &ArtCache, discover: &Discover) -> Result<u32> {
     let (mut found, mut failed) = (0, 0);
     if discover.provider(FROM).is_err() {
@@ -206,7 +206,7 @@ mod tests {
         }
     }
 
-    /// The most played come first every hour: one whose page never reads kept everybody else without a picture.
+    /// The last heard come first every hour: one whose page never reads kept everybody else without a picture.
     #[tokio::test]
     async fn one_artist_that_fails_does_not_keep_the_others_waiting() {
         let (store, dir) = store().await;

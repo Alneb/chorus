@@ -180,6 +180,8 @@ pub struct Metadata {
     untagged_outside: bool,
     /// Lists of albums and editions, which no source document holds.
     lists: Arc<AnswerCache<RecordRef, Vec<Record>>>,
+    /// [`Self::alias_book`], and when the last record in it was fetched.
+    names: Arc<tokio::sync::Mutex<(Arc<AliasBook>, UnixMs)>>,
     /// Whose the pages outside the library are, by [`about`]'s keys.
     known: Arc<AnswerCache<String, RecordRef>>,
 }
@@ -194,7 +196,17 @@ impl std::fmt::Debug for Metadata {
 impl Metadata {
     pub fn new(store: Store, sources: Vec<Arc<dyn AnySource>>) -> Self {
         let (lists, known) = Default::default();
-        Self { store, sources, gallery: None, identifier: None, words: None, untagged_outside: false, lists, known }
+        Self {
+            store,
+            sources,
+            gallery: None,
+            identifier: None,
+            words: None,
+            untagged_outside: false,
+            lists,
+            names: Arc::new(tokio::sync::Mutex::new((Arc::default(), UnixMs(0)))),
+            known,
+        }
     }
 
     /// The sources that are on, the picture and sound ones included.
@@ -262,18 +274,28 @@ impl Metadata {
 
     /// Other spellings and band members, from the artist records kept (METADATA.md §8.1). The
     /// full book, with the catalogue's and the listens' names, is G-307.
-    pub async fn alias_book(&self) -> Result<AliasBook, MetadataError> {
-        let mut book = AliasBook::default();
-        for (reference, payload) in self.store.source_records(RecordKind::Artist).await? {
+    ///
+    /// Kept: reading every record took seconds, for each song somebody played. Only what was fetched since is read.
+    pub async fn alias_book(&self) -> Result<Arc<AliasBook>, MetadataError> {
+        let mut kept = self.names.lock().await;
+        let (book, since) = &mut *kept;
+        let fetched = self.store.source_records(RecordKind::Artist, *since).await?;
+        // Those of the last moment are read again: another may have come in the same one.
+        *since = fetched.iter().map(|r| r.2).max().unwrap_or(*since);
+        if fetched.is_empty() {
+            return Ok(book.clone());
+        }
+        let known = Arc::make_mut(book);
+        for (reference, payload, _) in fetched {
             // Their artist records list neighbours and no names.
             if matches!(reference.source, Source::ListenBrainz | Source::Catalogue) {
                 continue;
             }
             let Ok(source) = self.source(reference.source) else { continue };
             let Ok(artist) = source.read(&reference, &payload) else { continue };
-            names(&artist, &mut book);
+            names(&artist, known);
         }
-        Ok(book)
+        Ok(book.clone())
     }
 
     /// The book with what the artists that `record` credits are called, where it credits none by a name of `ours`:

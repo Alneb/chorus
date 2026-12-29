@@ -7,6 +7,7 @@ use chorus_domain::id::ArtistId;
 use chorus_domain::key::NameKey;
 use sqlx::sqlite::SqliteConnection;
 
+use crate::scrobble::corrupt;
 use crate::{Result, Store, WriteTx};
 
 const NAMESPACE: &str = "ytmusic";
@@ -41,6 +42,49 @@ impl Store {
         .fetch_optional(self.reader())
         .await?;
         Ok(row.map(|(page, has_files)| ArtistsPage { page, has_files }))
+    }
+}
+
+/// Artists MusicBrainz could be asked about by their pages.
+const UNKNOWN_WITH_PAGE: &str = "
+    SELECT a.id, 'artist-channel:' || a.uuid,
+           (SELECT json_group_array(x.value) FROM external_id x WHERE x.artist_id = a.id AND x.namespace = ?1)
+      FROM artist a
+     WHERE a.mbid IS NULL AND a.hidden = 0
+       AND EXISTS (SELECT 1 FROM external_id x WHERE x.artist_id = a.id AND x.namespace = ?1)
+       AND NOT EXISTS (SELECT 1 FROM source_link m WHERE m.artist_id = a.id AND m.source = 'musicbrainz'
+                          AND m.state = 'linked' AND m.method <> 'text')
+       AND NOT EXISTS (SELECT 1 FROM artist_credit_part p JOIN recording r ON r.credit_id = p.credit_id
+                         JOIN copy c ON c.recording_id = r.id WHERE p.artist_id = a.id AND c.file_id IS NOT NULL)
+       AND NOT EXISTS (SELECT 1 FROM lookup_cache c WHERE c.source = 'musicbrainz'
+                          AND c.query_key = 'artist-channel:' || a.uuid AND c.outcome = 'not_found' AND c.check_again_at > ?2)
+     ORDER BY a.id DESC LIMIT ?3";
+
+/// An artist MusicBrainz's id isn't known of, with their pages at YouTube Music.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtistWithPage {
+    pub artist: ArtistId,
+    /// The key to remember MusicBrainz's answer about them by ([`WriteTx::put_lookup`]).
+    pub question: String,
+    pub pages: Vec<String>,
+}
+
+impl Store {
+    /// Artists that nothing but a guess says who they are at MusicBrainz, whose page a streamed song told, and whom it
+    /// wasn't asked about by that for a while: the last that came first. None with files here ([`ArtistsPage`]).
+    pub async fn artists_with_page(&self, limit: u32) -> Result<Vec<ArtistWithPage>> {
+        let rows: Vec<(i64, String, String)> = sqlx::query_as(UNKNOWN_WITH_PAGE)
+            .bind(NAMESPACE)
+            .bind(crate::now().0)
+            .bind(i64::from(limit))
+            .fetch_all(self.reader())
+            .await?;
+        rows.into_iter()
+            .map(|(id, question, pages)| {
+                let pages = serde_json::from_str(&pages).map_err(|_| corrupt("external_id", "value", pages))?;
+                Ok(ArtistWithPage { artist: ArtistId::from_raw(id), question, pages })
+            })
+            .collect()
     }
 }
 

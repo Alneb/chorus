@@ -371,6 +371,7 @@ A background job looks for streams of the playlist songs that the library lacks,
 - An entry that is nothing but an address at YouTube gets that very video, without a search or a guess
   (`Playlists::name_addresses`, `stream/called.rs`). YouTube tells other sites the title and channel of a video (oEmbed), and
   asks for no sign-in there. 150 are named every ten minutes, one a second.
+- An album whose list YouTube Music doesn't have is asked for again after 60 days; after a day when it gave no answer.
 
 - A song that only another library of the server has a file of counts as one the library lacks, for those who keep it
   without the file: a guest with whom a playlist is shared, for example. The playlist stays as it is. What was found becomes

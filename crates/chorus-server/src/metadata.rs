@@ -489,6 +489,14 @@ pub fn linking(metadata: Metadata, every: Duration) -> Job {
     })
 }
 
+/// Learn who streamed artists are by their pages at YouTube Music: MusicBrainz is asked about many at once, YouTube not.
+pub fn channels(metadata: Metadata, every: Duration) -> Job {
+    Job::new("artists by their channels", every, move || {
+        let metadata = metadata.clone();
+        async move { Ok(metadata.artists_by_channel(ARTISTS_PER_PASS).await?.is_full(ARTISTS_PER_PASS)) }
+    })
+}
+
 /// Match releases in the background, sharing the resolver's client (and its one request a second).
 pub fn matching(metadata: Metadata, every: Duration) -> Job {
     Job::new("release matching", every, move || {

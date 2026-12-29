@@ -129,7 +129,7 @@ impl Store {
             .collect())
     }
 
-    /// Artists without a picture that `source` wasn't asked about lately ([`face_key`]), the most played first. Nobody
+    /// Artists without a picture that `source` wasn't asked about lately ([`face_key`]), the last heard first. Nobody
     /// who only wrote or produced a song: a name alone finds too many.
     pub async fn faceless_artists(&self, source: Source, limit: u32) -> Result<Vec<FacelessArtist>> {
         let rows: Vec<(i64, String, String)> = sqlx::query_as(
@@ -141,17 +141,17 @@ impl Store {
                         SELECT x.text FROM artist_credit_part p JOIN recording r ON r.credit_id = p.credit_id
                         JOIN recording_alias x ON x.recording_id = r.id AND x.is_primary = 1 WHERE p.artist_id = f.id) t)
              FROM (SELECT a.id, n.text AS name,
-                          (SELECT count(*) FROM artist_credit_part p JOIN recording r ON r.credit_id = p.credit_id
+                          (SELECT max(l.listened_at) FROM artist_credit_part p JOIN recording r ON r.credit_id = p.credit_id
                            JOIN listen_link k ON k.recording_id = r.id
                            JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
-                           WHERE p.artist_id = a.id) AS plays
+                           WHERE p.artist_id = a.id) AS heard
                    FROM artist a JOIN artist_alias n ON n.artist_id = a.id AND n.is_primary = 1
                    WHERE a.hidden = 0 AND NOT EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = a.id)
                      AND EXISTS (SELECT 1 FROM artist_credit_part p WHERE p.artist_id = a.id)
                      AND NOT EXISTS (SELECT 1 FROM lookup_cache c WHERE c.source = ?1 AND c.query_key = 'face:' || a.id
                                      AND c.outcome = 'not_found' AND c.check_again_at > ?2)
-                   ORDER BY plays DESC, a.id DESC LIMIT ?3) f
-             ORDER BY f.plays DESC, f.id DESC",
+                   ORDER BY heard DESC, a.id DESC LIMIT ?3) f
+             ORDER BY f.heard DESC, f.id DESC",
         )
         .bind(source.as_str())
         .bind(crate::now().0)
