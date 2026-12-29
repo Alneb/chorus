@@ -216,21 +216,6 @@ async fn call_scans(api: &chorus_client_core::api::Api, seen: &mut Seen) {
     seen.note(&api.scan_status().await);
 }
 
-/// What the listens add up to; apart, as one function making every call outgrows a test's stack.
-async fn call_what_was_heard(api: &chorus_client_core::api::Api, seen: &mut Seen, rec: RecordingUid) {
-    seen.note(&api.heard_albums(true, Some(30), 5).await);
-    seen.note(&api.heard_songs(false, None, 5).await);
-    seen.note(&api.skipped_songs(None, 5).await);
-    seen.note(&api.heard_songs_of(ArtistUid::from_u128(77), 5).await);
-    seen.note(&api.play_counts().await);
-    seen.note(&api.song_played(rec).await);
-    seen.note(&api.heard_artists(true, None, 5, false).await);
-    seen.note(&api.heard_artists(true, None, 5, true).await);
-    seen.note(&api.listen_stats(Some(30), 60).await);
-    seen.note(&api.listen_recap(2026, Some(12), 60, true).await);
-    seen.note(&api.services().await);
-}
-
 /// The library's lists; apart for the same reason.
 async fn call_lists(api: &chorus_client_core::api::Api, seen: &mut Seen, artist: ArtistUid) {
     let fake: Uid<()> = Uid::from_u128(0x7e57_1001);
@@ -299,7 +284,7 @@ async fn call_the_queue(
     seen.note(&api.steer_app(fake.cast(), de(json!({"kind": "pause"}))).await);
     seen.note(&api.hand_app(fake.cast()).await);
     seen.note(&api.take_app(fake.cast()).await);
-    Box::pin(call_what_was_heard(api, seen, rec)).await;
+    Box::pin(own::call_what_was_heard(api, seen, rec)).await;
     seen.note(&api.delete_listen(fake.cast()).await);
     seen.note(&api.unlinked(Some(5), None).await);
     seen.note(&api.suspicious(None, Some(5)).await);

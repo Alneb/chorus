@@ -4459,6 +4459,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which outside services work, now and over the last day. The numbers and the last error are for administrators. */
+        get: operations["services"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sinks": {
         parameters: {
             query?: never;
@@ -5468,6 +5485,13 @@ export interface components {
             provider: components["schemas"]["ProviderId"];
             provider_ref: string;
             web_url?: string | null;
+        };
+        /** @description How often it was asked, and how often it answered. */
+        Answers: {
+            /** Format: int64 */
+            answered: number;
+            /** Format: int64 */
+            asked: number;
         };
         /** @description A device's derived Subsonic app password (shown on request; it is derived, not stored). */
         AppPassword: {
@@ -10329,6 +10353,26 @@ export interface components {
         ServerTab: "library" | "people" | "sources" | "settings" | "activity";
         /** @enum {string} */
         Service: "spotify" | "ytmusic" | "youtube" | "soundcloud" | "bandcamp" | "deezer" | "tidal" | "qobuz" | "itunes";
+        /** @enum {string} */
+        ServicePurpose: "songs" | "facts" | "lyrics" | "listens";
+        /** @description One service. */
+        ServiceUptime: {
+            detail?: components["schemas"]["UptimeDetail"] | null;
+            /** @description The last 24 hours, the oldest first, this hour last. */
+            hours: components["schemas"]["UptimeState"][];
+            last_ok?: components["schemas"]["UnixMs"] | null;
+            name: string;
+            purpose: components["schemas"]["ServicePurpose"];
+            state: components["schemas"]["UptimeState"];
+            waiting_until?: components["schemas"]["UnixMs"] | null;
+        };
+        /** @description Everything chorus asks elsewhere. */
+        Services: {
+            /** @description By what they are for, then by name. Only those asked in the last week. */
+            services: components["schemas"]["ServiceUptime"][];
+            /** @description Whether YouTube accepts the uploaded cookies. For administrators; `None`: there are none. */
+            youtube_cookies?: boolean | null;
+        };
         /** @description Grant or withdraw admin. */
         SetAdmin: {
             admin: boolean;
@@ -11655,6 +11699,16 @@ export interface components {
         };
         /** @enum {string} */
         UploadState: "sending" | "added" | "here";
+        /** @description The numbers behind it. */
+        UptimeDetail: {
+            day: components["schemas"]["Answers"];
+            failed_at?: components["schemas"]["UnixMs"] | null;
+            /** @description What went wrong the last time, never with an address or a key. */
+            failure?: string | null;
+            week: components["schemas"]["Answers"];
+        };
+        /** @enum {string} */
+        UptimeState: "works" | "trouble" | "down" | "waiting" | "quiet";
         /** @description `POST /api/metadata/{kind}/{id}/fields/{field}/use`: take this source's current value. */
         UseClaimIn: {
             source: components["schemas"]["Source"];
@@ -11906,6 +11960,7 @@ export type SchemaAliasDto = components['schemas']['AliasDto'];
 export type SchemaAliasKind = components['schemas']['AliasKind'];
 export type SchemaAliasSource = components['schemas']['AliasSource'];
 export type SchemaAlsoAt = components['schemas']['AlsoAt'];
+export type SchemaAnswers = components['schemas']['Answers'];
 export type SchemaAppPassword = components['schemas']['AppPassword'];
 export type SchemaAppPlaying = components['schemas']['AppPlaying'];
 export type SchemaAppReady = components['schemas']['AppReady'];
@@ -12366,6 +12421,9 @@ export type SchemaServerSettingsPage = components['schemas']['ServerSettingsPage
 export type SchemaServerSettingsPatch = components['schemas']['ServerSettingsPatch'];
 export type SchemaServerTab = components['schemas']['ServerTab'];
 export type SchemaService = components['schemas']['Service'];
+export type SchemaServicePurpose = components['schemas']['ServicePurpose'];
+export type SchemaServiceUptime = components['schemas']['ServiceUptime'];
+export type SchemaServices = components['schemas']['Services'];
 export type SchemaSetAdmin = components['schemas']['SetAdmin'];
 export type SchemaSetBandcamp = components['schemas']['SetBandcamp'];
 export type SchemaSetCurator = components['schemas']['SetCurator'];
@@ -12480,6 +12538,8 @@ export type SchemaUpdateStage = components['schemas']['UpdateStage'];
 export type SchemaUpdateStepDto = components['schemas']['UpdateStepDto'];
 export type SchemaUploadDto = components['schemas']['UploadDto'];
 export type SchemaUploadState = components['schemas']['UploadState'];
+export type SchemaUptimeDetail = components['schemas']['UptimeDetail'];
+export type SchemaUptimeState = components['schemas']['UptimeState'];
 export type SchemaUseClaimIn = components['schemas']['UseClaimIn'];
 export type SchemaUserCodeBody = components['schemas']['UserCodeBody'];
 export type SchemaUserDto = components['schemas']['UserDto'];
@@ -24363,6 +24423,41 @@ export interface operations {
             };
             /** @description no album here was ever in it */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    services: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Services"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

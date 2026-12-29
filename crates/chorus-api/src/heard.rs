@@ -17,6 +17,8 @@ use chorus_wire::plays::{
 };
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::extract::{Json, Query};
 use crate::library::{album_dto, artist_dto, store_err, track_dto};
@@ -24,6 +26,18 @@ use crate::media::Urls;
 use crate::{ApiError, ApiState, Authed, ErrorBody, found, found::Found};
 
 const DAY_MS: i64 = 86_400_000;
+
+pub fn routes() -> OpenApiRouter<Arc<ApiState>> {
+    OpenApiRouter::new()
+        .routes(routes!(heard_albums))
+        .routes(routes!(heard_songs))
+        .routes(routes!(heard_artists))
+        .routes(routes!(play_counts))
+        .routes(routes!(song_played))
+        .routes(routes!(artist_played))
+        .routes(routes!(listen_stats))
+        .routes(routes!(listen_recap))
+}
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
