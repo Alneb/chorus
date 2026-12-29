@@ -55,6 +55,7 @@ pub mod uploads;
 pub mod uptime;
 pub mod wanted;
 pub mod whole;
+pub mod wrapped;
 
 /// A present field, `null` included (`Some(None)`); an absent one stays `None` by `default`.
 /// For patch fields where "absent" (leave it) and `null` (clear it) differ.

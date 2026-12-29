@@ -157,6 +157,7 @@ mod upload;
 mod uploads;
 mod versions;
 mod wanted;
+mod wrapped;
 mod write;
 
 use std::panic::Location;
@@ -295,6 +296,7 @@ pub use upload::SameSize;
 pub use uploads::Uploaded;
 pub use versions::{RelatedHere, VersionHere};
 pub use wanted::{AlbumFiles, NewWanted, WantedArtistRow, WantedRow};
+pub use wrapped::{SongFacts, Told};
 pub use write::WriteTx;
 
 /// The migrations, embedded in the binary.

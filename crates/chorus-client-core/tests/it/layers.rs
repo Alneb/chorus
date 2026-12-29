@@ -228,6 +228,7 @@ async fn call_what_was_heard(api: &chorus_client_core::api::Api, seen: &mut Seen
     seen.note(&api.heard_artists(true, None, 5, true).await);
     seen.note(&api.listen_stats(Some(30), 60).await);
     seen.note(&api.listen_recap(2026, Some(12), 60, true).await);
+    seen.note(&api.wrapped(2025, (60, 120)).await);
     seen.note(&api.services().await);
 }
 

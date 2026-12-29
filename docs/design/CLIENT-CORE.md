@@ -341,6 +341,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `admin_empty_cache` | `POST /api/admin/storage/{cache}/empty` | online | `admin_empty_cache` |
 | `admin_sources` | `GET /api/admin/sources` | online | `admin_sources` |
 | `admin_log` | `GET /api/admin/log` | online | `admin_log` |
+| `wrapped` | `GET /api/wrapped` | online | `wrapped` |
 | `services` | `GET /api/services` | online | `services` |
 | `report` | `POST /api/reports` | online | `report` |
 | `admin_reports` | `GET /api/admin/reports` | online | `admin_reports` |

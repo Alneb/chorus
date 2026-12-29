@@ -77,6 +77,7 @@ mod uploads;
 mod uptime;
 mod wanted;
 pub mod whole;
+mod wrapped;
 
 use std::marker::PhantomData;
 use std::net::{IpAddr, SocketAddr};
@@ -231,6 +232,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(heard::artist_played))
         .routes(routes!(heard::listen_stats))
         .routes(routes!(heard::listen_recap))
+        .routes(routes!(wrapped::wrapped))
         .routes(routes!(uptime::services))
         .routes(routes!(likes::list))
         .routes(routes!(likes::put, likes::delete))

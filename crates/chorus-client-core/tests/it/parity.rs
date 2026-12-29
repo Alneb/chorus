@@ -163,6 +163,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("heard_artists", "see heard_albums"),
     ("listen_stats", "see heard_albums"),
     ("listen_recap", "see heard_albums"),
+    ("wrapped", "see heard_albums"),
     ("services", "how the outside services answer the server is only known online"),
     ("suspicious", "listens and link management: online-only"),
     ("unlinked", "listens and link management: online-only"),

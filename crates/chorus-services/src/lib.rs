@@ -80,6 +80,7 @@ pub mod uploads;
 pub mod uptime;
 pub mod wanted;
 pub mod whole;
+pub mod wrapped;
 
 /// The store handle's type, so adapters can hold one (to build [`Services`]) without depending
 /// on chorus-store. They never call it: `tests/layers.rs` in each adapter checks.

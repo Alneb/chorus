@@ -14,6 +14,7 @@ use chorus_wire::plays::{
 use chorus_wire::queue::PastQueueSongs;
 use chorus_wire::romanise::{RomaniseIn, RomaniseOut};
 use chorus_wire::song::SongIs;
+use chorus_wire::wrapped::Wrapped;
 use reqwest::Method;
 
 use crate::api::{Api, Failure};
@@ -140,6 +141,16 @@ impl Api {
         query.extend(month.map(|m| ("month", m.to_string())));
         query.extend(families.then(|| ("families", "true".to_owned())));
         self.with_query::<(), _>(Method::GET, "api/listens/recap", &query, None).await
+    }
+
+    /// A year of one's listening as a story; `None` when too little was played. The clock is told for January and July.
+    pub async fn wrapped(&self, year: u16, clock: (i32, i32)) -> Result<Option<Wrapped>, Failure> {
+        let query = [
+            ("year", year.to_string()),
+            ("january_offset_minutes", clock.0.to_string()),
+            ("july_offset_minutes", clock.1.to_string()),
+        ];
+        self.with_query::<(), _>(Method::GET, "api/wrapped", &query, None).await
     }
 
     /// Delete one of one's listens (and ask the services that have it to delete it too).

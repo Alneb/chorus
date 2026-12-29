@@ -122,6 +122,7 @@ Keep the matrix as the last table of this page: every table row after its headin
 | Listen history (browse, what plays now, delete a listen) | `listens`, `playing_now`, `delete_listen` | n/a (no listen history call) | `listens`, `playing_now`, `delete_listen` | `Listens`, `ListenRemove` | `History` | G-086 |
 | Recently and most played albums and songs | `heard_albums`, `heard_songs`, `play_counts` | `getAlbumList2` | `heard_albums`, `heard_songs`, `play_counts` | `Listens` | `Home` | G-116 |
 | How often one song or artist was played, first and last | `song_played`, `artist_played` | n/a (no such call) | `song_played`, `artist_played` | n/a (frozen) | `Song`, `Artist` | G-116 |
+| A year told as a story, screen by screen, with pictures to share (Wrapped) | `wrapped` | n/a (no such call) | `wrapped` | n/a (frozen) | `Wrapped` | |
 | A year or a month told back, with a picture to share | `listen_recap` | n/a (no such call) | `listen_recap` | n/a (frozen) | `Recap` | G-228 |
 | Most played artists, and listening statistics | `heard_artists`, `listen_stats` | n/a (no such call) | `heard_artists`, `listen_stats` | n/a (frozen) | `Stats` | G-086 |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | `unlinked`, `suspicious`, `link`, `unlink`, `resolve`, `find_listen` | n/a | `unlinked`, `suspicious`, `link_text`, `unlink_text`, `resolve_listens`, `find_listen` | `Listens`, `Activate`, `ListenRemove`, `ListensResolve` | `Links` | G-086 |
