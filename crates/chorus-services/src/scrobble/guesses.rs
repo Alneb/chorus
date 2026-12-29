@@ -12,14 +12,18 @@ use chorus_store::KeptGuess;
 use super::Scrobbles;
 use super::streams::readings;
 use crate::discover::hits::kept_hits;
-use crate::discover::identify::{Identified, NotFound, best_guessed, names_of};
+use crate::discover::identify::{Identified, best_guessed, names_of};
 use crate::error::Result;
 use crate::guess::best_guess;
 use crate::playlists::Finder;
 
-/// Whether the verdict is that none of the rows can be the song, or that no song was named.
-const fn none_fits(found: &Identified) -> bool {
-    matches!(found, Identified::NotFound(NotFound::NoResult | NotFound::NoName))
+/// The rows that may be the song.
+fn fitting(found: Identified) -> Vec<RemoteHit> {
+    match found {
+        Identified::Sure(hit) => vec![*hit],
+        Identified::Unsure { hits, .. } => hits,
+        Identified::NotFound(_) => Vec::new(),
+    }
 }
 
 /// What today's rules say of a kept guess.
@@ -76,15 +80,20 @@ impl Scrobbles {
         if rows.is_empty() {
             return Ok(Again::Stays);
         }
-        let mut fits = false;
+        // Only those: a service's own song is trusted before an upload, and stood for one it had nothing in common with.
+        let mut fit: Vec<RemoteHit> = Vec::new();
         for one in asked {
-            fits = fits || !none_fits(&with.discover.judge_kept(one, names, &rows).await);
+            for hit in fitting(with.discover.judge_kept(one, names, &rows).await) {
+                if fit.iter().all(|f| f.target != hit.target) {
+                    fit.push(hit);
+                }
+            }
         }
-        let Some(best) = best_guessed(asked, names, &rows).filter(|_| fits) else { return Ok(Again::Goes) };
+        let Some(best) = best_guessed(asked, names, &fit) else { return Ok(Again::Goes) };
         if self.plays(best).await? == Some(guess.recording) {
             return Ok(Again::Stays);
         }
-        Ok(best_guess(&self.store, with, &rows, asked, names).await?.map_or(Again::Goes, Again::Changes))
+        Ok(best_guess(&self.store, with, &fit, asked, names).await?.map_or(Again::Goes, Again::Changes))
     }
 
     /// The song `hit` plays here.

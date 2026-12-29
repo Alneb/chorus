@@ -92,8 +92,12 @@ pub fn says_it_is_other(w: &Wanted<'_>, title: &str, by: &[String], kind: OfferK
 }
 
 /// Whether a row nobody is sure of may play for the song until a person says, shown as a guess. An upload of somebody
-/// else's must name the song and the artist and be as long; what says it is something else never may.
+/// else's must name the song and the artist and be as long; what says it is something else never may, nor a whole symphony
+/// for one of its movements.
 pub fn may_be_guessed(o: &Offer<'_>, s: &StreamScore) -> bool {
+    if super::is_concert(s) {
+        return false;
+    }
     match o.kind {
         OfferKind::Song => s.other.is_none(),
         OfferKind::Page | OfferKind::Video | OfferKind::Upload => {

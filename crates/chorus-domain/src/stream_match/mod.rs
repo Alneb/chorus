@@ -433,6 +433,11 @@ crate::wire_enum! {
 /// Longer than this beside the song asked for, a row is a whole concert or album that names it.
 const WHOLE_CONCERT_MS: u64 = 10 * 60 * 1000;
 
+/// Whether the row is so much longer (or shorter) than the song that it is another thing of its name.
+fn is_concert(s: &StreamScore) -> bool {
+    s.length_delta_ms.zip(s.wanted_ms).is_some_and(|(by, wanted)| by > WHOLE_CONCERT_MS.max(wanted))
+}
+
 fn kin(w: &Wanted<'_>, o: &Offer<'_>, s: &StreamScore) -> Kin {
     if offer_version(o) == RecordingVersion::Cover {
         return Kin::Cover;
@@ -451,11 +456,8 @@ fn kin(w: &Wanted<'_>, o: &Offer<'_>, s: &StreamScore) -> Kin {
 /// album weighed more than the version (owner, 2026-12-14: Radical Action's "The Court of
 /// the Crimson King", 6:57, listed after the 1969 studio takes, 7:14 and 10:03).
 pub fn rank_versions(w: &Wanted<'_>, offers: &[Offer<'_>]) -> Vec<(usize, Kin)> {
-    let concert = |s: &StreamScore| {
-        s.length_delta_ms.zip(s.wanted_ms).is_some_and(|(by, wanted)| by > WHOLE_CONCERT_MS.max(wanted))
-    };
     let mut same: Vec<(usize, StreamScore)> =
-        rank(w, offers).into_iter().filter(|(_, s)| s.exact && !concert(s)).collect();
+        rank(w, offers).into_iter().filter(|(_, s)| s.exact && !is_concert(s)).collect();
     let fit = |v: VersionAgreement| match v {
         VersionAgreement::Same => 0,
         VersionAgreement::Neutral => 1,

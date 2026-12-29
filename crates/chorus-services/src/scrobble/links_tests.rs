@@ -539,24 +539,28 @@ async fn an_old_guess_none_of_whose_rows_could_be_the_song_goes() {
     use chorus_providers::stream::RemoteHit;
     let w = world().await;
     let store = w.s.store();
-    let rows = |title: &str, artist: &str| KeptGuess {
-        recording: w.archangel,
-        others: crate::discover::hits::keep_hits(&[RemoteHit {
-            target: RemoteRef::Track { stream: "ytmusic:4IJI6soiQhI".parse().unwrap(), kind: TrackKind::Song },
-            title: title.into(),
-            artists: vec![artist.into()],
-            album: None,
-            duration_ms: Some(200_000),
-            year: None,
-            thumbnail: None,
-            explicit: false,
-            isrc: None,
-            version: RecordingVersion::Original,
-            album_type: None,
-            plays: None,
-            pages: Vec::new(),
-            album_page: None,
-        }]),
+    let hit = |title: &str, artist: &str| RemoteHit {
+        target: RemoteRef::Track { stream: "ytmusic:4IJI6soiQhI".parse().unwrap(), kind: TrackKind::Song },
+        title: title.into(),
+        artists: vec![artist.into()],
+        album: None,
+        duration_ms: Some(200_000),
+        year: None,
+        thumbnail: None,
+        explicit: false,
+        isrc: None,
+        version: RecordingVersion::Original,
+        album_type: None,
+        plays: None,
+        pages: Vec::new(),
+        album_page: None,
+    };
+    let of = |hits: &[RemoteHit]| KeptGuess { recording: w.archangel, others: crate::discover::hits::keep_hits(hits) };
+    let rows = |title: &str, artist: &str| of(&[hit(title, artist)]);
+    // An upload that may be the song doesn't speak for the service's own song beside it, which has nothing of it.
+    let upload = RemoteHit {
+        target: RemoteRef::Track { stream: "youtube:tIOBLlehkpA".parse().unwrap(), kind: TrackKind::Video },
+        ..hit("Band - Prison Elegy", "Uploader")
     };
     let nobody = crate::discover::Discover::new(Vec::new(), None);
     let dir = tempfile::tempdir().unwrap();
@@ -590,7 +594,7 @@ async fn an_old_guess_none_of_whose_rows_could_be_the_song_goes() {
     let list = tx.create_playlist(w.user, None, "List").await.unwrap();
     let songs = [named("Prison Elegy"), named("Known")];
     let entries = tx.add_playlist_entries(w.user, list, Place::End, &songs).await.unwrap();
-    tx.keep_entry_guess(entries[0], &rows("Trip Trip Trip", "Somebody")).await.unwrap();
+    tx.keep_entry_guess(entries[0], &of(&[upload, hit("Trip Trip Trip", "Somebody")])).await.unwrap();
     tx.keep_entry_guess(entries[1], &rows("Known (Live)", "Band")).await.unwrap();
     tx.commit().await.unwrap();
 
