@@ -9,7 +9,7 @@ use crate::budget::{self, Who};
 
 /// Calls an hour nobody waits for, after which nothing is loaded ahead: the rest is for downloads and next songs, and
 /// the fewer there are, the later YouTube refuses the server.
-const LEAVES: u32 = 30;
+const LEAVES: u32 = 80;
 
 impl Whole<'_> {
     /// Load the pages of these artists, by name, and of these albums, one after the other. What can't be loaded is
@@ -42,8 +42,6 @@ impl Whole<'_> {
 }
 
 pub(super) fn may_ask() -> bool {
-    budget::shared().is_none_or(|b| {
-        let spent = b.spent();
-        spent.paused_until.is_none() && spent.hour_unattended < LEAVES
-    })
+    budget::shared()
+        .is_none_or(|b| b.shut(budget::who(), budget::What::Look).is_none() && b.spent().hour_unattended < LEAVES)
 }

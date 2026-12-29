@@ -17,8 +17,8 @@ use crate::error::Result;
 use crate::metadata::albums::album_key;
 
 const FROM: ProviderId = ProviderId::YtMusic;
-/// Artists asked about in one pass, hourly. Each is two or three calls, and chorus by itself has forty an hour
-/// (`budget::BY_ITSELF`) for everything it does.
+/// Artists asked about in one pass, hourly. Each is two or three calls, of the few chorus has an hour for everything it
+/// does by itself (`budget::LOOKS_BY_ITSELF`).
 const AT_ONCE: u32 = 8;
 /// Failures after which the rest waits for the next pass. One alone is that artist's: the most played come first each
 /// time, and would keep everybody else waiting.

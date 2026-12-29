@@ -35,10 +35,16 @@ pub const BURST: f64 = 5.0;
 /// Plays aren't slowed.
 pub const MANY: u32 = 400;
 pub const SLOWED: f64 = 0.1;
-/// Calls an hour that chorus makes by itself.
+/// Calls an hour that chorus makes by itself, after which it asks for no stream.
 pub const BY_ITSELF: u32 = 12;
+/// The same for the catalogue, which YouTube tells strangers what it refuses them as streams: where the pictures, albums
+/// and artists of streamed songs come from. With [`BY_ITSELF`] for these too, 49 artists of 1,000 had been asked about in
+/// five days, and the lists of albums never.
+pub const LOOKS_BY_ITSELF: u32 = 60;
+/// Of [`LOOKS_BY_ITSELF`], what the passes over thousands of songs may take: the rest is for what people look at.
+const SWEEPS: u32 = 30;
 /// Calls an hour nobody waits for, those included: downloads and next songs.
-pub const UNATTENDED: u32 = 100;
+pub const UNATTENDED: u32 = 140;
 /// After this many calls of any kind in an hour, only somebody waiting may ask.
 pub const BUSY: u32 = 250;
 /// The first pause of what nobody waits for, and the longest.
@@ -226,6 +232,8 @@ pub struct State {
     pauses: u32,
     paused_until: Option<UnixMs>,
     pause_stops: Stops,
+    /// Only streams pause: it was a stream that wanted a sign-in, and the catalogue wants none.
+    pause_of_plays: bool,
     refused_at: Option<UnixMs>,
     why: Option<String>,
     /// Tokens left, and when that was so.
@@ -285,18 +293,23 @@ impl State {
         refused.until.filter(|t| *t > now && refused.stops.stops(session))
     }
 
+    /// Until when nobody asks `what` unless somebody waits for it.
+    fn pausing(&self, now: UnixMs, what: What) -> Option<UnixMs> {
+        self.paused_until.filter(|t| *t > now && (what == What::Play || !self.pause_of_plays))
+    }
+
     /// Until when `who` can't ask `what`; `None`: it can.
     pub fn shut(&self, now: UnixMs, who: Who, what: What, session: Session) -> Option<UnixMs> {
-        let ahead = |t: Option<UnixMs>| t.filter(|t| *t > now);
         if let Some(until) = self.refusing(now, what, session) {
             return Some(until);
         }
         if who < Who::Person {
-            if let Some(until) = ahead(self.paused_until).filter(|_| self.pause_stops.stops(session)) {
+            if let Some(until) = self.pausing(now, what).filter(|_| self.pause_stops.stops(session)) {
                 return Some(until);
             }
             let hour = self.sum(now, HOUR);
-            let full = (who == Who::Itself && hour.itself >= BY_ITSELF)
+            let most = if what == What::Look { LOOKS_BY_ITSELF } else { BY_ITSELF };
+            let full = (who == Who::Itself && hour.itself >= most)
                 || hour.later + hour.itself >= UNATTENDED
                 || hour.all() >= BUSY;
             if full {
@@ -361,12 +374,15 @@ impl State {
             *r = Refused { times: r.times.saturating_add(1), until, trying: false, stops };
         }
         r.stops = r.stops.max(stops);
+        let of_plays = what == What::Play && stops < Stops::Everybody;
         if self.paused_until.is_none_or(|t| t <= now) {
+            self.pause_of_plays = of_plays;
             let pause = PAUSE.saturating_mul(1 << self.pauses.min(8)).min(PAUSE_MOST);
             self.pauses = self.pauses.saturating_add(1);
             (self.paused_until, self.pause_stops) = (Some(after(now, pause)), stops);
         }
         self.pause_stops = self.pause_stops.max(stops);
+        self.pause_of_plays &= of_plays;
     }
 
     /// Other cookies were uploaded: a bot check until now, YouTube's last word, was none of theirs. The pauses go on
@@ -430,6 +446,11 @@ pub fn share(file: PathBuf, cookies: CookieFolder) -> Arc<Budget> {
 /// off as not found.
 pub fn may_look() -> bool {
     shared().is_none_or(|b| b.shut(who(), What::Look).is_none())
+}
+
+/// The same for a pass over thousands of songs, which leaves some of the hour to the rest.
+pub fn may_sweep() -> bool {
+    may_look() && shared().is_none_or(|b| b.with(|s, now| (s.sum(now, HOUR).itself < SWEEPS, false)))
 }
 
 /// The process's budget, when there is one.
@@ -517,9 +538,7 @@ impl Budget {
 
     /// Whether it is a refusal that keeps `session` from asking `what`, and not the counts.
     pub fn is_refused(&self, what: What, session: Session) -> bool {
-        let spent = self.spent();
-        spent.paused_until.or(spent.plays_until).is_some()
-            || self.with(|s, now| (s.refusing(now, what, session).is_some(), false))
+        self.with(|s, now| (s.pausing(now, what).or(s.refusing(now, what, session)).is_some(), false))
     }
 
     /// Until when YouTube isn't asked for somebody who waits, after a refusal.
@@ -568,18 +587,36 @@ mod tests {
     fn a_refusal_pauses_what_nobody_waits_for_longer_each_time() {
         let mut s = State::default();
         s.told_off(at(0), What::Play, Session::Stranger, "Sign in to confirm you're not a bot");
-        assert_eq!(s.ask(at(1), Who::Later, What::Look, Session::Stranger), Says::No(at(30)));
+        assert_eq!(s.ask(at(1), Who::Later, What::Play, Session::Stranger), Says::No(at(30)));
         assert_eq!(s.ask(at(0), Who::Person, What::Play, Session::Stranger), Says::No(at(1)));
         assert_eq!(s.ask(at(0), Who::Person, What::Look, Session::Stranger), Says::Go, "its search still answers");
         s.told_off(at(1), What::Play, Session::Stranger, "not a bot");
         assert_eq!(s.ask(at(2), Who::Person, What::Play, Session::Stranger), Says::No(at(3)), "later each time");
         assert_eq!(
-            s.ask(at(2), Who::Itself, What::Look, Session::Stranger),
+            s.ask(at(4), Who::Itself, What::Play, Session::Stranger),
             Says::No(at(30)),
             "one pause for calls refused together"
         );
         s.told_off(at(31), What::Play, Session::Stranger, "not a bot");
-        assert_eq!(s.ask(at(40), Who::Itself, What::Look, Session::Stranger), Says::No(at(91)));
+        assert_eq!(s.ask(at(40), Who::Itself, What::Play, Session::Stranger), Says::No(at(91)));
+    }
+
+    /// The catalogue answered all the while, and nobody asked it for days: a stream was refused every few hours.
+    #[test]
+    fn a_stream_that_wants_a_sign_in_does_not_pause_the_catalogue() {
+        let mut s = State::default();
+        s.told_off(at(0), What::Play, Session::Stranger, "not a bot");
+        assert_eq!(s.ask(at(1), Who::Itself, What::Look, Session::Stranger), Says::Go);
+        s.told_off(at(2), What::Look, Session::Stranger, "not a bot");
+        assert_eq!(s.shut(at(5), Who::Itself, What::Look, Session::Stranger), Some(at(30)), "refused itself");
+
+        let mut limited = State::default();
+        limited.told_off(at(0), What::Play, Session::Stranger, "HTTP Error 429");
+        assert_eq!(
+            limited.shut(at(1), Who::Later, What::Look, Session::Stranger),
+            Some(at(30)),
+            "too many of any kind"
+        );
     }
 
     #[test]
@@ -605,7 +642,7 @@ mod tests {
         }
         assert_eq!(s.ask(at(601), Who::Person, What::Play, Session::Stranger), Says::Go, "a minute, not half an hour");
         assert!(
-            matches!(s.ask(at(601), Who::Itself, What::Look, Session::Stranger), Says::No(_)),
+            matches!(s.ask(at(601), Who::Itself, What::Play, Session::Stranger), Says::No(_)),
             "the rest pauses longer each time"
         );
     }
@@ -628,11 +665,12 @@ mod tests {
     fn chorus_itself_gives_way_first() {
         let mut s = State::default();
         let mut asked = 0;
-        for i in 0..50 {
+        for i in 0..200 {
             asked +=
                 u32::from(s.ask(UnixMs(at(0).0 + i * 5_000), Who::Itself, What::Look, Session::Stranger) == Says::Go);
         }
-        assert_eq!(asked, BY_ITSELF);
+        assert_eq!(asked, LOOKS_BY_ITSELF);
+        assert!(matches!(s.ask(at(20), Who::Itself, What::Play, Session::Stranger), Says::No(_)), "nor a stream");
         assert_eq!(s.ask(at(5), Who::Later, What::Play, Session::Stranger), Says::Go);
         assert!(matches!(s.ask(at(5), Who::Itself, What::Look, Session::Stranger), Says::No(_)));
         assert_eq!(s.ask(at(120), Who::Itself, What::Look, Session::Stranger), Says::Go, "another hour");
@@ -680,7 +718,7 @@ mod tests {
         }
         assert_eq!(s.ask(at(0), Who::Later, What::Play, Session::Account), Says::Go);
         assert_eq!(s.shut(at(0), Who::Person, What::Play, Session::Stranger), Some(at(1)));
-        assert_eq!(s.shut(at(1), Who::Itself, What::Look, Session::Stranger), Some(at(30)));
+        assert_eq!(s.shut(at(1), Who::Itself, What::Play, Session::Stranger), Some(at(30)));
         assert_eq!(s.spent(at(0), Session::Stranger).plays_until, Some(at(1)));
         assert_eq!(s.spent(at(0), Session::Account).plays_until, None);
     }
@@ -717,7 +755,7 @@ mod tests {
         s.other_cookies();
         assert_eq!(s.shut(at(0), Who::Person, What::Play, Session::Account), None);
         assert_eq!(s.shut(at(0), Who::Later, What::Play, Session::Account), None);
-        assert_eq!(s.shut(at(2), Who::Itself, What::Look, Session::Stranger), Some(at(30)));
+        assert_eq!(s.shut(at(2), Who::Itself, What::Play, Session::Stranger), Some(at(30)));
 
         let mut limited = State::default();
         limited.told_off(at(0), What::Play, Session::Stranger, "HTTP 429");

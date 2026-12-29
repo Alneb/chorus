@@ -89,7 +89,7 @@ impl EntryLookups {
             if i > 0 {
                 tokio::time::sleep(pause).await;
             }
-            if !chorus_providers::stream::budget::may_look() {
+            if !chorus_providers::stream::budget::may_sweep() {
                 done.more = false;
                 break;
             }
