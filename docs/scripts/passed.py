@@ -46,7 +46,7 @@ EXCEPT = {
 
 
 def artifact(check, files):
-    """`files`: (path, hash of its contents). A part of a check ("walk 1/6") covers what the check does."""
+    """`files`: (path, hash of its contents). A part of a check ("walk 1/12") covers what the check does."""
     out = [re.compile(p) for p in EXCEPT[check.split()[0]]]
     h = hashlib.sha256()
     for path, content in sorted(files):
@@ -99,11 +99,11 @@ def self_test():
     assert artifact("rust lint", base.items()) != artifact("rust tests rest", base.items())
     assert changed("rust tests rest", "crates/a/tests/it/x.rs") and changed("rust lint", "docs/design/A.md")
     assert not changed("rust", "web/src/App.svelte") and changed("web", "web/src/App.svelte")
-    assert not changed("web", "crates/a/src/lib.rs") and changed("walk 1/6", "crates/a/src/lib.rs")
-    assert not changed("walk 1/6", "crates/a/tests/it/x.rs")
+    assert not changed("web", "crates/a/src/lib.rs") and changed("walk 1/12", "crates/a/src/lib.rs")
+    assert not changed("walk 1/12", "crates/a/tests/it/x.rs")
     assert changed("rust", "crates/a/src/lib.rs")
     assert all(artifact(c, base.items()) != artifact(c, {**base, "new": ""}.items()) for c in EXCEPT), "names count"
-    assert artifact("walk 1/6", base.items()) != artifact("walk 2/6", base.items())
+    assert artifact("walk 1/12", base.items()) != artifact("walk 2/12", base.items())
     mine = {"expired": False, "workflow_run": {"head_repository_id": 7}}
     assert is_there({"artifacts": [mine]}, 7) and not is_there({"artifacts": [mine]}, 8)
     assert not is_there({"artifacts": [{**mine, "expired": True}]}, 7)

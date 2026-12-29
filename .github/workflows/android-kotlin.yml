@@ -22,9 +22,9 @@ on:
         type: boolean
         default: false
       parts:
-        description: what to walk, as a JSON list of parts or of steps with commas between
+        description: what to walk, as a JSON list of parts or of steps with commas between; empty for all that is left
         type: string
-        default: '["1/6", "2/6", "3/6", "4/6", "5/6", "6/6", "tv"]'
+        default: ""
   workflow_call:
     inputs:
       signed:
@@ -58,14 +58,16 @@ jobs:
       - id: passed
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 docs/scripts/passed.py bridge apk "walk 1/6" "walk 2/6" "walk 3/6" "walk 4/6" "walk 5/6" "walk 6/6" "walk tv"
+        run: |
+          mapfile -t walks < <(python3 apps/android/walk/walk.py all | jq -r '.[] | "walk \(.)"')
+          python3 docs/scripts/passed.py bridge apk "${walks[@]}"
       # Of the walk's parts, those to walk; by hand, those asked for.
       - id: walks
         env:
           ASKED: ${{ github.event_name == 'workflow_dispatch' && inputs.parts || '' }}
           PASSED: ${{ steps.passed.outputs.passed }}
         run: |
-          left=$(jq -cn --argjson passed "$PASSED" '[(range(1; 7) | "\(.)/6"), "tv"] - [$passed[] | select(startswith("walk ")) | ltrimstr("walk ")]')
+          left=$(python3 apps/android/walk/walk.py all | jq -c --argjson passed "$PASSED" '. - [$passed[] | select(startswith("walk ")) | ltrimstr("walk ")]')
           echo "walks=${ASKED:-$left}" | tee -a "$GITHUB_OUTPUT"
 
   bridge:
@@ -96,9 +98,40 @@ jobs:
         with:
           name: ${{ fromJSON(needs.known.outputs.names)['bridge'] }}
 
+  # The app's Rust part, for each kind of phone on a machine of its own: one after another they took ten minutes.
+  core:
+    name: Rust part (${{ matrix.arch }})
+    needs: known
+    if: ${{ !contains(fromJSON(needs.known.outputs.passed), 'apk') || (!inputs.signed && needs.known.outputs.walks != '[]') }}
+    strategy:
+      matrix:
+        arch: [aarch64, armv7, x86_64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Android NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" > /dev/null
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
+      - uses: ./.github/actions/rust-cache
+        with:
+          image: ubuntu-24.04
+      - run: NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" bash apps/android/build.sh --rust ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-${{ matrix.arch }}
+          path: |
+            apps/android/gen/jniLibs
+            apps/android/gen/kotlin
+          compression-level: 1
+          retention-days: 1
+          if-no-files-found: error
+
   apk:
     name: App (debug, tests, lint)
-    needs: known
+    needs: [known, core]
     # A walk needs the APK.
     if: ${{ !contains(fromJSON(needs.known.outputs.passed), 'apk') || (!inputs.signed && needs.known.outputs.walks != '[]') }}
     runs-on: ubuntu-24.04
@@ -111,12 +144,11 @@ jobs:
           java-version: 21
       - name: Android SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" > /dev/null
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v8
         with:
-          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
-      - uses: ./.github/actions/rust-cache
-        with:
-          image: ubuntu-24.04
+          pattern: core-*
+          path: apps/android/gen
+          merge-multiple: true
       # Maven Central answers 429 to a runner that asks for everything again.
       - uses: actions/cache@v6
         with:
@@ -126,7 +158,7 @@ jobs:
           key: gradle-kotlin-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle/wrapper/*.properties') }}
           restore-keys: gradle-kotlin-
       - name: Build, test and lint
-        run: NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" bash apps/android/build.sh --check aarch64 armv7 x86_64
+        run: NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" bash apps/android/build.sh --kotlin --check
       # Installs beside the others (org.chorus.android.debug), to try a branch.
       - uses: actions/upload-artifact@v4
         with:

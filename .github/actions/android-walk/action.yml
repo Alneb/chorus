@@ -5,7 +5,7 @@ inputs:
     description: the debug APK
     required: true
   part:
-    description: which part of the walk, as 1/6, or its steps with commas between; or pictures, for the README's
+    description: which part of the walk, as 1/12, or its steps with commas between; or pictures, for the README's
     required: true
 runs:
   using: composite

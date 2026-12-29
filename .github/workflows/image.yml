@@ -71,6 +71,8 @@ jobs:
         run: |
           echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then echo "lto=fat" >> "$GITHUB_OUTPUT"; echo "units=1" >> "$GITHUB_OUTPUT"
+          # To try a branch with: built sooner, a little slower to run.
+          elif [[ "$GITHUB_REF" == refs/heads/work/* ]]; then echo "lto=off" >> "$GITHUB_OUTPUT"; echo "units=64" >> "$GITHUB_OUTPUT"
           else echo "lto=thin" >> "$GITHUB_OUTPUT"; echo "units=16" >> "$GITHUB_OUTPUT"; fi
       - id: build
         uses: docker/build-push-action@v7

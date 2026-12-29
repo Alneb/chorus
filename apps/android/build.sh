@@ -2,14 +2,17 @@
 # The Kotlin app's APK (docs/design/ANDROID.md): bash apps/android/build.sh [--release] [--check] [aarch64] [armv7] [x86_64]
 # (phones; televisions, whose apps are often 32-bit; the emulator; one APK holds them all). Debug unless --release, which signs with the one release
 # key (docs/design/APP.md §6): CHORUS_KEYSTORE, CHORUS_KEYSTORE_PASSWORD, CHORUS_KEY_ALIAS (default: chorus).
+# --rust makes only the Rust part (gen/), --kotlin only the app around it: CI makes the first for each phone at once.
 # --check also runs Kotlin's tests and lint.
 #   env: ANDROID_HOME (platforms/android-36, build-tools, ndk/<version>), JAVA_HOME (17 or 21)
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$here"
-mode=debug check=()
+mode=debug check=() rust=1 kotlin=1
 while [[ ${1:-} == --* ]]; do
   case $1 in
     --release) mode=release ;;
+    --rust) kotlin= ;;
+    --kotlin) rust= ;;
     --check) check=(testDebugUnitTest lintDebug) ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
@@ -24,6 +27,7 @@ target=${CARGO_TARGET_DIR:-$here/target}
 min=26
 
 # 1. The Rust library, for each phone. Optimised in debug builds too: it must keep up with the music.
+if [[ $rust ]]; then
 rm -rf gen/jniLibs gen/kotlin
 profile=(); folder=debug
 if [[ $mode == release ]]; then profile=(--release); folder=release; fi
@@ -47,6 +51,8 @@ done
 
 # 2. Its interface in Kotlin, read from the library itself: the two can't disagree.
 cargo run --locked -p uniffi-bindgen -- generate "$built" --language kotlin --no-format --out-dir gen/kotlin
+fi
+[[ $kotlin ]] || exit 0
 
 # 3. The app. The version is the workspace's, or CHORUS_APP_VERSION (a tag's), and its code as in apps/chorus/build.sh.
 version=${CHORUS_APP_VERSION:-$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' ../../Cargo.toml)}

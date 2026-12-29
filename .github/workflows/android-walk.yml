@@ -37,7 +37,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           walk=apps/android/walk
-          all='["1/6", "2/6", "3/6", "4/6", "5/6", "6/6", "tv", "pictures"]'
+          all=$(python3 $walk/walk.py all | jq -c '. + ["pictures"]')
           # A new branch has nothing before it, and a rebased one may have lost it.
           if ! changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- $walk docs/scripts/pictures .github 2> /dev/null); then parts=$all
           elif [ "$changed" = $walk/walk.py ]; then parts=$(git show "$BEFORE:$walk/walk.py" | python3 $walk/walk.py parts)

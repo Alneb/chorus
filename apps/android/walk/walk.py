@@ -19,6 +19,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -1525,6 +1526,21 @@ def ones_own_music_goes_into_the_library(p: Phone) -> None:
     look(p, "upload-album")
 
 
+@step
+def the_server_and_a_scan(p: Phone) -> None:
+    home(p)
+    p.tap("Settings")
+    p.scroll_tap("What needs looking at")
+    p.see("New music", 20)
+    look(p, "server")
+    p.tap("Scan now")
+    # It may be over before it was seen to run.
+    p.see("Last scan", 60)
+    p.see("Scan now")
+    p.back()
+    home(p)
+
+
 def sign_out(p: Phone) -> None:
     # The page of a playlist or an album has no way to the settings.
     if not p.find("Settings"):
@@ -1547,12 +1563,32 @@ def not_told_of(p: Phone, *names: str) -> None:
         raise Missing(f"another library's music is on the screen: {seen}")
 
 
-def a_guest_hears_what_they_found(p: Phone) -> list[str]:
-    """A playlist of theirs plays, from files of a library that isn't theirs, and nothing says so [G-442]."""
+@cache
+def two_libraries() -> None:
+    """From here on the server has Ben's too, the folder of own.sh: "Paper Birds" and "Kites", which the owner may have uploaded as well."""
+    admin = Admin(urlsplit(sys.argv[1]).port or 80)
+    admin.library("Ben's", "/own", admin.person("ben"))
+
+
+@cache
+def found_songs() -> list[str]:
+    """What a guest found at a streaming service (found.py)."""
     server = os.environ["WALK_SERVER"].split()
     # A server started again made its database's other files anew, which only it may write.
     subprocess.run([server[0], "exec", "--user", "0", server[1], "chmod", "-R", "a+rwX", "/data"], check=True, capture_output=True, timeout=60)
-    songs = found(os.environ["WALK_DB"])
+    return found(os.environ["WALK_DB"])
+
+
+def the_owner_again(p: Phone) -> None:
+    sign_out(p)
+    # With songs played, what is new begins below the screen.
+    sign_in(p, sys.argv[1], then="Shuffle everything")
+    album(p, "Bone Dry")
+
+
+def a_guest_hears_what_they_found(p: Phone) -> None:
+    """A playlist of theirs plays, from files of a library that isn't theirs, and nothing says so [G-442]."""
+    songs = found_songs()
     Admin(urlsplit(sys.argv[1]).port or 80, "gina").playlist("Found", songs)
     p.tap("Playlists")
     p.tap("Found", 40)
@@ -1565,7 +1601,6 @@ def a_guest_hears_what_they_found(p: Phone) -> list[str]:
     on(p, "Drift", 40)
     look(p, "guest-playing")
     p.shell("input keyevent KEYCODE_MEDIA_PAUSE")
-    return songs
 
 
 # What only a member is shown, being about files on the server (web/e2e/standing.test.ts has the web's).
@@ -1603,9 +1638,13 @@ def everything_shown(p: Phone, name: str) -> dict[str, set[str]]:
     return seen
 
 
-def a_guest_beside_a_member(p: Phone, url: str, song: str) -> None:
+@step
+def a_guest_is_shown_what_a_member_is(p: Phone) -> None:
     """A guest and a member whose library is empty do the same, and are then shown the same (owner, 2026-12-26)."""
+    url = sys.argv[1]
     port = urlsplit(url).port or 80
+    two_libraries()
+    song = found_songs()[0]
     owner = Admin(port)
     owner.person("mia")
     owner.person("gus", guest=True)
@@ -1631,33 +1670,15 @@ def a_guest_beside_a_member(p: Phone, url: str, song: str) -> None:
         faults += [f"{at}: only the guest is shown “{s}”" for s in sorted(guest - member)]
     if faults:
         raise Missing("a guest and a member differ:\n  " + "\n  ".join(faults))
-    sign_out(p)
-    sign_in(p, url, "gina", FOUND_ALBUM)
+    the_owner_again(p)
 
 
 @step
-def the_server_and_a_scan(p: Phone) -> None:
-    home(p)
-    p.tap("Settings")
-    p.scroll_tap("What needs looking at")
-    p.see("New music", 20)
-    look(p, "server")
-    p.tap("Scan now")
-    # It may be over before it was seen to run.
-    p.see("Last scan", 60)
-    p.see("Scan now")
-    p.back()
-    home(p)
-
-
-@step
-def everybody_has_their_own_library(p: Phone) -> None:
-    """A guest's is empty, a member has one of their own, and no list has another's: only a search finds it. From here on the server has two."""
+def a_guest_finds_and_hears(p: Phone) -> None:
+    """A guest's library is empty, and no list has another's music: only a search finds it."""
     url = sys.argv[1]
-    admin = Admin(urlsplit(url).port or 80)
-    admin.person("gina", guest=True)
-    # The folder of own.sh: "Paper Birds" and "Kites", which the owner may have uploaded too.
-    admin.library("Ben's", "/own", admin.person("ben"))
+    two_libraries()
+    Admin(urlsplit(url).port or 80).person("gina", guest=True)
     sign_out(p)
     sign_in(p, url, "gina", "Your library is empty")
     look(p, "guest")
@@ -1670,8 +1691,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.tap("Library", last=True)
     p.see("Your library is empty")
     look(p, "guest-library")
-    songs = a_guest_hears_what_they_found(p)
-    a_guest_beside_a_member(p, url, songs[0])
+    a_guest_hears_what_they_found(p)
     # Nor is a part of the library offered that is always empty for them.
     library(p)
     library_tab(p, "Songs")
@@ -1687,6 +1707,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
     look(p, "guest-home")
     # Which song a listen was is theirs to say, as for everybody.
     p.tap("History", last=True)
+    p.see("More about Signal", 40)
     p.tap("More about Signal")
     p.scroll_tap("It was another song…")
     p.see("You played Signal")
@@ -1710,6 +1731,14 @@ def everybody_has_their_own_library(p: Phone) -> None:
     p.see("Downloads")
     look(p, "guest-settings")
     no_way_to_the_server(p)
+    the_owner_again(p)
+
+
+@step
+def a_member_has_a_library_of_their_own(p: Phone) -> None:
+    """Its lists have nothing of the other's."""
+    url = sys.argv[1]
+    two_libraries()
     sign_out(p)
     sign_in(p, url, "ben", "Shuffle everything")
     album(p, "Kites")
@@ -1740,10 +1769,7 @@ def everybody_has_their_own_library(p: Phone) -> None:
     no_way_to_the_server(p)
     p.back()
     home(p)
-    sign_out(p)
-    # With songs played, what is new begins below the screen.
-    sign_in(p, url, then="Shuffle everything")
-    album(p, "Bone Dry")
+    the_owner_again(p)
 
 
 @step
@@ -1863,24 +1889,63 @@ def with_password(p: Phone, name: str = "owner", then: str = "Shuffle everything
     p.see(then, 40)
 
 
-def part(which: int, of: int) -> list[str]:
-    """The steps of one emulator of several, neighbours together."""
-    names = [name for name, _ in STEPS]
-    each = -(-len(names) // of)
-    # The steps between these need the playlist the first of them makes.
-    first, last = names.index("a_playlist"), names.index("a_folder")
-
-    def cut(n: int) -> int:
-        at = min(n * each, len(names))
-        return first if first < at <= last else at
-
-    return names[cut(which - 1) : cut(which)]
-
-
+# How long the longer steps take on GitHub's emulators, in seconds; the others about a minute (2026-12-29).
+SECONDS = {
+    "a_guest_finds_and_hears": 350,
+    "a_guest_is_shown_what_a_member_is": 450,
+    "a_member_has_a_library_of_their_own": 250,
+    "kept_songs_play_offline": 205,
+    "a_folder": 194,
+    "ones_own_music_goes_into_the_library": 177,
+    "a_login_page_in_front_of_the_server": 169,
+    "it_plays_on_with_the_screen_off": 154,
+    "a_songs_menu_turns_its_artist_away": 149,
+    "marks_on_a_song": 143,
+    "a_songs_radio_begins_with_it": 141,
+    "a_song_that_is_not_here_waits_for_the_server": 133,
+    "history_and_statistics": 130,
+    "settings": 126,
+    "several_songs": 124,
+    "a_playlist": 123,
+    "how_a_list_is_looked_at": 108,
+    "a_cover_is_chosen_and_put_back": 107,
+    "an_album_is_corrected_and_put_back": 103,
+}
+# These use the playlist that "a_playlist" makes.
+OF_THE_PLAYLIST = {"a_playlist_at_listenbrainz", "a_folder"}
 # Emulators at once for the whole walk.
-PARTS = 6
+PARTS = 12
 # Of so many changed steps or fewer, one emulator walks only those.
 FEW = 8
+
+
+def with_the_playlist(names: list[str]) -> list[str]:
+    return ["a_playlist", *names] if OF_THE_PLAYLIST & set(names) and "a_playlist" not in names else names
+
+
+def shared_out(limit: int) -> list[list[str]]:
+    """The steps in turn, neighbours together, no emulator longer at it than `limit`."""
+    out: list[list[str]] = [[]]
+    for name, _ in STEPS:
+        longer = with_the_playlist([*out[-1], name])
+        if out[-1] and sum(SECONDS.get(n, 60) for n in longer) > limit:
+            out.append(with_the_playlist([name]))
+        else:
+            out[-1] = longer
+    return out
+
+
+def part(which: int, of: int) -> list[str]:
+    """The steps of one emulator of several, all of them done at about the same time."""
+    limit = max(SECONDS.values())
+    while len(shares := shared_out(limit)) > of:
+        limit += 10
+    # Never none, which would be all of them.
+    return shares[which - 1] if which <= len(shares) else ["sign_in"]
+
+
+def every_part() -> list[str]:
+    return [f"{n}/{PARTS}" for n in range(1, PARTS + 1)]
 
 
 def parts(before: str, now: str) -> list[str]:
@@ -1899,17 +1964,16 @@ def parts(before: str, now: str) -> list[str]:
     (old, old_rest), (new, new_rest) = functions(before), functions(now)
     changed = [name for name, body in new.items() if old.get(name) != body]
     if old_rest != new_rest or not changed or len(changed) > FEW:
-        return [f"{n}/{PARTS}" for n in range(1, PARTS + 1)]
-    names = [name for name, _ in STEPS]
-    of_the_playlist = names[names.index("a_playlist") : names.index("a_folder") + 1]
-    if set(changed) & set(of_the_playlist) and "a_playlist" not in changed:
-        changed.append("a_playlist")
-    return [",".join(changed)]
+        return every_part()
+    return [",".join(with_the_playlist(changed))]
 
 
 def main() -> int:
     if sys.argv[1] == "parts":
         print(json.dumps(parts(sys.stdin.read(), Path(__file__).read_text())))
+        return 0
+    if sys.argv[1] == "all":
+        print(json.dumps([*every_part(), "tv"]))
         return 0
     url, shots, wanted = sys.argv[1], Path(sys.argv[2]), sys.argv[3:]
     if len(wanted) == 1:
