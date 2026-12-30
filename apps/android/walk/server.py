@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import urllib.request
+from urllib.parse import urljoin
 
 
 class Admin:
@@ -18,7 +19,7 @@ class Admin:
         self.key = self.ask("POST", "auth/token", who)["api_key"]
 
     def ask(self, method: str, path: str, body: dict | None = None) -> dict:
-        ask = urllib.request.Request(self.base + path, method=method, data=None if body is None else json.dumps(body).encode())
+        ask = urllib.request.Request(urljoin(self.base, path), method=method, data=None if body is None else json.dumps(body).encode())
         ask.add_header("Content-Type", "application/json")
         if self.key:
             ask.add_header("Authorization", f"Bearer {self.key}")
@@ -36,3 +37,8 @@ class Admin:
     def playlist(self, name: str, songs: list[str]) -> None:
         made = self.ask("POST", "playlists", {"name": name})["id"]
         self.ask("POST", f"playlists/{made}/entries", {"recordings": songs})
+
+    def played(self, songs: list[tuple[int, str, str, str]]) -> None:
+        """Plays as a scrobbler sends them: when (seconds since 1970), the artist, the song and its album."""
+        payload = [{"listened_at": at, "track_metadata": {"artist_name": a, "track_name": t, "release_name": r}} for at, a, t, r in songs]
+        self.ask("POST", "../1/submit-listens", {"listen_type": "import", "payload": payload})

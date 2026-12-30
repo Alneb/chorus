@@ -19,6 +19,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import UTC, date, datetime, timedelta
 from functools import cache
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -1772,6 +1773,70 @@ def a_member_has_a_library_of_their_own(p: Phone) -> None:
     the_owner_again(p)
 
 
+SONGS_OF_THE_YEAR = ("Morning", "Harbour", "Signal", "Lantern", "Drift")
+
+
+def a_year_of_plays(year: int) -> None:
+    """Every third day some songs, one artist more than the others, until the story's last day."""
+    artists = [("Harbour Lights", "First Light"), ("Marrow", "Bone Dry"), ("Harbour Lights", "Second Wind"), ("Tin Orchard", "Rust"), ("The Quiet Mile", "Long Road")]
+    plays = []
+    for day in range(0, 315, 3):
+        begins = datetime(year, 1, 2, 8 + day % 13, 5, tzinfo=UTC) + timedelta(days=day)
+        for i in range(2 + day % 5):
+            artist, album = artists[(day // 3 + i) % (2 + day // 80)]
+            plays.append((int(begins.timestamp()) + i * 70, artist, SONGS_OF_THE_YEAR[(day + i * i) % 5], album))
+    Admin(urlsplit(sys.argv[1]).port or 80).played(plays)
+
+
+@step
+def the_year_as_a_story(p: Phone) -> None:
+    """Wrapped: every screen of it, the guess, the age beside the real one, and the playlist at its end."""
+    today = date.today()
+    year = today.year if today.month == 12 else today.year - 1
+    a_year_of_plays(year)
+    owner = Admin(urlsplit(sys.argv[1]).port or 80)
+    until = time.monotonic() + 60
+    while not owner.ask("GET", f"wrapped?year={year}"):
+        if time.monotonic() > until:
+            raise Missing(f"the server tells no story of {year}")
+        time.sleep(2)
+    p.tap("History", last=True)
+    library_tab(p, "Your year")
+    p.tap(f"Your {year} Wrapped")
+    p.see("Share", 30)
+    seen = []
+    for at in range(1, 21):
+        time.sleep(1)
+        look(p, f"wrapped-{at:02}")
+        says = {n.says for n in p.nodes()}
+        seen.append(says)
+        if any("Playlist of your top" in s for s in says):
+            break
+        if "Share" not in says:  # the guess, which can't be shared
+            p.tap(next(t for t in SONGS_OF_THE_YEAR if t in says))
+            look(p, f"wrapped-{at:02}-guessed")
+        if "Compare with my age" in says:
+            p.tap("Compare with my age")
+            p.type("Year", "1990", last=True)
+            p.tap("Compare", last=True)
+            p.see("You turned")
+            look(p, f"wrapped-{at:02}-beside")
+        # The card's edge: in its middle there may be something to press.
+        p.shell("input tap 1030 1200")
+    else:
+        raise Missing("the story has no end")
+    if len(seen) < 8:
+        raise Missing(f"the story has only {len(seen)} screens")
+    p.tap("Share")
+    time.sleep(3)
+    look(p, "wrapped-shared")
+    p.back()
+    p.tap("Playlist of your top")
+    p.gone("Playlist of your top", 20)
+    p.see(str(year), 20)
+    look(p, "wrapped-playlist")
+
+
 @step
 def a_login_page_in_front_of_the_server(p: Phone) -> None:
     """Signed in at it inside the app, without any header typed; and again, from the line over the pages, once it forgot
@@ -1891,6 +1956,7 @@ def with_password(p: Phone, name: str = "owner", then: str = "Shuffle everything
 
 # How long the longer steps take on GitHub's emulators, in seconds; the others about a minute (2026-12-29).
 SECONDS = {
+    "the_year_as_a_story": 150,
     "a_guest_finds_and_hears": 350,
     "a_guest_is_shown_what_a_member_is": 450,
     "a_member_has_a_library_of_their_own": 250,

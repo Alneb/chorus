@@ -296,9 +296,8 @@ impl MusicBrainz {
                     tokio::time::sleep(wait).await;
                 }
                 503 => {
-                    let at = now();
                     chorus_providers::health::tally(SERVICE, Some("too busy: it refused every try"));
-                    // The second it asks for is per request; this many refused ones want a pause.
+                    let at = now();
                     return Err(self.block(at, asked_wait(&headers, at).unwrap_or_default().max(OVERLOADED)));
                 }
                 _ => {
