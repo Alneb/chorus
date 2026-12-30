@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -200,7 +201,8 @@ private fun ColumnScope.Screens(story: Story, close: () -> Unit) {
     }
   }
   problem?.let { Text(it, style = Type.small, color = Color.White) }
-  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  // As high without a button, so that the card stays where it is.
+  Row(Modifier.heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     // The guess would tell the answer to whoever gets the picture.
     if (screen.part != StoryPart.GUESS) Pill("Share") {
       scope.launch { CoverFiles.share(context, "chorus ${story.year} ${at + 1}.png", picture.toImageBitmap().asAndroidBitmap()) }

@@ -1777,7 +1777,8 @@ SONGS_OF_THE_YEAR = ("Morning", "Harbour", "Signal", "Lantern", "Drift")
 
 
 def a_year_of_plays(year: int) -> None:
-    """Every third day some songs, one artist more than the others, until the story's last day."""
+    """Every third day some songs, one artist more than the others, until the story's last day. And what the rarer screens
+    tell of: days full of songs, nights with somebody who then wasn't heard again, and two years before."""
     artists = [("Harbour Lights", "First Light"), ("Marrow", "Bone Dry"), ("Harbour Lights", "Second Wind"), ("Tin Orchard", "Rust"), ("The Quiet Mile", "Long Road")]
     plays = []
     for day in range(0, 315, 3):
@@ -1785,6 +1786,21 @@ def a_year_of_plays(year: int) -> None:
         for i in range(2 + day % 5):
             artist, album = artists[(day // 3 + i) % (2 + day // 80)]
             plays.append((int(begins.timestamp()) + i * 70, artist, SONGS_OF_THE_YEAR[(day + i * i) % 5], album))
+
+    def many(on: datetime, songs: int, *whose: tuple[str, str]) -> None:
+        for i in range(songs):
+            artist, album = whose[i % len(whose)]
+            first = "星の道" if artist == "東京カーブ" else "Morning"
+            plays.append((int(on.timestamp()) + i * 70, artist, (first, *SONGS_OF_THE_YEAR[1:])[i % 5], album))
+
+    harbour, marrow, _, tin, mile = artists
+    tokyo = ("東京カーブ", "夜の電車")
+    many(datetime(year, 3, 10, 18, tzinfo=UTC), 24, marrow)
+    many(datetime(year, 4, 11, 18, tzinfo=UTC), 18, harbour, marrow)
+    for day in (5, 12, 19):
+        many(datetime(year, 2, day, 1, tzinfo=UTC), 18, tokyo)
+    many(datetime(year - 1, 5, 1, 12, tzinfo=UTC), 60, mile)
+    many(datetime(year - 3, 5, 1, 12, tzinfo=UTC), 60, tin)
     Admin(urlsplit(sys.argv[1]).port or 80).played(plays)
 
 
@@ -1825,7 +1841,7 @@ def the_year_as_a_story(p: Phone) -> None:
         p.shell("input tap 1030 1200")
     else:
         raise Missing("the story has no end")
-    if len(seen) < 8:
+    if len(seen) < 14:
         raise Missing(f"the story has only {len(seen)} screens")
     p.tap("Share")
     time.sleep(3)
@@ -1958,7 +1974,7 @@ def with_password(p: Phone, name: str = "owner", then: str = "Shuffle everything
 
 # How long the longer steps take on GitHub's emulators, in seconds; the others about a minute (2026-12-29).
 SECONDS = {
-    "the_year_as_a_story": 150,
+    "the_year_as_a_story": 170,
     "a_guest_finds_and_hears": 350,
     "a_guest_is_shown_what_a_member_is": 450,
     "a_member_has_a_library_of_their_own": 250,
