@@ -317,8 +317,8 @@ Texts that need a search are searched for ten at a time ([METADATA](METADATA.md)
 
 ### Texts not in the library
 
-A listen may be of a song that is not here as a file. A background task looks such texts up at the stream providers, the
-most played first, 12 an hour. A song that is loved by its text only (Last.fm's loves, brought over) and was never
+A listen may be of a song that is not here as a file. A background task looks such texts up at the stream providers,
+12 an hour at most: what was played in the last year first, and of that the most played. A song that is loved by its text only (Last.fm's loves, brought over) and was never
 listened to is looked up too, before the others and in half of a pass at most. The love goes to the song that is found.
 
 - **A sure result** gets its place in the library as a streamed song, and the text is linked. A song no search is sure of is

@@ -269,6 +269,20 @@ async fn streams_are_looked_up_after_musicbrainz_and_a_failure_is_retried_sooner
     assert_eq!(due(RetryBefore { answered: long_ago, failed: later }).await, [often.key()]);
 }
 
+/// Thousands brought from elsewhere wait for years; what somebody hears now is what they look for.
+#[tokio::test]
+async fn what_was_played_in_the_last_year_is_looked_up_first() {
+    let w = world().await;
+    for i in 0..3 {
+        listen(&w, 1_500_000_000_000 + i * 600_000, "Band", "Of Old", None).await;
+    }
+    let lately = listen(&w, crate::scrobble::now().0 - 86_400_000, "Band", "Of Late", None).await;
+    let never = RetryBefore { answered: UnixMs(0), failed: UnixMs(0) };
+    let due = w.s.store().texts_to_look_up(never, 10).await.unwrap();
+    assert_eq!(due.len(), 2);
+    assert_eq!(due[0].key, lately.key());
+}
+
 #[tokio::test]
 async fn a_cached_match_links_once_the_library_has_the_recording() {
     let w = world().await;

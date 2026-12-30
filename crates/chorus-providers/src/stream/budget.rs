@@ -40,9 +40,10 @@ pub const BY_ITSELF: u32 = 12;
 /// The same for the catalogue, which YouTube tells strangers what it refuses them as streams: where the pictures, albums
 /// and artists of streamed songs come from. With [`BY_ITSELF`] for these too, 49 artists of 1,000 had been asked about in
 /// five days, and the lists of albums never.
-pub const LOOKS_BY_ITSELF: u32 = 60;
-/// Of [`LOOKS_BY_ITSELF`], what the passes over thousands of songs may take: the rest is for what people look at.
-const SWEEPS: u32 = 30;
+pub const LOOKS_BY_ITSELF: u32 = 36;
+/// The same for the passes that find the songs of playlists and listens, counted on their own: out of one share with the
+/// artists and albums they got one song an hour, and 7,000 waited (2026-12-30).
+pub const SONGS_BY_ITSELF: u32 = 24;
 /// Calls an hour nobody waits for, those included: downloads and next songs.
 pub const UNATTENDED: u32 = 140;
 /// After this many calls of any kind in an hour, only somebody waiting may ask.
@@ -74,6 +75,8 @@ const DAY: i64 = 24 * HOUR;
 pub enum Who {
     /// chorus itself: look-ups, suggestions, the canary.
     Itself,
+    /// chorus itself too: the passes that find the songs of playlists and listens.
+    Songs,
     /// Somebody asked for it, and nobody waits: a download, the next song.
     Later,
     /// Somebody waits for it now.
@@ -146,7 +149,7 @@ pub fn who() -> Who {
 /// Whether the running task asks for a person, waiting or not: a play or a download, no look-up and no guess at what
 /// plays next. Only these may use the uploaded cookies.
 pub fn for_a_person() -> bool {
-    who() != Who::Itself && crate::extract::priority() == Priority::Interactive
+    who() > Who::Songs && crate::extract::priority() == Priority::Interactive
 }
 
 /// Run `work` without the uploaded cookies, whoever it is for: something else is tried before them.
@@ -199,11 +202,17 @@ struct Step {
     person: u32,
     later: u32,
     itself: u32,
+    #[serde(default)]
+    songs: u32,
 }
 
 impl Step {
+    const fn by_itself(self) -> u32 {
+        self.itself + self.songs
+    }
+
     const fn all(self) -> u32 {
-        self.person + self.later + self.itself
+        self.person + self.later + self.by_itself()
     }
 }
 
@@ -274,6 +283,7 @@ impl State {
             person: a.person + b.person,
             later: a.later + b.later,
             itself: a.itself + b.itself,
+            songs: a.songs + b.songs,
         })
     }
 
@@ -308,9 +318,12 @@ impl State {
                 return Some(until);
             }
             let hour = self.sum(now, HOUR);
-            let most = if what == What::Look { LOOKS_BY_ITSELF } else { BY_ITSELF };
-            let full = (who == Who::Itself && hour.itself >= most)
-                || hour.later + hour.itself >= UNATTENDED
+            let full = match (who, what) {
+                (Who::Itself, What::Look) => hour.itself >= LOOKS_BY_ITSELF,
+                (Who::Songs, What::Look) => hour.songs >= SONGS_BY_ITSELF,
+                (Who::Itself | Who::Songs, What::Play) => hour.by_itself() >= BY_ITSELF,
+                (Who::Later | Who::Person, _) => false,
+            } || hour.later + hour.by_itself() >= UNATTENDED
                 || hour.all() >= BUSY;
             if full {
                 return Some(UnixMs((now.0.div_euclid(STEP_MS) + 1) * STEP_MS));
@@ -344,6 +357,7 @@ impl State {
             Who::Person => count.person += 1,
             Who::Later => count.later += 1,
             Who::Itself => count.itself += 1,
+            Who::Songs => count.songs += 1,
         }
         // While it is refused, one at a time finds out whether it answers again.
         let r = self.refused(what);
@@ -413,7 +427,7 @@ impl State {
         Spent {
             hour: hour.all(),
             day: day.all(),
-            hour_unattended: hour.later + hour.itself,
+            hour_unattended: hour.later + hour.by_itself(),
             paused_until: ahead(self.paused_until),
             plays_until: ahead(self.play.until).filter(|_| self.play.times > 0 && self.play.stops.stops(plays)),
             why: self.why.clone().filter(|_| ahead(self.paused_until).is_some() || self.play.times > 0),
@@ -446,11 +460,6 @@ pub fn share(file: PathBuf, cookies: CookieFolder) -> Arc<Budget> {
 /// off as not found.
 pub fn may_look() -> bool {
     shared().is_none_or(|b| b.shut(who(), What::Look).is_none())
-}
-
-/// The same for a pass over thousands of songs, which leaves some of the hour to the rest.
-pub fn may_sweep() -> bool {
-    may_look() && shared().is_none_or(|b| b.with(|s, now| (s.sum(now, HOUR).itself < SWEEPS, false)))
 }
 
 /// The process's budget, when there is one.
@@ -674,6 +683,18 @@ mod tests {
         assert_eq!(s.ask(at(5), Who::Later, What::Play, Session::Stranger), Says::Go);
         assert!(matches!(s.ask(at(5), Who::Itself, What::Look, Session::Stranger), Says::No(_)));
         assert_eq!(s.ask(at(120), Who::Itself, What::Look, Session::Stranger), Says::Go, "another hour");
+    }
+
+    /// The jobs for artists and albums ask in bursts, and took the whole hour each time.
+    #[test]
+    fn the_songs_of_listens_have_a_share_nothing_else_takes() {
+        let mut s = State::default();
+        let mut asked = |who, from: i64| {
+            let ask = |i: i64| s.ask(UnixMs(at(from).0 + i * 5_000), who, What::Look, Session::Stranger) == Says::Go;
+            u32::try_from((0..200).map(ask).filter(|went| *went).count()).unwrap()
+        };
+        assert_eq!(asked(Who::Itself, 0), LOOKS_BY_ITSELF);
+        assert_eq!(asked(Who::Songs, 20), SONGS_BY_ITSELF);
     }
 
     #[test]

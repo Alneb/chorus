@@ -149,9 +149,10 @@ an unreadable page: the app says that Bandcamp doesn't let it be played, and ano
 |---|---|
 | Somebody who waits | 1 request a second, after a burst of 5 |
 | Work nobody waits for, such as downloads and the next song | 140 an hour |
-| Of these, chorus's own look-ups in the catalogue (pictures, albums, artists, names) | 60 an hour; the passes over playlists and listens take 30 of them at most |
+| Of these, chorus's own look-ups in the catalogue (pictures, albums, artists, names) | 36 an hour |
+| Of these, finding the songs of playlists and listens | 24 an hour, counted on their own |
 | Of these, streams chorus asks for by itself | none once it made 12 calls in the hour |
-| Both of the last two, in an hour that had 250 requests | none |
+| All but the first, in an hour that had 250 requests | none |
 
 After a bot check or "too many requests", the work nobody waits for pauses for 30 minutes, and twice as long each time, up
 to 8 hours. Searches and plays are tried again after 1, 2, 5, 15 and 30 minutes, one at a time; after an hour without a

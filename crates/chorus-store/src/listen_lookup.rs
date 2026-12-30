@@ -35,7 +35,7 @@ impl Store {
     /// `retry.answered` (before `retry.failed` when the look-up broke off), or tried before
     /// MusicBrainz told what the text is (it brings the length a sure match needs). The never tried
     /// come first, of them those MusicBrainz has answered about (the others would be looked up
-    /// twice), then the most listened. Texts a person keeps unlinked are left out. Each says the length its listens
+    /// twice), then what was played in the last year, then the most listened. Texts a person keeps unlinked are left out. Each says the length its listens
     /// usually say, as whatever judges the link later goes by that one.
     pub async fn texts_to_look_up(&self, retry: RetryBefore, limit: u32) -> Result<Vec<TextToLookUp>> {
         let (answered, failed, limit) = (retry.answered.0, retry.failed.0, i64::from(limit));
@@ -43,7 +43,8 @@ impl Store {
             r#"SELECT g.user_id AS "user!: i64", g.messy_key AS "messy_key!: String", l.artist, l.title, l.release,
                       l.release_artist, l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids,
                       l.isrc, l.client
-               FROM (SELECT a.user_id, a.messy_key, COUNT(*) AS n, MAX(a.id) AS latest FROM listen a
+               FROM (SELECT a.user_id, a.messy_key, COUNT(*) AS n, MAX(a.id) AS latest,
+                            MAX(a.listened_at) > unixepoch('now', '-1 year') * 1000 AS lately FROM listen a
                      GROUP BY a.user_id, a.messy_key
                      HAVING NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = a.user_id AND k.messy_key = a.messy_key)
                         AND NOT EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = a.user_id AND b.messy_key = a.messy_key)) g
@@ -53,7 +54,7 @@ impl Store {
                   OR EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = g.messy_key AND m.outcome = 'matched'
                                AND m.looked_up_at > t.tried_at)
                ORDER BY t.tried_at IS NOT NULL, NOT EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = g.messy_key),
-                 g.n DESC, g.latest DESC LIMIT ?2"#,
+                 g.lately DESC, g.n DESC, g.latest DESC LIMIT ?2"#,
             answered,
             limit,
             failed

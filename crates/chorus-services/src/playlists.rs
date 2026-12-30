@@ -15,6 +15,7 @@ use chorus_domain::id::{
 use chorus_domain::playlist::{Access, EntryHints, EntryMatch, FolderContents, Role};
 use chorus_domain::stream::RemoteRef;
 use chorus_domain::time::UnixMs;
+use chorus_providers::stream::budget::{Who, asked_by, may_look};
 use chorus_providers::stream::called;
 use chorus_store::{
     DeletedImport, DeletedPlaylist, EntryFacts, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistEditRow,
@@ -89,11 +90,11 @@ impl EntryLookups {
             if i > 0 {
                 tokio::time::sleep(pause).await;
             }
-            if !chorus_providers::stream::budget::may_sweep() {
+            if !asked_by(Who::Songs, async { may_look() }).await {
                 done.more = false;
                 break;
             }
-            match look(one).await? {
+            match asked_by(Who::Songs, look(one)).await? {
                 Looked::Found => done.found += 1,
                 Looked::Nothing => {}
                 Looked::NoProvider => {
