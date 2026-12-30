@@ -99,10 +99,15 @@ pub fn ok(service: &str) {
     });
 }
 
+/// A wait this short is waited out and the question asked again: the hours count only how that ends.
+const SHORT_WAIT_MS: i64 = 60_000;
+
 /// `service` failed with `message`; `class` says whether it asked to wait.
 pub fn failed(service: &str, class: RetryClass, message: &str) {
-    tally(service, Some(message));
     let now = crate::http::now();
+    if !matches!(class, RetryClass::RateLimited { until } if until.0 - now.0 <= SHORT_WAIT_MS) {
+        tally(service, Some(message));
+    }
     with(|r| {
         let h = r.entry(service.to_owned()).or_default();
         h.last_failure = Some(now);
@@ -122,6 +127,21 @@ pub fn snapshot() -> BTreeMap<String, Health> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_short_wait_is_no_failure_of_the_hour_and_a_long_one_is() {
+        let name = "health-test-waits";
+        let until = |ms| RetryClass::RateLimited { until: UnixMs(crate::http::now().0 + ms) };
+        failed(name, until(2_000), "asked to wait");
+        let counted = || -> u32 {
+            let hours = HOURS.lock().unwrap();
+            hours.iter().filter(|((_, s), _)| s == name).map(|(_, h)| h.failed).sum()
+        };
+        assert_eq!(counted(), 0);
+        failed(name, until(600_000), "asked to wait");
+        assert_eq!(counted(), 1);
+        assert_eq!(snapshot()[name].failed_count, 2, "the record since the start has both");
+    }
 
     #[test]
     fn a_success_after_a_failure_clears_failing() {
