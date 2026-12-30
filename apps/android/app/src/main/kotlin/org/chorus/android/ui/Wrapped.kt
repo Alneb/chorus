@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -231,15 +232,17 @@ private class Sizes(val wide: Dp, private val toSp: (Dp) -> TextUnit) {
   fun text(part: Float, weight: FontWeight = FontWeight.Normal) = Type.text.copy(fontSize = toSp(of(part)), lineHeight = 1.3f.em, fontWeight = weight)
 }
 
-/** What comes in from below, `after` some milliseconds. */
+/** From 0 to 1, `after` some milliseconds: for what comes in from below. */
 @Composable
-private fun rising(after: Int, by: Dp): Modifier {
+private fun rise(after: Int): State<Float> {
   val come = remember { Animatable(0f) }
   LaunchedEffect(Unit) { come.animateTo(1f, tween(600, after)) }
-  return Modifier.graphicsLayer {
-    alpha = come.value
-    translationY = (1 - come.value) * by.toPx()
-  }
+  return come.asState()
+}
+
+private fun Modifier.rising(come: State<Float>, by: Dp): Modifier = graphicsLayer {
+  alpha = come.value
+  translationY = (1 - come.value) * by.toPx()
 }
 
 @Composable
@@ -250,9 +253,9 @@ private fun Drawn(story: Story, s: StoryScreen, wide: Dp, guessed: Int?, born: I
   Behind(s, sizes)
   val top = if (s.part == StoryPart.SONG && s.picture != null) 94f else 11f
   Column(Modifier.fillMaxSize().padding(sizes.of(7f), sizes.of(top), sizes.of(7f), sizes.of(8f)), Arrangement.spacedBy(sizes.of(3f))) {
-    val late = rising(200, sizes.of(9f))
-    val later = rising(500, sizes.of(9f))
-    if (s.over != "") Text(s.over, rising(0, sizes.of(9f)), style = sizes.text(4.5f), color = ink)
+    val late = Modifier.rising(rise(200), sizes.of(9f))
+    val later = Modifier.rising(rise(500), sizes.of(9f))
+    if (s.over != "") Text(s.over, Modifier.rising(rise(0), sizes.of(9f)), style = sizes.text(4.5f), color = ink)
     if (s.part == StoryPart.AGE) Text(s.big, later.offset(x = -sizes.of(3f)), style = sizes.loud(70f, 0.86f), color = ink, maxLines = 1)
     Text(s.title, late, style = sizes.loud(if (s.part == StoryPart.AGE) 8.6f else if (s.title.length > 26) 10f else 14.5f), color = ink)
     when (s.part) {
@@ -388,7 +391,7 @@ private fun Morning(m: StoryScreen, sizes: Sizes) = Box(Modifier.fillMaxSize(), 
   val ink = colour(m.ink)
   Column(Modifier.fillMaxWidth().height(sizes.wide * 8 / 9).background(colour(m.ground)).padding(sizes.of(7f)), Arrangement.spacedBy(sizes.of(3f))) {
     Text(m.over, style = sizes.text(4.5f), color = ink)
-    Text(m.title, rising(700, sizes.of(9f)), style = sizes.loud(if (m.title.length > 26) 10f else 14.5f), color = ink)
+    Text(m.title, Modifier.rising(rise(700), sizes.of(9f)), style = sizes.loud(if (m.title.length > 26) 10f else 14.5f), color = ink)
     Text(m.text, style = sizes.text(4.5f), color = ink)
   }
 }
