@@ -13,7 +13,7 @@
   import { ask } from "../lib/ui/ask.svelte";
   import Load from "../lib/ui/Load.svelte";
   import { pageName } from "../lib/ui/pageName.svelte";
-  import { besideReal, bornIn, clocks, guesses, HABITS, latestOut, RACERS, screens, type Screen } from "../lib/wrapped";
+  import { besideReal, bornIn, clocks, guesses, HABITS, latestOut, partOfDay, RACERS, screens, type Screen } from "../lib/wrapped";
   import { wrappedCard } from "../lib/wrappedCard";
   type Year = Schemas["Wrapped"];
 
@@ -154,7 +154,7 @@
                   <div class="morning">
                     <p>With breakfast</p>
                     <h2 class="rise later" class:long={(y.morning.artists[0]?.name.length ?? 0) > 26}>{y.morning.artists[0]?.name}</h2>
-                    <p>{y.morning.plays.toLocaleString("en")} plays between six and eleven, {y.morning.theirs.toLocaleString("en")} of them theirs.</p>
+                    <p>{partOfDay(y.morning, "six and eleven")}</p>
                   </div>
                 {/if}
                 {#if s.id === "end"}

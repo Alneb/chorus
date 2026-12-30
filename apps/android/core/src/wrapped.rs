@@ -332,9 +332,10 @@ fn age(year: u16, a: ListeningAge) -> StoryScreen {
 }
 
 fn part_of_day(p: &PartOfDay, over: &str, between: &str, (ground, ink): (u32, u32)) -> StoryScreen {
+    let theirs = if p.theirs == p.plays { "all".to_owned() } else { grouped(p.theirs) };
     StoryScreen {
         over: over.to_owned(),
-        text: format!("{} plays between {between}, {} of them theirs.", grouped(p.plays), grouped(p.theirs)),
+        text: format!("{} plays between {between}, {theirs} of them theirs.", grouped(p.plays)),
         ..screen(StoryPart::Hours, ground, ink, p.artists.first().map(|a| a.name.clone()).unwrap_or_default())
     }
 }

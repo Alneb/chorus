@@ -124,6 +124,11 @@ export function besideReal(age: number, born: number, year: number): string {
   return `You turned ${String(real)}: your ears are ${by === 1 ? "a year" : `${String(by)} years`} ${age > real ? "older" : "younger"}.`;
 }
 
+/** "54 plays between midnight and five, 31 of them theirs." */
+export function partOfDay(p: NonNullable<Year["night"]>, between: string): string {
+  return `${number(p.plays)} plays between ${between}, ${p.theirs === p.plays ? "all" : number(p.theirs)} of them theirs.`;
+}
+
 /** What `y` says, screen by screen. */
 export function screens(y: Year): Screen[] {
   const out: Screen[] = [];
@@ -143,7 +148,7 @@ export function screens(y: Year): Screen[] {
   out.push(...y.remarkable.map(remarkable));
   if (y.personality) out.push({ id: "personality", ground: "#c9f23b", ink: "#17220a", over: "Your listening personality", title: y.personality.name, text: changed(y.personality, y.year) });
   if (y.age) out.push(age(y, y.age));
-  if (y.night && y.morning) out.push({ id: "hours", ground: "#120b33", ink: "#ffffff", over: "After midnight", title: y.night.artists[0]?.name ?? "", text: `${number(y.night.plays)} plays between midnight and five, ${number(y.night.theirs)} of them theirs.` });
+  if (y.night && y.morning) out.push({ id: "hours", ground: "#120b33", ink: "#ffffff", over: "After midnight", title: y.night.artists[0]?.name ?? "", text: partOfDay(y.night, "midnight and five") });
   if (y.got_away) {
     const { artist, plays, date } = y.got_away;
     out.push({ id: "got_away", ground: "#8b1e3f", ink: "#ffe9d6", over: "The one that got away", title: artist.name, text: `${number(plays)} plays until ${monthOf(date)}. Not one since.`, ...pictured(artist.picture_url, "disc") });

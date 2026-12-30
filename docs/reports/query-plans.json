@@ -658,13 +658,6 @@
   ],
   "query": "SELECT json_group_array(json_array(t.id, t.release_id, t.recording_id, rec.created_at)) AS \"j!: String\" FROM track t JOIN recording rec ON rec.id = t.recording_id JOIN release r ON r.id = t.release_id WHERE rec.hidden = 0 AND r.hidden = 0 AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1)"
  },
- "a6b8ab6d2d60": {
-  "plan": [
-   "scan listen by an index",
-   "sort"
-  ],
-  "query": "SELECT g.user_id AS \"user!: i64\", g.messy_key AS \"messy_key!: String\", l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client FROM (SELECT a.user_id, a.messy_key, COUNT(*) AS n, MAX(a.id) AS latest FROM listen a GROUP BY a.user_id, a.messy_key HAVING NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = a.user_id AND k.messy_key = a.messy_key) AND NOT EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = a.user_id AND b.messy_key = a.messy_key)) g JOIN listen l ON l.id = g.latest LEFT JOIN listen_lookup t ON t.user_id = g.user_id AND t.messy_key = g.messy_key WHERE t.tried_at IS NULL OR t.tried_at < CASE t.outcome WHEN 'failed' THEN ?3 ELSE ?1 END OR EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = g.messy_key AND m.outcome = 'matched' AND m.looked_up_at > t.tried_at) ORDER BY t.tried_at IS NOT NULL, NOT EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = g.messy_key), g.n DESC, g.latest DESC LIMIT ?2"
- },
  "a853d8af8294": {
   "plan": [
    "sort"
@@ -973,6 +966,13 @@
    "sort"
   ],
   "query": "SELECT release_group_id, artist_id, starred_at FROM star WHERE user_id = ? ORDER BY starred_at DESC, rowid DESC"
+ },
+ "eb582e82ba4f": {
+  "plan": [
+   "scan listen by an index",
+   "sort"
+  ],
+  "query": "SELECT g.user_id AS \"user!: i64\", g.messy_key AS \"messy_key!: String\", l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client FROM (SELECT a.user_id, a.messy_key, COUNT(*) AS n, MAX(a.id) AS latest, MAX(a.listened_at) > unixepoch('now', '-1 year') * 1000 AS lately FROM listen a GROUP BY a.user_id, a.messy_key HAVING NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = a.user_id AND k.messy_key = a.messy_key) AND NOT EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = a.user_id AND b.messy_key = a.messy_key)) g JOIN listen l ON l.id = g.latest LEFT JOIN listen_lookup t ON t.user_id = g.user_id AND t.messy_key = g.messy_key WHERE t.tried_at IS NULL OR t.tried_at < CASE t.outcome WHEN 'failed' THEN ?3 ELSE ?1 END OR EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = g.messy_key AND m.outcome = 'matched' AND m.looked_up_at > t.tried_at) ORDER BY t.tried_at IS NOT NULL, NOT EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = g.messy_key), g.lately DESC, g.n DESC, g.latest DESC LIMIT ?2"
  },
  "eb9eba678581": {
   "plan": [

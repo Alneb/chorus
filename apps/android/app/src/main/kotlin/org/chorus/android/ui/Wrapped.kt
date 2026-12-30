@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -60,6 +62,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -150,9 +153,12 @@ private fun ColumnScope.Told(close: () -> Unit) {
   Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     Box(Modifier.weight(1f)) {
       val years = (newest downTo first).toList()
-      if (years.size > 1) Chips(years.map { "$it" }, years.indexOf(year)) { year = years[it] }
+      // The app's own buttons wear the colours of its pages, which don't show in this dark room.
+      if (years.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        for (y in years) Pill("$y", on = y == year) { year = y }
+      }
     }
-    Pill("Close", close)
+    Pill("Close", act = close)
   }
   val told = story
   if (told != null) Screens(told, close) else Column(Modifier.weight(1f), Arrangement.Center, Alignment.CenterHorizontally) {
@@ -162,8 +168,12 @@ private fun ColumnScope.Told(close: () -> Unit) {
 }
 
 @Composable
-private fun Pill(says: String, act: () -> Unit) =
-  Text(says, Modifier.clip(CircleShape).background(BUTTON).clickable(onClick = act).padding(18.dp, 12.dp), style = Type.strong, color = Color.White)
+private fun Pill(says: String, on: Boolean = false, act: () -> Unit) = Text(
+  says,
+  Modifier.clip(CircleShape).background(if (on) Color.White else BUTTON).semantics { selected = on }.clickable(onClick = act).padding(18.dp, 12.dp),
+  style = Type.strong,
+  color = if (on) ROOM else Color.White,
+)
 
 @Composable
 private fun ColumnScope.Screens(story: Story, close: () -> Unit) {
