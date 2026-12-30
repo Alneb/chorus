@@ -1834,6 +1834,8 @@ def the_year_as_a_story(p: Phone) -> None:
     p.tap("Playlist of your top")
     p.gone("Playlist of your top", 20)
     p.see(str(year), 20)
+    if not any(p.find(song) for song in SONGS_OF_THE_YEAR):
+        raise Missing("the playlist of the year has none of its songs")
     look(p, "wrapped-playlist")
 
 
