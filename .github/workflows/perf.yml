@@ -79,7 +79,7 @@ jobs:
             target/plain/perf-release/chorus-perf --work-dir target/work --mode "$mode" \
               --chorusd target/plain/perf-release/chorusd | tee -a "$GITHUB_STEP_SUMMARY"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: perf-reports

@@ -83,7 +83,7 @@ jobs:
             tar -C "$RUNNER_TEMP" -czf "$out/$dir.tar.gz" "$dir"
           done
           ls -l "$out"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: binaries-${{ matrix.arch }}
           path: ${{ runner.temp }}/out/*.tar.gz
@@ -159,7 +159,7 @@ jobs:
           find apps/chorus/target/release/bundle \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -exec cp {} "$out/" \;
           ls -l "$out"
           for ext in deb rpm AppImage; do ls "$out"/*."$ext" > /dev/null || { echo "::error::no .$ext was built"; exit 1; }; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-linux
           path: ${{ runner.temp }}/out/*
@@ -198,7 +198,7 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           bash apps/chorus/flatpak/bundle.sh "${debs[0]}" "$VERSION" "$RUNNER_TEMP/out/chorus-$VERSION-x86_64.flatpak" \
             --user --install-deps-from=flathub --disable-rofiles-fuse
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-flatpak
           path: ${{ runner.temp }}/out/*.flatpak
